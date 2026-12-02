@@ -53,6 +53,9 @@ export function useAssistantContext() {
       };
       // end
     }
+    // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+    if (name === 'client-ai-workbench') return { kind: 'general', label: '智能客户端' };
+    // end
     if (name.startsWith('client-') && clients.currentClientEngineer?.guid) {
       // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据
       const project = clients.currentClientEngineer;

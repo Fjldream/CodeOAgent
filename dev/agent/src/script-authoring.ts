@@ -19,7 +19,10 @@ import { sourceFunctionContracts } from './calc-function-knowledge.ts';
 // end
 // end
 import { calcList } from './calc-config.ts';
-import { formulaInventory } from './formula.ts';
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+import { formulaInventory, calculationPointRef } from './formula.ts';
+import {readCalculationGraph} from './calc-generation.ts';
+// end
 import { HttpError, type Context } from './shared.ts';
 import type { Center } from './center.ts';
 
@@ -31,12 +34,37 @@ const hosts = {
   condition: 'condition',
   customFunction: 'customFunction',
 } as const;
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
 type Host = keyof typeof hosts;
+export const scriptMenuNames: Record<Host, string> = {
+  period: '周期性脚本', system: '系统脚本', request: '请求式计算脚本',
+  condition: '条件事件脚本', dataChange: '数据改变脚本', customFunction: '自定义函数',
+};
+
+// These callbacks discard a literal return value. Leave syntax errors to the regular checker.
+function eventBody(source: string) {
+  try {
+    const ast = parse(source, {ecmaVersion: 'latest', allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true});
+    const inert = (node: any): boolean => node.type === 'EmptyStatement' ||
+      node.type === 'BlockStatement' && node.body.every(inert) ||
+      node.type === 'ExpressionStatement' && node.expression.type === 'Literal' ||
+      node.type === 'ReturnStatement' && (!node.argument || node.argument.type === 'Literal');
+    if (ast.body.every(inert)) return '';
+    const last = ast.body.at(-1);
+    if (last?.type === 'ReturnStatement' && last.argument?.type === 'Literal' && typeof last.argument.value === 'boolean')
+      return (source.slice(0, last.start) + source.slice(last.end)).trimEnd();
+  } catch { /* Keep invalid JS for line-specific diagnostics. */ }
+  return source;
+}
+// end
 type Binding = {
   kind: 'source' | 'point' | 'variable' | 'function';
   // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
   name: string;
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
   parameters?:string[];
+  onDictionaryUse?: () => void;
+// end
   contract?:ReturnType<typeof returnContract>;
   // end
 // modified by jinlong.feng at 2026-11-24 KF确认引用与脚本写回
@@ -57,27 +85,77 @@ export const authorContextSchema = {
   additionalProperties: false,
   properties: { symbols: symbolSchema },
 };
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+const memoryTypeNames = {Number: '内存数字', Boolean: '内存离散', String: '内存字符串'} as const;
+export type MemoryVariable = {name: string; type: keyof typeof memoryTypeNames; initial: number | boolean | string; purpose: string};
+const memoryVariableSchema = {
+  type: 'array', maxItems: 16,
+  description: '仅列业务需要且工程中尚缺的普通内存变量。按数组顺序，用 global["@variable:new1"]、global["@variable:new2"] 访问。已保存的变量仍用 bindings 中的 ref。真实设备点、IO 变量、持久存储不可替代。',
+  items: {type: 'object', additionalProperties: false, required: ['name','type','initial','purpose'], properties: {
+    name: {type: 'string', maxLength: 128}, type: {type: 'string', enum: Object.keys(memoryTypeNames)},
+    initial: {anyOf: [{type:'number'},{type:'boolean'},{type:'string',maxLength: 256}]},
+    purpose: {type: 'string', maxLength: 140, description: '用中文说明该变量在本次脚本中的用途，数值有单位时写清单位。'},
+  }},
+};
+// modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
+export function readMemoryVariables(raw: unknown): MemoryVariable[] {
+// end
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > 16) throw problem('memoryVariables 必须是最多 16 项的数组。');
+  return raw.map((v, i) => {
+    if (!v || typeof v.name !== 'string' || !/^(?=.{1,128}$)[\p{L}_][\p{L}\p{N}_#]*$/u.test(v.name) ||
+        typeof v.type !== 'string' || !Object.hasOwn(memoryTypeNames, v.type) ||
+        typeof v.purpose !== 'string' || !v.purpose.trim() || v.purpose.length > 140 || /[\r\n`<>]/u.test(v.purpose))
+      throw problem('第 ' + (i + 1) + ' 项拟建变量需提供合法变量名称、内存类型和单行用途。');
+    const initial = v.initial;
+    if (!(v.type === 'Number' && Number.isFinite(initial) || v.type === 'Boolean' && typeof initial === 'boolean' ||
+        v.type === 'String' && typeof initial === 'string' && initial.length <= 256 && !/[\r\n<>]/u.test(initial)))
+      throw problem('第 ' + (i + 1) + ' 项拟建变量的初值与所选类型不符，字符串初值限单行纯文本。');
+    return {name:v.name, type:v.type, initial, purpose:v.purpose.trim()};
+  });
+}
+
+const periodUnitNames = {ms: '毫秒', s: '秒', min: '分钟', hour: '小时'} as const;
+export function periodSetting(host: string, value: any): string | undefined {
+  if (value === undefined) return;
+  if (host !== 'period' || !Number.isSafeInteger(value?.interval) || value.interval <= 0 || !Object.hasOwn(periodUnitNames, value.unit))
+    throw problem('固定周期触发需在周期性脚本填写正整数时间间隔和单位 ms、s、min 或 hour。');
+  return '固定周期触发，时间间隔 ' + value.interval + ' ' + periodUnitNames[value.unit as keyof typeof periodUnitNames] + '。';
+}
+// end
 export const draftSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['drafts'],
   properties: {
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+    memoryVariables: memoryVariableSchema,
     drafts: {
+// end
       type: 'array',
       minItems: 1,
       maxItems: 6,
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['host', 'code'],
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+        required: ['host'],
+// end
         properties: {
           // modified by jinlong.feng at 2026-11-23 KF脚本引用与修订验收
           // modified by jinlong.feng at 2026-11-23 KF条件事件脚本生成与验收
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
           qualitySamples: qualitySchema,
+          periodSetting: {type:'object', additionalProperties:false, required:['interval','unit'], description:'用户已指定固定执行周期时填写。', properties:{
+            interval:{type:'integer',minimum:1},unit:{type:'string',enum:Object.keys(periodUnitNames)},
+          }},
+// end
           // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
           condition:conditionSchema,
-          shutdown: {type:"string", minLength:1, maxLength:16000, description:"system 专用：应用程序关闭时的完整 JS 正文；code 为启动正文。"},
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+          shutdown: {type:'string', maxLength:16000, description:'仅系统脚本有实际关闭动作时填写。只有关闭动作可省略 code。'},
+// end
 // end
           definition:definitionSchema,
           // end
@@ -98,7 +176,23 @@ export const draftSchema = {
     },
   },
 };
+// modified by jinlong.feng at 2026-11-24 请求脚本范围与回包校验
+// modified by jinlong.feng at 2026-11-24 请求脚本范围与回包校验
+export function hasUncheckedScript(answer: string, question: string, scope?: string) {
+  const writing = scope === 'script' || scope === 'resume-script' ||
+    /(?:编写|写|生成|给)[^。！？\n]{0,24}(?:脚本|代码)/u.test(question);
+  return writing && /^`{3,}(?:javascript|js)?[ \t]*\r?\n[\s\S]+?\n`{3,}[ \t]*\r?$/im.test(answer);
+}
+export function checkDraftHosts(drafts: readonly {host:string}[], requested: readonly string[]) {
+// end
+  const missing = requested.filter(host => !drafts.some(draft => draft.host === host));
+  const extra = drafts.filter(draft => !requested.includes(draft.host)).map(draft => draft.host);
+  if (missing.length || extra.length)
+    throw problem(['按本轮任务提交脚本。', missing.length && '需要补交 '+missing.join('、')+'。',
+      extra.length && '移除本轮未要求的 '+extra.join('、')+'。'].filter(Boolean).join(''));
+}
 export function authorQuery(raw: any) {
+// end
   const symbols = raw?.symbols ?? [];
   if (
     !Array.isArray(symbols) ||
@@ -117,19 +211,31 @@ export function draftQuery(raw: any) {
       !d ||
       !Object.hasOwn(hosts, d.host) ||
       seen.has(d.host) ||
-      typeof d.code !== 'string' ||
-      !d.code.trim() ||
-      d.code.length > 16000
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+      (d.host !== 'system' && (typeof d.code !== 'string' || !d.code.trim())) ||
+      (d.code !== undefined && (typeof d.code !== 'string' || d.code.length > 16000))
+// end
     )
       throw problem('候选宿主重复、正文缺失或过长');
     // modified by jinlong.feng at 2026-11-23 KF条件事件脚本生成与验收
     seen.add(d.host);
     // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+    let code: string = d.code ?? '';
+    let shutdown: string | undefined;
     if (d.host === 'system') {
-      if (typeof d.shutdown !== 'string' || !d.shutdown.trim() || d.shutdown.length > 16000)
-        throw problem('system 需要两段完整正文。code 填启动时，shutdown 填关闭时，每段最多 16000 字符。');
-    } else if (d.shutdown !== undefined) throw problem('仅系统事件可指定 shutdown');
+      if (d.shutdown !== undefined && (typeof d.shutdown !== 'string' || d.shutdown.length > 16000))
+        throw problem('系统脚本的关闭事件正文最多 16000 字符。');
+      code = eventBody(code);
+      shutdown = eventBody(d.shutdown ?? '') || undefined;
+      if (!code && !shutdown) throw problem('系统脚本需要至少一个有实际操作的启动或关闭事件。');
+    } else if (d.shutdown !== undefined) throw problem('仅系统脚本可填写关闭事件。');
+    if (d.host === 'period') {
+      code = eventBody(code);
+      if (!code) throw problem('周期性脚本需要执行本轮要求的操作。');
+    }
+// end
     const condition=conditionSettings(d.host,d.condition);
 // end
     const definition=functionDefinition(d.host,d.definition);
@@ -137,13 +243,21 @@ export function draftQuery(raw: any) {
     // end
     // modified by jinlong.feng at 2026-11-23 KF脚本引用与修订验收
     // modified by jinlong.feng at 2026-11-23 KF数据变化脚本生成与触发验收
-    if (d.host === 'dataChange' && (typeof d.triggerRef !== 'string' || !/^@variable:[a-f0-9]{16}$/.test(d.triggerRef)))
-      throw problem('dataChange 需要环境中带 trigger 的 @variable 引用作为 triggerRef，数据项在正文之外配置。');
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+    if (d.host === 'dataChange' && (typeof d.triggerRef !== 'string' || !/^@variable:(?:[a-f0-9]{16}|new[1-9]\d?)$/.test(d.triggerRef)))
+      throw problem('dataChange 需要带 trigger 的词典变量作为数据项。');
+    periodSetting(d.host, d.periodSetting);
+// end
     if (d.host !== 'dataChange' && d.triggerRef !== undefined) throw problem('只有数据变化宿主可指定 triggerRef');
     // modified by jinlong.feng at 2026-11-23 KF条件事件脚本生成与验收
     // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
-    return { host: d.host as Host, code: d.code as string, ...(d.host === "system" && {shutdown: d.shutdown as string}), ...(d.triggerRef && {triggerRef:d.triggerRef}), ...(condition && {condition}), ...(definition && {definition}),
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+    return { host: d.host as Host, code, ...(d.periodSetting && {periodSetting: {interval:d.periodSetting.interval, unit:d.periodSetting.unit}}), ...(shutdown && {shutdown}),
+// end
+      ...(d.triggerRef && {triggerRef:d.triggerRef}), ...(condition && {condition}), ...(definition && {definition}),
+// end
 // end
     // end
     // end
@@ -156,7 +270,10 @@ export function draftQuery(raw: any) {
   if (drafts.reduce((n, d) => n + d.code.length + (d.shutdown?.length ?? 0) + (d.condition?.exist.length ?? 0) + (d.condition?.out.length ?? 0), 0) > 32000) throw problem('单轮正文总量超过32000字符');
 // end
   // end
-  return { drafts };
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+  const memoryVariables = readMemoryVariables(raw.memoryVariables);
+  return {drafts, ...(memoryVariables.length > 0 && {memoryVariables})};
+// end
 }
 const refId = (kind: string, identity: unknown) =>
   '@' + kind + ':' + createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, 16);
@@ -165,13 +282,39 @@ export function dictionaryRef(projectId: string, row: Record<string, any>) {
   return refId('variable', [projectId, row.name, row.type, row.dataSourceName, row.TagName, row.paramlist]);
 }
 
-export async function dictionaryNames(reader: Reader, token: string, projectId: string) {
-  await reader.require(token, {kind: 'calculation', projectId, object: '', dirty: false});
-  const read = (path: string, params: Record<string, string>) => reader.call(token, path, {projectId, ...params});
-  const rows = (await calcList(read, 'globalVars', '-1')).items;
-  return new Map<string, string>(rows.filter(row => typeof row.name === 'string' && row.name.length)
-    .map(row => [row.name, dictionaryRef(projectId, row)]));
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+function sourceBindingRef(projectId:string,alias:string,target:Record<string,any>){
+  return refId('source',[projectId,alias,target.guid,target.type,target.config?.engineeringId]);
 }
+// modified by jinlong.feng at 2026-11-27 工程变量脚本按需交付
+export async function dictionaryNames(reader:Reader,token:string,projectId:string,observeVariables?:(rows:Record<string,any>[])=>void){
+// end
+
+  const graph=await readCalculationGraph(reader,token,{kind:'calculation',projectId,object:'',dirty:false},Infinity);
+  const names=new Map<string,string>();
+  const register=(name:string,ref:string)=>{
+    if(!name)return;
+    const prior=names.get(name);
+    names.set(name,prior && prior!==ref ? refId('unresolved',[projectId,name]) : ref);
+  };
+// modified by jinlong.feng at 2026-11-27 工程变量脚本按需交付
+  observeVariables?.(graph.vars);
+  for(const row of graph.vars) register(row.name,dictionaryRef(projectId,row));
+// end
+
+  for(const alias of graph.aliases){
+    const targets=graph.directory.filter((item:any)=>item.name===alias.connectName);
+    register(alias.name,targets.length===1?sourceBindingRef(projectId,alias.name,targets[0]):refId('unresolved',[projectId,alias.name]));
+  }
+  for(const link of graph.links){
+    for(const row of link.points){
+      const physical=JSON.stringify([link.collection.projectId,row.tagName]);
+      register(row.tagName,'@point:'+calculationPointRef(projectId,link.alias.name,link.source.projectId,physical,row));
+    }
+  }
+  return names;
+}
+// end
 // end
 const registered = new Map<
   string,
@@ -233,14 +376,9 @@ export function scriptContracts(symbols: string[]) {
   });
 }
 // modified by jinlong.feng at 2026-11-24 KF计算函数目录补全
-function connectionFamily(provider: string) {
-  if (/KingIOServer/i.test(provider)) return 'kio';
-  if (/KingHistorian|KHFDBServer/i.test(provider)) return 'kh';
-  if (/KingSCADA/i.test(provider)) return 'ks';
-  if (/mongo/i.test(provider)) return 'mongo';
-  if (/redis/i.test(provider)) return 'redis';
-  if (/postgres|mysql|sqlserver|oracle|达梦|关系型|TimeScaleDB|^DM$/i.test(provider)) return 'sql';
-}
+// modified by jinlong.feng at 2026-11-25 脚本示例工程内连接名
+import { connectionFamily } from './calc-sources.ts';
+// end
 // end
 export async function scriptEnvironment(
   reader: Reader,
@@ -248,9 +386,14 @@ export async function scriptEnvironment(
   ctx: Context,
   question = '',
   previous: string[] = [],
+  // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  priority: readonly {sourceId:string;point:string}[] = [],
+  // end
 ) {
   if (!['calculation', 'period', 'request'].includes(ctx.kind)) throw problem('请打开目标计算工程');
-  const inventory = await formulaInventory(reader, token, ctx, question, previous);
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  const inventory = await formulaInventory(reader, token, ctx, question, previous, priority);
+  // end
   const read = (path: string, args: Record<string, string>) =>
     reader.call(token, path, { projectId: ctx.projectId, ...args });
   const custom = (await calcList(read, 'functions', '-1')).items;
@@ -268,7 +411,10 @@ export async function scriptEnvironment(
     offset?: number;
     // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
     trigger?: Binding['trigger'];
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+    variableType?: string;
     signature?: {arity:number;contract?:ReturnType<typeof returnContract>};
+// end
     // end
     // end
   }[] = [];
@@ -288,7 +434,10 @@ export async function scriptEnvironment(
       // modified by jinlong.feng at 2026-11-23 KF数据变化脚本生成与触发验收
       write: b.write,
       // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+      ...(b.kind === 'variable' && {variableType: description}),
       ...(b.trigger && {trigger:b.trigger}),
+// end
       ...(b.parameters && {signature:{arity:b.parameters.length,contract:b.contract}}),
       // end
       // end
@@ -314,13 +463,9 @@ export async function scriptEnvironment(
     const source: Context = { kind: 'datasource', projectId: target[0].guid, object: '', dirty: false };
     if (!(await reader.allowed(token, source))) continue;
     dependencies.push(source);
-    const ref = refId('source', [
-      ctx.projectId,
-      alias.name,
-      target[0].guid,
-      target[0].type,
-      target[0].config?.engineeringId,
-    ]);
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+    const ref = sourceBindingRef(ctx.projectId,alias.name,target[0]);
+// end
     // modified by jinlong.feng at 2026-11-23 KF计算工具计额与写入契约
     // modified by jinlong.feng at 2026-11-24 KF计算函数目录补全
     const providerType = target[0].config?.newWorkDateType || target[0].config?.newWorkDataType || target[0].type;
@@ -469,12 +614,19 @@ const jsCalls = new Set(
   ),
 );
 // modified by jinlong.feng at 2026-11-23 KF数据变化脚本生成与触发验收
-export function checkDraft(host: Host, code: string, bindings: Map<string, Binding>, triggerRef?: string) {
-  const result = inspectBody(host, code, bindings, true, triggerRef);
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+export function checkDraft(host: Host, code: string, bindings: Map<string, Binding>, triggerRef?: string, strictDictionary = false) {
+  const result = inspectBody(host, code, bindings, true, triggerRef, strictDictionary);
+// end
   if (host === 'dataChange' && triggerRef !== undefined) {
     const variable = bindings.get(triggerRef);
     if (variable?.kind !== 'variable' || !variable.trigger) result.errors.push('触发引用无效或没有唯一可读映射。请从 bindings 选择带 trigger 的变量，缺少映射时向用户核对数据词典。');
-    else result.expression = variable.name;
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+    else {
+      variable.onDictionaryUse?.();
+      result.expression = variable.name;
+    }
+// end
   }
   return result;
 }
@@ -496,10 +648,46 @@ export function bindDraftFunctions(drafts:{host:string;code:string;definition?:D
   return bound;
 }
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
-export function checkSubmission(draft:{host:Host;code:string;shutdown?:string;triggerRef?:string;condition?:ConditionSettings;definition?:Definition},bindings:Map<string,Binding>) {
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+export function bindMemoryPlan(variables: MemoryVariable[], existing: Map<string, Binding>, occupied: Set<string>) {
+  const bindings = new Map(existing);
+  const unused = new Set<string>();
+  const reused = new Set<string>();
+  const reserved = new Set([...occupied, ...Array.from(existing.values(), b => b.name)]);
+  if (variables.length) {
+    for (const [ref, binding] of existing) {
+      if (binding.kind === 'variable') bindings.set(ref, {...binding, onDictionaryUse: () => {binding.onDictionaryUse?.();reused.add(binding.name);}});
+    }
+  }
+  for (const [i, v] of variables.entries()) {
+    if (reserved.has(v.name) || v.name in globalThis || registered.has(v.name) ||
+        ['global','InParam','OutParam','RequestID','Token','endResponse','logger','module','exports','require'].includes(v.name))
+      throw problem('第 ' + (i + 1) + ' 项拟建名称已占用。用户指定了现有变量时使用已回读的引用；独立的中间结果另取名称。');
+    reserved.add(v.name);
+    unused.add(v.name);
+    const trigger = dictionaryTrigger(v, [], [], new Set(), bindings);
+    bindings.set('@variable:new' + (i + 1), {kind:'variable', name:v.name, trigger, onDictionaryUse: () => {unused.delete(v.name);}});
+  }
+  return {bindings, unused, reused};
+}
+
+export function memorySetup(variables: MemoryVariable[], reused: Set<string>) {
+  if (!variables.length) return '';
+  return ['数据词典 → 选择分组 → 新建变量',
+    ...variables.map(v => '• ' + v.name + '（待新建） · ' + memoryTypeNames[v.type] + ' · 初值 ' +
+      (v.initial === '' ? '留空' : String(v.initial)) + ' · ' + v.purpose),
+    ...(reused.size ? ['已从数据词典回读，可直接复用：' + [...reused].join('、') + '。'] : []),
+    '保存上述变量后，将下面的代码分别粘贴到对应的脚本编辑器。', ''].join('\n');
+}
+// end
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+export function checkSubmission(draft:{host:Host;code:string;shutdown?:string;triggerRef?:string;condition?:ConditionSettings;definition?:Definition},bindings:Map<string,Binding>, strictDictionary = bindings.has('@variable:new1')) {
 // end
 // end
-  const first=checkDraft(draft.host,draft.code,bindings,draft.triggerRef);
+// end
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+  const first=checkDraft(draft.host,draft.code,bindings,draft.triggerRef,strictDictionary);
+// end
   // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
   if(draft.host==='customFunction' && draft.definition){
     first.errors.push(...formalDiagnostics(draft.definition,draft.code,n=>n in globalThis || registered.has(n)));
@@ -507,21 +695,29 @@ export function checkSubmission(draft:{host:Host;code:string;shutdown?:string;tr
   }
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
   if (draft.host === 'system') {
-    const closing = checkDraft('system', draft.shutdown ?? '', bindings);
-    if (!draft.shutdown?.trim()) closing.errors.push('shutdown 缺少关闭时的完整正文');
-    const phases = [first, closing];
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+    const phases = [first, checkDraft('system', draft.shutdown ?? '', bindings, undefined, strictDictionary)];
+// end
     const names = ['应用程序启动时', '应用程序关闭时'];
     const errors = phases.flatMap((p, i) => p.errors.map(message => names[i] + ' ' + message));
     const warnings = phases.flatMap((p, i) => p.warnings.map(message => names[i] + ' ' + message));
-    return {host:draft.host, code:first.code, expression:undefined, errors, warnings,
+    const phaseBodies = phases.map(p => p.code ? eventBody(p.code) : '');
+    if (!errors.length && !phaseBodies.some(Boolean)) errors.push('系统脚本没有可交付的事件操作。');
+    const sections = phaseBodies.flatMap((body, i) => body ? ['脚本 → 系统脚本 → 系统_' + names[i] + '\n```js\n' + body + '\n```'] : []);
+    if (phaseBodies[1]) sections.push(systemLifecycleNotice);
+    return {host:draft.host, phaseBodies, code:first.code, expression:undefined, errors, warnings,
       functions:[...new Set(phases.flatMap(p => p.functions))],
-      eventAnswer:errors.length ? undefined : [...phases.map((p, i) => names[i] + '\n```js\n' + p.code + '\n```'), systemLifecycleNotice].join('\n\n')};
+      eventAnswer:errors.length ? undefined : sections.join('\n\n')};
+// end
   }
   if (draft.host!=='condition') return {...first,eventAnswer:undefined};
 // end
   // end
   const config=conditionSettings('condition',draft.condition)!;
-  const phases=[first,checkDraft('condition',config.exist,bindings),checkDraft('condition',config.out,bindings)];
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+  const phases=[first,checkDraft('condition',config.exist,bindings,undefined,strictDictionary),checkDraft('condition',config.out,bindings,undefined,strictDictionary)];
+// end
   const names=['进入时','存在时','离开时'];
   const errors=phases.flatMap((p,i)=>p.errors.map(message=>names[i]+' '+message));
   let expression='';
@@ -529,13 +725,17 @@ export function checkSubmission(draft:{host:Host;code:string;shutdown?:string;tr
   catch (err) {if (!(err instanceof HttpError)) throw err; errors.push('条件表达式 '+err.message);}
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
   const answer = errors.length ? undefined : conditionText(expression, config, phases.map(p => p.code!));
-  return {host:draft.host,expression,code:first.code,errors,
+  // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  return {host:draft.host,phaseBodies:phases.map(p=>p.code ?? ''),expression,code:first.code,errors,
+// end
     warnings:phases.flatMap((p,i)=>p.warnings.map(message=>names[i]+' '+message)),
     functions:[...new Set(phases.flatMap(p=>p.functions))],
     conditionAnswer:answer, eventAnswer:answer};
 // end
 }
-function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, allowWrapper: boolean, triggerRef?: string): DraftResult {
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, allowWrapper: boolean, triggerRef?: string, strictDictionary = false): DraftResult {
+// end
 // end
 // end
   const errors = new Set<string>(),
@@ -589,6 +789,20 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
     }
   }
   // end
+  // modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
+  if (host==='period' && strictDictionary && top.some((n:Node)=>n.type==='FunctionDeclaration')) {
+    let executed=false;
+    function consider(n:Node) {
+      if (!n || typeof n!=='object' || ['FunctionExpression','FunctionDeclaration','ArrowFunctionExpression'].includes(n.type)) return;
+      if (['CallExpression','AssignmentExpression','UpdateExpression','NewExpression','AwaitExpression'].includes(n.type)) executed=true;
+      for (const child of Object.values(n)) if (child && typeof child==='object') consider(child);
+    }
+    top.forEach(consider);
+    if (!executed) return {host,errors:['周期到期时只声明了函数，没有执行计算。直接写周期正文或在本轮调用辅助函数。'],warnings:[],functions:[]};
+  }
+  if (host==='customFunction' && top.length===1 && top[0].type==='FunctionDeclaration')
+    return {host,errors:['KF 原生自定义函数已在编辑器配置函数名与形参。请仅提交该函数的大括号内可直接执行并返回结果的正文。'],warnings:[],functions:[]};
+  // end
   if (host === 'request' && top.length === 1 && top[0].type === 'FunctionDeclaration') {
     const entry = top[0];
     let selfReference = false;
@@ -599,7 +813,9 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
     if (allowWrapper && !selfReference && !entry.generator && entry.params.length === expected.length &&
         entry.params.every((p: Node, i: number) => p.type === 'Identifier' && p.name === expected[i])) {
       const body = code.slice(entry.body.start + 1, entry.body.end - 1);
-      const result = inspectBody(host, body, bindings, false);
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+      const result = inspectBody(host, body, bindings, false, undefined, strictDictionary);
+// end
       result.warnings.unshift('本机已提取请求入口函数体；KF 由宿主传入四个参数。行号按编辑器正文计算。');
       return result;
     }
@@ -609,7 +825,9 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
   const parents = new WeakMap<Node, Node>();
   visit(ast, (node, parent) => { if (parent) parents.set(node, parent); });
 // modified by jinlong.feng at 2026-11-24 KF工程变量实名交付
-  const {resolve, declared, reason, unusedTables} = scriptBindings(ast, parents);
+// modified by jinlong.feng at 2026-11-24 请求脚本范围与回包校验
+  const {resolve, declared, reason, unusedTables, writesHostParameter} = scriptBindings(ast, parents);
+// end
   for (const id of unusedTables()) report(id, '局部映射 '+id.name+' 只有初始化或填充，没有消费者。移除多余映射及其填充语句，保留有业务作用的表达式，再提交完整正文。');
 // end
   const hint = (kind: string, source?: string, write = false) => {
@@ -618,7 +836,9 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
     return refs.length ? '本轮可选 ' + refs.slice(0, 6).map(([ref]) => JSON.stringify(ref)).join('、') : '本轮没有匹配引用，请重新核对工程连接和权限';
   };
   // end
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
   const binding = (n: Node) => bindings.get(resolve(n)?.value);
+// end
   let ends = 0;
   visit(ast, (n, p) => {
     if (
@@ -635,14 +855,23 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
       !(p?.type === 'MemberExpression' && p.property === n && !p.computed) &&
       !(p?.type === 'Property' && p.key === n && !p.shorthand)
     ) {
+// modified by jinlong.feng at 2026-11-24 请求脚本范围与回包校验
+      if (host === 'request' && n.name === 'OutParam' && writesHostParameter(n))
+        report(n, 'KF 回包读取原有 OutParam 对象。请逐项写 OutParam.字段，或用 Object.assign(OutParam, 数据)，保留对象本身。');
       if (['OutParam', 'RequestID', 'Token'].includes(n.name) && host !== 'request')
+// end
         report(n, n.name + ' 属于请求式宿主');
       if (n.name === 'InParam' && !['request', 'dataChange'].includes(host))
         report(n, '此宿主未注入 InParam');
     }
     if (n.type === 'MemberExpression' && n.object.type === 'Identifier') {
       // modified by jinlong.feng at 2026-11-23 KF数据变化脚本生成与触发验收
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
       const root = n.object.name;
+      if (strictDictionary && root === 'global' && !declared(n.object) &&
+          !(n.computed && binding(n.property)) && !registered.has(n.computed ? resolve(n.property)?.value : n.property.name))
+        report(n, '工程变量请使用本轮已回读的引用，或按 memoryVariables 顺序使用 global["@variable:new1"] 等引用。');
+// end
       if (triggerRef && root === 'InParam' && !declared(n.object))
         report(n, '精确词典触发的 InParam 是字符串 Global。请用 global[triggerRef 对应的引用字符串] 读取当前值；质量须从关联点查询。');
       if (triggerRef && root === 'global' && n.computed && resolve(n.property)?.value === triggerRef &&
@@ -683,7 +912,10 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
     }
     if (n.type === 'MemberExpression' && n.object.name === 'global' && n.computed) {
 // modified by jinlong.feng at 2026-11-24 KF确认引用与脚本写回
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
       const b = binding(n.property);
+      if (!declared(n.object)) b?.onDictionaryUse?.();
+// end
       if (!declared(n.object) && b?.kind === 'point') {
         const write = (p?.type === 'AssignmentExpression' && p.left === n) || p?.type === 'UpdateExpression';
         report(n, pointAccess(resolve(n.property).value, b.sourceRef!, write));
@@ -773,7 +1005,9 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
     if (reg.async && knowledge?.callback && p?.type === 'AwaitExpression' && parents.get(p)?.type !== 'ExpressionStatement')
       warnings.add(name + ' 的外层 Promise 不交付业务结果。' + knowledge.result);
     if (detail.verification)
-      warnings.add(name + ' 已核对源码，待验证 · ' + detail.verification.method);
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+      warnings.add(name + ' 的运行结果待在目标计算 App 验证。');
+// end
     else if (detail.state !== 'contract') warnings.add(name + ' 已核对登记，适配器语义仍需验证。');
     // end
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
@@ -823,7 +1057,9 @@ function inspectBody(host: Host, code: string, bindings: Map<string, Binding>, a
     }
   });
   if (host === 'request' && !ends) errors.add('请求脚本缺少 endResponse(RequestID)');
-  if (host === 'request' && ends) warnings.add('回包次数、异常分支和并发按真实请求验收。');
+// modified by jinlong.feng at 2026-11-24 请求脚本范围与回包校验
+  // A completed static check is labelled on the draft; execution receipts come from the target App.
+// end
   // modified by jinlong.feng at 2026-11-24 KF工程变量实名交付
   for (const {start,end} of comments) {
     const original = code.slice(start,end);

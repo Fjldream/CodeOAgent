@@ -1,0 +1,267 @@
+// modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+// modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
+import { capabilityGuide } from './capability-catalog.mjs';
+// end
+import { spawn } from 'node:child_process';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { ClientError } from './project-store.mjs';
+
+// modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
+export function applyFragmentChanges(source, changes) {
+  if (!Array.isArray(changes) || changes.length > 16) throw Error('改稿项无效。');
+  const replacements = changes.map(change => {
+    if (typeof change?.before !== 'string' || !change.before || typeof change.after !== 'string') throw Error('改稿格式无效。');
+    const start = source.indexOf(change.before);
+    if (start < 0 || source.indexOf(change.before,start+1) >= 0) throw Error('改稿原文无法唯一定位。');
+    // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+    let end = start + change.before.length;
+    if (change.through !== undefined) {
+      if (typeof change.through !== 'string' || !change.through) throw Error('改稿格式无效。');
+      const last = source.indexOf(change.through,end);
+      if (last < 0 || source.indexOf(change.through,last + 1) >= 0) throw Error('改稿原文无法唯一定位。');
+      end = last + change.through.length;
+    }
+    return {start,end,after:change.after};
+    // end
+  }).sort((left,right) => right.start-left.start);
+  let boundary = source.length;
+  for (const item of replacements) {
+    if (item.end > boundary) throw Error('改稿范围重叠。');
+    source = source.slice(0,item.start) + item.after + source.slice(item.end);
+    boundary = item.start;
+  }
+  return source;
+}
+// end
+
+// modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
+// end
+  if (env.KF_AI_ENABLE_CHAT !== 'true') return null;
+  if (!env.KF_MODEL_BASE_URL || !env.KF_MODEL_ID) throw Error('请配置智能客户端模型来源和模型名。');
+  const binary = env.KF_OPENCODE_BINARY || fileURLToPath(new URL('../../agent/node_modules/.bin/opencode', import.meta.url));
+  // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
+  // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+  // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+  // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+  // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+  // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+  return async ({ name, message, file, source, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, catalogComplete, pointCorrection, historyAliases, onDelta, signal, stage, outline, related, goal, tasks }) => {
+// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+    signal?.throwIfAborted();
+    let stagePrompt = '';
+    if (stage === 'plan') stagePrompt = (await import('./workspace-edit.mjs')).planPrompt;
+    if (stage === 'answer') stagePrompt = '用户只在咨询，依据 related 的真实源码和工程目录回答，只输出 {"message":"中文答复"}。';
+    if (stage === 'create') stagePrompt = '只生成本步骤指定的一个新文件。goal 是用户原话，tasks 是文件协作约定，message 是当前文件任务。返回 {"message":"简述","source":"完整 Vue 文件"}，不输出其他文件。保留已有 UI 风格，兄弟组件按计划的准确路径和接口导入。';
+    if (stage === 'patch') stagePrompt = '只局部修改 source 中与本步骤直接相关的内容，保留无关手工修改。goal 是用户原话，tasks 是各文件协作约定，message 是当前步骤。只返回 {"message":"简述","changes":[{"before":"源码中唯一的短原文","after":"替换内容"}]}。补充内容时锚定已有短原文，after 包含原文及新增内容。不重写整份文件，不在选区外添加脚本。';
+  // end
+// end
+  // end
+  // end
+  // end
+  // end
+    // end
+    const home = await mkdtemp(join(tmpdir(), 'kf-client-edit-'));
+    const config = join(home, 'config');
+    try {
+      await mkdir(join(config, 'opencode'), { recursive: true });
+      const permission = { '*': 'deny' };
+      // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+      const plugin = join(home, 'stream.mjs');
+      // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+      await writeFile(plugin, `
+        export const stream = async () => {
+          const textParts = new Set();
+          const reasoningParts = new Set();
+          return { event: async ({event}) => {
+            const p = event.properties;
+            if (event.type === 'message.part.updated' && p.part.type === 'text' && !p.part.synthetic && !p.part.ignored) textParts.add(p.part.id);
+            if (event.type === 'message.part.updated' && p.part.type === 'reasoning') reasoningParts.add(p.part.id);
+            if (event.type === 'message.part.delta' && p.field === 'text' && p.delta?.length && reasoningParts.has(p.partID))
+              process.stdout.write('{"type":"kf_reasoning_progress"}\\n');
+            if (event.type === 'message.part.delta' && p.field === 'text' && textParts.has(p.partID))
+              process.stdout.write(JSON.stringify({type:'kf_text_delta',delta:p.delta}) + '\\n');
+          }};
+        };
+      `, {mode:0o600});
+      // end
+      // end
+      await writeFile(join(config, 'opencode', 'opencode.json'), JSON.stringify({
+        // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+        // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+        plugin:[plugin],
+        // end
+        // end
+        model:'kf/' + env.KF_MODEL_ID, small_model:'kf/' + env.KF_MODEL_ID,
+        share: 'disabled', autoupdate: false, enabled_providers: ['kf'], permission,
+        // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+        provider: { kf: { npm: '@ai-sdk/openai-compatible', options: { baseURL: env.KF_MODEL_BASE_URL, timeout:false, ...(env.KF_MODEL_API_KEY && { apiKey: '{env:KF_CLIENT_MODEL_KEY}' }) }, models: { [env.KF_MODEL_ID]: { name:env.KF_MODEL_ID } } } },
+        // end
+        // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
+        // modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+        // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
+        agent: { kfclient: { mode:'primary', permission, prompt:['plan','answer'].includes(stage) ? [stagePrompt, projectPoints && capabilityGuide(file, false)].filter(Boolean).join('\n') : (stagePrompt || (fragment
+        // end
+        // end
+          ? '你是 KF Vue 客户端工程助手。source 是客户点选的元素。只输出 JSON 对象，包含简短中文 message，以及 changes 数组。要修改时每项给出 before（源码中唯一匹配的最小原文）和 after（替换文本），只解释时给空数组。保留未要求修改的 Vue 绑定、data-kf 标识和格式。'
+          // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+          : projectMode ? [
+              '你是 KF 智能客户端开发助手，根据本轮意图回答。咨询、讨论、询问可行性时仅返回 {"message":"中文回答"}，不得修改文件。',
+              '用户要求生成或修改页面时，返回 JSON 对象，message 是简短说明，source 是完整 src/App.vue，files 是新增组件路径到完整 Vue SFC 的对象。',
+              '按页面的业务区域拆成 Vue 子组件，用相对路径显式 import。组件放 src/components 或 src/pages 下，只能新增；保留已有文件、手工修改、工程引用。',
+              // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
+              ...(!projectPoints ? ['SDK 在 src/client-data.js：import { useClientData } from 对应相对路径。setup 中调用 const {point,events,mode,pointError,alarmError}=useClientData()。',
+              '这些都是 Vue ref。point 有 value,unit,label,quality,sourceTime，events 数组每项有 id,point,onset,recovery。真实值缺失时显示待绑定，恢复时间为空表示报警发生。模拟和真实均使用 SDK，不要写死现场读数或报警。额外模拟指标只限 mode 为 fixture，标明模拟。'] : []),
+              // end
+              '不需要登录、网络、定时器、外部依赖或图片服务。使用普通 JavaScript、Vue 3 script setup 和 scoped CSS。点选定位由编译器自动完成。只返回 JSON。'
+            ].join('\n') : '你是 KF Vue 客户端工程助手。只处理用户当前选择的文件。保留未要求修改的点位、报警和工程引用。指导时输出 JSON 对象 {"message":"答复"}，修改时额外输出 source 字段为修改后的完整文件。只输出 JSON。'))
+            // modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+            // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
+            // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+            // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
+            + (projectPoints ? '\n' + capabilityGuide(file, true, historyAliases?.[0] ?? (projectPoints.length === 1 ? projectPoints[0].alias : undefined)) + '\nprojectPoints 是当前工程变量目录，包含 alias、tag、source。用户要求显示指定实时点时额外返回 realtimePoints 字符串数组，逐项抄录用户指定的名字（可为来源/点名），包括未找到者。精确匹配 alias 优先，或者匹配唯一来源点。找不到或同名不唯一时只返回 message 和 realtimePoints，提示核对工程变量。咨询和纯样式请求不返回 realtimePoints。消息只说明源码引用，不能声称改变工程绑定或已验证现场。保留未要求修改的功能。' : '')
+            // end
+            // end
+            // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+            // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
+            + (historyAliases ? '\n本轮交付历史查询。historyAliases 是已经核对的工程别名。遵照公共能力清单按时间范围读取原始记录，保留实时卡片。独立呈现加载、错误和空结果。已有组件优先用 changes 局部替换。' : '')
+            // end
+            // end
+            // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+            + (historyAliases && !fragment ? '\n长段替换可用 {"before":"唯一开始原文","through":"位于其后的唯一结束原文","after":"完整替换内容"}，覆盖起止两端，免去复述旧实现。尽量精简输出。' : '')
+            // end
+            + '\n智能客户端预置 Element Plus 2.11.8（Vue 3）。新增业务页面优先用它的卡片、布局、表格、标签、按钮和弹窗等合适组件。新空工程入口已注册中文组件和主题。为兼容旧工程，在使用组件的 Vue 文件中也可从 element-plus 具名导入 ElCard、ElTable、ElButton 等，并用标准 import "element-plus/dist/index.css" 引入主题。项目内已有入口和绑定应保留。无需安装依赖或引用 CDN。本地保存/取消继续使用工程提供的 KfLocalForm。'
+            // end
+            + '\n新增或修改页面内的本地配置表单时，使用普通 button type="button" 和 Vue @click 直接调用保存或取消；用字段组容纳输入。运行页只允许脚本，禁止原生 submit、表单导航、网络写入和浏览器存储。需校验时在保存前校验，成功后再提示。'
+            + (paths.includes('src/KfLocalForm.vue') ? '对于本地设置、保存和取消，直接从工程 src/KfLocalForm.vue 相对路径 import KfLocalForm，使用 <KfLocalForm :fields="fields" save-label="用户的保存文案" cancel-label="取消" />。fields 是字段描述数组，每项有 key、label、type、initial，type 可为 text、textarea、number、checkbox、select；可选 required、readonly、min、max、step，select 的 options 是 {label,value} 数组。把初始值放在 initial。组件自行渲染输入、校验、保存反馈和取消按钮。避免另建保存按钮或额外的表单快照。需要同步其他展示时监听 @saved，参数是普通值对象。只改样式或文本时保留原有表单交互。'
+              : paths.includes('src/local-form.js') ? '工程提供 src/local-form.js，按相对路径 import { useLocalForm }。在 setup 中 const { draft, save, cancel } = useLocalForm(初值对象)。draft 是 ref，脚本通过 draft.value 读取，模板 v-model 绑定 draft 的字段。save() 保存本页当前值，cancel() 恢复最近一次保存值。每个表单单独初始化。'
+              : '本地表单使用独立的已保存快照和可编辑副本，保存时深复制当前字段，取消时从最近一次保存的快照深复制，保留零、false、空串以及嵌套字段。') } },
+            // end
+          // end
+        // end
+      }), {mode:0o600});
+      // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+      signal?.throwIfAborted();
+      // end
+      const child = spawn(binary, ['run','--format','json','--agent','kfclient','--title','KF 客户端改稿','--model','kf/' + env.KF_MODEL_ID], {
+        cwd:home, stdio:['pipe','pipe','ignore'], windowsHide:true,
+        env: { PATH:env.PATH, SystemRoot:env.SystemRoot, HOME:home, USERPROFILE:home, XDG_CONFIG_HOME:config, XDG_DATA_HOME:join(home,'data'),
+          XDG_STATE_HOME:join(home,'state'), XDG_CACHE_HOME:join(home,'cache'), KF_CLIENT_MODEL_KEY:env.KF_MODEL_API_KEY,
+          // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+          // The local stream plugin and OpenAI-compatible provider are self-contained.
+          // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+          npm_config_offline:'true',
+          // end
+          // end
+          OPENCODE_DISABLE_AUTOUPDATE:'true', OPENCODE_DISABLE_EXTERNAL_SKILLS:'true', OPENCODE_DISABLE_MODELS_FETCH:'true', DO_NOT_TRACK:'1' },
+      });
+      const exited = new Promise((resolve,reject) => { child.once('error',reject); child.once('close',resolve); });
+      exited.catch(() => {});
+      // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+      let timedOut = false;
+      // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+      const stop = () => child.kill('SIGKILL');
+      signal?.addEventListener('abort',stop,{once:true});
+      const timer = setTimeout(() => { timedOut = true; stop(); }, idleTimeoutMs);
+      let outputLimited = false;
+      // end
+      // end
+      try {
+        child.stdin.on('error', () => {});
+        // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+        // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+        // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+        child.stdin.end(JSON.stringify({project:name, history, message,file,source,selection,...(projectPoints && {projectPoints,catalogComplete,pointCorrection,historyAliases}), ...(projectMode && {existingPaths:paths}), ...(stage && {outline, related, goal, tasks, availablePaths:paths})}));
+        // end
+        // end
+        // end
+        let output = '';
+        // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+        let providerFailed = false;
+        // end
+        for await (const line of createInterface({input:child.stdout})) {
+          let event;
+          try { event = JSON.parse(line); } catch { continue; }
+          // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+          if (event.type === 'error') providerFailed = true;
+          if (event.type === 'step_finish' && event.part?.reason === 'length') outputLimited = true;
+          // end
+          // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+          // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+          if (event.type === 'kf_reasoning_progress' || (event.type === 'text' && event.part?.text?.length)) timer.refresh();
+          if (event.type === 'kf_text_delta' && typeof event.delta === 'string' && event.delta.length) {
+            timer.refresh();
+            onDelta?.(event.delta);
+          }
+          // end
+          // end
+          if (event.type === 'text' && typeof event.part?.text === 'string') output += event.part.text;
+          if (output.length > 260000) { child.kill('SIGKILL'); break; }
+        }
+        // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+        const exitCode = await exited;
+        signal?.throwIfAborted();
+        if (timedOut) throw Error();
+        if (providerFailed && (!output.trim() || exitCode !== 0)) throw new ClientError(502,'模型服务返回错误，本轮未收到完整改稿，原稿已保留。');
+        if (exitCode !== 0) throw Error();
+        if (!output.trim()) throw new ClientError(502,'模型已结束回复，但没有返回改稿正文，原稿已保留。');
+        // end
+        const result = JSON.parse(output.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/g, ''));
+// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+        if (typeof result.message !== 'string' || !result.message.trim()) throw Error();
+        if (stage) return result;
+// end
+        // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
+        // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+        const names = result.realtimePoints ?? [];
+        if (!Array.isArray(names) || names.some(name => typeof name !== 'string' || !name.trim() || name.length > 300)) throw Error();
+        const receipt = {message:result.message, ...(names.length && {realtimePoints:names})};
+        if (fragment && result.changes === undefined && result.source === undefined && names.length) return receipt;
+        // end
+        // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+        if (fragment || (result.changes !== undefined && result.source === undefined)) {
+          result.source = applyFragmentChanges(source,result.changes);
+        // end
+          // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+          if (!result.changes.length) return receipt;
+          // end
+        }
+        // end
+        // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+        if (result.source === undefined) return receipt;
+        // end
+        if (typeof result.source !== 'string' || Buffer.byteLength(result.source) > 128000) throw Error();
+        // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+        // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+        return {...receipt, file, source:result.source, ...(projectMode && result.files !== undefined && {files:result.files})};
+        // end
+        // end
+      // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+      } catch (error) {
+        // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+        signal?.throwIfAborted();
+        if (timedOut) throw new ClientError(504,'模型连续 ' + Math.ceil(idleTimeoutMs / 60000) + ' 分钟没有生成进展，本轮已结束，原稿已保留。');
+        if (error instanceof ClientError) throw error;
+        if (outputLimited && error instanceof SyntaxError) throw new ClientError(502,'模型本次输出已达长度上限，原稿已保留。可以分组件继续改稿。');
+        // end
+        if (error instanceof SyntaxError) throw new ClientError(502,'模型回复不是完整的改稿 JSON，已保留原稿。');
+        if (error?.message === '改稿原文无法唯一定位。' || error?.message === '改稿范围重叠。')
+          throw new ClientError(422,error.message + '已保留原稿，请重新选中组件后重试。');
+        // end
+        throw new ClientError(502,'OpenCode 未返回有效的工程改稿，请检查模型配置或重试。');
+      // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort',stop);
+        if (child.exitCode === null && child.signalCode === null) stop();
+        await exited.catch(() => {});
+      }
+      // end
+    } finally { await rm(home,{recursive:true,force:true}); }
+  };
+}
+// end

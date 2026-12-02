@@ -1,4 +1,7 @@
 <script setup>
+// modified by jinlong.feng at 2026-12-02 智能客户端运维调度
+import SmartClientApps from './SmartClientApps.vue';
+// end
 import { useI18n } from 'vue-i18n';
 import { QuestionFilled, Search, DataAnalysis } from '@element-plus/icons-vue';
 import { useRunningNodesManagerList } from '@/composables/runningNodesManagerMng/useRunningNodesManagerEngineer';
@@ -402,6 +405,9 @@ const {
               </el-button>
             </div>
             <div class="search-box">
+              <!-- modified by jinlong.feng at 2026-12-02 智能客户端运维调度 -->
+              <SmartClientApps :node-id="opsResourceStore.currentNodeId" />
+              <!-- end -->
               <el-button :icon="DataAnalysis" @click="appOverviewDialog = true">{{ t('overview') }}</el-button>
               <el-input
                 v-model="searchKeyword"

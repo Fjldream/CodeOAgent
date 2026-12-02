@@ -1,5 +1,8 @@
 // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
-import { HttpError, type Context, type Fact } from './shared.ts';
+// modified by jinlong.feng at 2026-11-24 计算专项答复与总览分流
+import { randomUUID } from 'node:crypto';
+import { HttpError, type Context, type Evidence, type Fact } from './shared.ts';
+// end
 
 // modified by jinlong.feng at 2026-11-23 KF周期脚本日历调度
 import { calendarReport, validDay, validOffset } from './calendar.ts';
@@ -32,7 +35,11 @@ const guide: Record<CalcSection, [string, string]> = {
   ],
   periods: [
     '周期性脚本',
-    '打开「脚本 → 周期性脚本」，在属性中核对固定间隔或日历触发、有效时段和生效开关。双击脚本打开正文，再用目标实例的采样核对读入与写回。',
+    // modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+    // modified by jinlong.feng at 2026-11-25 多项交付与接口补查
+    '在计算工程打开「脚本 → 周期性脚本」，新建脚本。在属性中按需要选择「固定周期触发」，填写「时间间隔」和「单位」，例如每分钟执行一次可填 1、单位选「分钟」。按日历执行时选择对应的日历规则。核对有效时段和生效开关，打开脚本正文，填入每次触发时执行的代码并保存。',
+    // end
+    // end
   ],
   APIs: [
     '请求式计算脚本',
@@ -42,12 +49,16 @@ const guide: Record<CalcSection, [string, string]> = {
     '系统脚本',
     '打开系统脚本，按原生事件选择相应行，双击查看正文。事件实际发生时另取目标实例回执。',
   ],
-  dataChanges: ['数据变化脚本', '打开数据变化脚本，核对数据项和生效状态。分别以同值与变化值测试触发。'],
+  // modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+  dataChanges: ['数据变化脚本', '数据变化脚本由所配置数据项的变化触发。打开「数据变化脚本」核对数据项和生效状态，可分别输入相同值和变化值验证触发行为。'],
+  // end
   conditions: [
     '条件事件脚本',
     '核对表达式、生效状态和执行间隔。分别查看进入时、存在时和离开时的正文并按三种状态取证。',
   ],
-  functions: ['自定义函数', '核对函数名、参数列表及调用方。使用已知入参从调用方核对结果。'],
+  // modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
+  functions: ['自定义函数', '在计算工程的「脚本 → 自定义函数」中新增函数，填写名称、可调用的函数名和有序形参。正文直接使用这些形参，并用 return 返回结果。保存、启用后，同一工程的调用脚本可按参数顺序调用 global["函数名"](实参1, 实参2)，再使用返回值。例如命名为 AddAmount 时，调用方可以写 const total = await global["AddAmount"](2, 3)；核对 total 是否符合函数定义。'],
+  // end
   npm: ['npm 依赖', '在脚本依赖的 JavaScript 分支打开 npm 依赖。核对登记项并在目标计算 App 核实加载。'],
   normal: ['普通依赖', '在脚本依赖的 JavaScript 分支打开普通依赖，核对登记的文件及运行时加载结果。'],
   python: ['Python 依赖', '打开脚本依赖的 Python 分支，核对登记项，并在目标环境验证依赖与解释器兼容性。'],
@@ -57,6 +68,14 @@ export function calcMenuGuide(menu?: string) {
   const section = sectionForMenu(menu);
   return section ? guide[section] : undefined;
 }
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+export function calcSectionGuide(section?: string) {
+  if (section && Object.hasOwn(guide, section)) return guide[section as CalcSection];
+}
+export function namedCalcSections(question: string) {
+  return Object.entries(guide).filter(([, [title]])=>question.includes(title)).map(([section])=>section);
+}
+// end
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算工程数据源选择
 // modified by jinlong.feng at 2026-11-23 KF计算连接双端回执
@@ -182,6 +201,20 @@ export async function calcList(read: Read, section: CalcSection, groupId: string
   if (!dependency) params.groupId = groupId;
   return { source, items: rows(await read('/' + source, params)) };
 }
+// modified by jinlong.feng at 2026-11-24 计算专项答复与总览分流
+export async function projectVariableList(read: Read) {
+  const { source, items } = await calcList(read, 'globalVars', '-1');
+  const facts = items.map(row => ({label: String(row.name), value: valueOf(row.type)}));
+  const evidence: Evidence = {
+    id: randomUUID(), at: new Date().toISOString(), layer: 'saved', scope: 'calculation-dictionary', title: '计算工程数据词典',
+    source, facts, gaps: [], references: [],
+  };
+  const answer = facts.length
+    ? ['当前计算工程有 ' + facts.length + ' 个词典变量。', ...facts.map(({label, value}) => label + '（' + value + '）')].join('\n')
+    : '当前计算工程的数据词典中没有已保存的变量。';
+  return { answer, evidence, count: facts.length };
+}
+// end
 // modified by jinlong.feng at 2026-11-23 KF计算菜单对话依据
 export async function calcConfig(read: Read, context: Context, query: CalcQuery, focusText?: string) {
 // end

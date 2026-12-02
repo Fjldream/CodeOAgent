@@ -10,6 +10,9 @@ import TurnNavigator from './TurnNavigator.vue';
 // end
 import AssistantReply from './AssistantReply.vue';
 import AssistantSidebar from './AssistantSidebar.vue';
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
+import AssistantItemMenu from './AssistantItemMenu.vue';
+// end
 // end
 // modified by jinlong.feng at 2026-11-20 KF助手浮动对话窗
 import {
@@ -17,6 +20,9 @@ import {
   ArrowDown,
   ArrowRight,
   Back,
+  // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  BottomRight,
+  // end
   ChatLineRound,
   CircleCheck,
   Close,
@@ -37,10 +43,15 @@ const props = defineProps({
   embedded: Boolean,
   // modified by jinlong.feng at 2026-11-20 KF助手浮动对话窗
   minimized: Boolean,
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  mini: Boolean,
+// end
   // end
 });
 // modified by jinlong.feng at 2026-11-20 KF助手浮动对话窗
-const emit = defineEmits(['close', 'minimize', 'restore']);
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+const emit = defineEmits(['close', 'minimize', 'restore', 'shrink', 'expand']);
+// end
 // end
 const plans = ref([]),
   owner = ref(''),
@@ -61,6 +72,12 @@ const form = ref(''),
   loading = ref(true);
 const expanded = ref('');
 const currentPlan = computed(() => plans.value.find((p) => p.id === planId.value));
+// modified by jinlong.feng at 2026-11-24 KF方案多工程清单
+const choosingProjects = ref(false);
+// modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
+const boardShowsTask = ref(false);
+// end
+// end
 const confirmed = computed(() => data.value?.proposals.filter((p) => p.status === 'confirmed') ?? []);
 const pending = computed(() => data.value?.proposals.filter((p) => p.status === 'pending') ?? []);
 // modified by jinlong.feng at 2026-11-20 KF助手浮动对话窗
@@ -83,7 +100,9 @@ const compact = computed(() => windowRect.value.w < 640);
 const sidebarCollapsed = ref(false);
 const mobileSidebar = ref(false);
 const sidebarVisible = computed(
-  () => !!owner.value && (compact.value ? mobileSidebar.value : !sidebarCollapsed.value),
+  // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  () => !props.mini && !!owner.value && (compact.value ? mobileSidebar.value : !sidebarCollapsed.value),
+  // end
 );
 const codeReading = shallowRef(null);
 let codeOpener;
@@ -95,6 +114,9 @@ function closeCode() {
 }
 provide('kfAssistantCodeReader', {
   open(block, opener) {
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+    if (props.mini) emit('expand');
+// end
     codeOpener = opener;
     codeReading.value = block;
     nextTick(() => surface.value?.querySelector('[data-close-code]')?.focus({ preventScroll: true }));
@@ -121,12 +143,17 @@ function toggleSidebar() {
 function openThread(plan, chat) {
   mobileSidebar.value = false;
   tab.value = 'chat';
-  if (chat !== chatId.value) void choose(plan, chat);
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
+  if (plan !== planId.value || chat !== chatId.value) void choose(plan, chat);
+// end
   else form.value = '';
 }
 function startNaming(type) {
   mobileSidebar.value = false;
-  editName(type);
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
+  if (type === 'plan') editName(type);
+  else void create('chat');
+// end
 }
 // end
 const contextLabel = computed(() => props.context.label || props.context.object || '开发中心');
@@ -147,6 +174,21 @@ function turnActivities(turn){
 // end
 import { snapshotContext } from './editor-context.js';
 import ContextTools from './ContextTools.vue';
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+import PlanHandoff from './PlanHandoff.vue';
+// modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做
+import PlanGoal from './PlanGoal.vue';
+// end
+// modified by jinlong.feng at 2026-11-24 KF方案接手入口呈现
+const supportsHandoff = computed(() =>
+  ['alarm', 'calculation', 'period', 'request', 'collection', 'datasource'].includes(props.context.kind),
+);
+// end
+async function continueCalculation() {
+  switchTab('chat');
+  await refresh();
+}
+// end
 const isObject = computed(() => props.context.kind !== 'general');
 const kindLabels = {
   page: '二维页面',
@@ -170,7 +212,8 @@ function minimizeOnEscape(event) {
   if (isComposing(event)) return;
   event.preventDefault();
   // modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗
-  if (codeReading.value) closeCode();
+  if (props.mini) minimize();
+  else if (codeReading.value) closeCode();
   else if (compact.value && mobileSidebar.value) mobileSidebar.value = false;
   else minimize();
   // end
@@ -185,7 +228,18 @@ function submitOnEnter(event) {
     void send('ask');
   }
 }
+// modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
+function openPlanDraft(version) {
+  if (working.value || running.value || !model.value) return;
+  switchTab('chat');
+  question.value='查看当前方案草稿 v'+version;
+  void send('ask');
+}
 function switchTab(id) {
+  // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  if (props.mini && id !== 'chat') emit('expand');
+  // end
+// end
   form.value = '';
   // modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗
   mobileSidebar.value = false;
@@ -213,8 +267,11 @@ const stopConnectionListener=listenForConnectionTests(projectId=>{
 onBeforeUnmount(stopConnectionListener);
 // end
 const scopeKey = () => 'kf.assistant.selection.' + owner.value;
-const draftKey = (c = props.context) =>
+const contextDraftKey = (c = props.context) =>
   scopeKey() + '.draft.' + chatId.value + '.' + [c.kind, c.projectId, c.object].join('/');
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+const draftKey = () => scopeKey() + '.chat-draft.' + (chatId.value || 'new');
+// end
 function stored(storage, key) {
   try {
     return storage.getItem(key) || '';
@@ -239,11 +296,21 @@ function saveDraft(event) {
   remember(sessionStorage, draftKey(), event.target.value);
 }
 function recoverDraft() {
-  question.value = stored(sessionStorage, draftKey());
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  const saved = stored(sessionStorage, draftKey());
+  const legacy = stored(sessionStorage, contextDraftKey());
+  question.value = saved || legacy;
+  if (!saved && legacy) {
+    remember(sessionStorage, draftKey(), legacy);
+    remember(sessionStorage, contextDraftKey(), '');
+  }
+// end
 }
 // modified by jinlong.feng at 2026-11-23 KF助手对话底部跟随
 const chatVisible = computed(() =>
-  Boolean(data.value && !loading.value && !props.minimized && !form.value && !codeReading.value && tab.value === 'chat'),
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  Boolean(data.value && !loading.value && !props.minimized && (props.mini || (!form.value && !codeReading.value && tab.value === 'chat'))),
+// end
 );
 const latestTurn = computed(() => data.value?.turns.at(-1));
 // modified by jinlong.feng at 2026-11-23 KF对话轮次导航
@@ -253,6 +320,14 @@ function rememberScroll(){
   if(box)followLatest.value=box.scrollHeight-box.clientHeight-box.scrollTop<=20;
 }
 watch(chatId,()=>{followLatest.value=true;});
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+watch(() => props.mini, (mini) => {
+  if (mini) {
+    followLatest.value = true;
+    nextTick(showLatestMessage);
+  }
+});
+// end
 function showLatestMessage() {
   if(!followLatest.value)return;
 // end
@@ -298,6 +373,9 @@ async function init() {
     }
     const p = plans.value.find((p) => p.id === remembered?.[0]) || plans.value[0];
     if (p) await choose(p.id, p.chats.find((c) => c.id === remembered?.[1])?.id || p.chats[0]?.id);
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+    else recoverDraft();
+// end
   } catch (e) {
     showError(e);
   } finally {
@@ -310,6 +388,13 @@ async function refresh(id = chatId.value) {
     request = ++readSequence,
     result = await api('chats/' + id);
   if (!disposed && id === chatId.value && seq === generation && request === readSequence) {
+    // modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤
+    result.clockOffset = Number.isFinite(result.serverNow) ? result.serverNow - Date.now() : 0;
+    // end
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
+    const listed = currentPlan.value?.chats.find(chat => chat.id === id);
+    if (listed) listed.title = result.title;
+// end
     data.value = result;
     return result;
   }
@@ -341,7 +426,9 @@ async function revisit() {
     showError(e);
   }
 }
-async function choose(p, c) {
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
+async function choose(p = '', c = '') {
+// end
   generation++;
   controller?.abort();
   running.value = '';
@@ -367,25 +454,74 @@ async function choose(p, c) {
     showError(e);
   }
 }
-async function create() {
-  if (working.value || !name.value.trim()) return;
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
+async function create(type = 'plan') {
+  const plan = planId.value;
+  if (working.value || (type === 'plan' && !name.value.trim())) return;
+  const seq = generation;
   working.value = true;
   error.value = '';
   try {
-    const isPlan = form.value === 'plan';
-    const result = await api(isPlan ? 'plans' : 'plans/' + planId.value + '/chats', {
-      title: name.value.trim(),
-    });
+    let selected;
+    if (type === 'plan') selected = await api('plans', { title: name.value.trim() });
+    else if (!plan) selected = await api('personal-conversation', {});
+    else {
+      const chat = await api('plans/' + plan + '/chats', {});
+      selected = { id: plan, chatId: chat.id };
+    }
     await loadWorkspace();
+    if (disposed || seq !== generation) return;
     tab.value = 'chat';
-    await choose(isPlan ? result.id : planId.value, isPlan ? result.chatId : result.id);
+    await choose(selected.id, selected.chatId);
+    if (chatId.value === selected.chatId) {
+      await nextTick();
+      surface.value?.querySelector('.composer textarea')?.focus({ preventScroll: true });
+    }
   } catch (e) {
-    showError(e);
+    if (seq === generation) showError(e);
   } finally {
-    working.value = false;
+    if (seq === generation) working.value = false;
   }
 }
+const itemMenu = shallowRef(null);
+let menuOpener;
+function openMenu(event, kind, item) {
+  menuOpener = event.currentTarget;
+  const rect = menuOpener.getBoundingClientRect();
+  const pointer = event.clientX || event.clientY;
+  itemMenu.value = { kind, id: item.id, title: item.title,
+    x: pointer ? event.clientX : rect.left, y: pointer ? event.clientY : rect.bottom };
+}
+function closeMenu() {
+  itemMenu.value = null;
+  nextTick(() => {
+    const focusTarget = menuOpener?.isConnected ? menuOpener : surface.value?.querySelector('.new-thread, .composer textarea');
+    focusTarget?.focus({ preventScroll: true });
+  });
+}
+async function manageItem(item, action, title) {
+// modified by jinlong.feng at 2026-11-26 KF方案与对话物理删除
+  const result = await api(item.kind + '/' + item.id + '/' + action, action === 'rename' ? { title } : {});
+  await loadWorkspace();
+  if (disposed) return;
+  const plan = plans.value.find(p => p.id === planId.value);
+  if (action === 'rename') {
+    if (item.kind === 'chats' && item.id === chatId.value) await refresh();
+    return;
+  }
+  if (!plan || (chatId.value && !plan.chats.some(chat => chat.id === chatId.value))) {
+    const next = plan ?? plans.value[0];
+    tab.value = 'chat';
+    await choose(next?.id ?? '', next?.chats[0]?.id ?? '');
+  }
+  if (result.cleanupPending) error.value = '数据库记录已删除，本机会话文件正等待自动重试清理。';
+// end
+}
+// end
 function editName(type) {
+  // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  if (props.mini) emit('expand');
+  // end
   form.value = type;
   name.value = '';
   error.value = '';
@@ -412,6 +548,17 @@ async function follow(id, c) {
           guard.signal,
         );
         await consumeEvents(response, (e) => {
+          // modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤
+          if (guard.signal.aborted || seq !== generation || chatId.value !== c) return;
+          if (e.type === 'end' && Number.isFinite(e.completedAt)) {
+            const turn = data.value?.turns.find(item => item.id === id);
+            if (turn?.status === 'active') {
+              turn.completedAt = e.completedAt;
+              turn.activities = turnActivities(turn);
+              turn.status = e.status;
+            }
+          }
+          // end
           after = e.seq;
 // modified by jinlong.feng at 2026-11-23 KF计算工程业务总览
           if(e.type==='activity')liveActivity.value.set(e.step,e);
@@ -465,7 +612,9 @@ async function follow(id, c) {
   }
 }
 async function send(intent) {
-  if (working.value || running.value || !chatId.value) return;
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+  if (working.value || running.value) return;
+// end
   const q =
     intent === 'lookup'
       ? '核对当前对象的已保存配置'
@@ -473,6 +622,32 @@ async function send(intent) {
         ? '根据本次配置读回整理一项方案提议'
         : question.value.trim();
   if (!q) return;
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+  if (!chatId.value) {
+    // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+    const emptyDraft = draftKey();
+    // end
+    const startGeneration = generation;
+    working.value = true;
+    try {
+      const first = await api('personal-conversation', {});
+      await loadWorkspace();
+      if (disposed || startGeneration !== generation) return;
+      await choose(first.id, first.chatId);
+      if (disposed || chatId.value !== first.chatId || running.value) return;
+      question.value = q;
+      remember(sessionStorage, draftKey(), q);
+      // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+      if (stored(sessionStorage, emptyDraft).trim() === q) remember(sessionStorage, emptyDraft, '');
+      // end
+    } catch (e) {
+      showError(e);
+      return;
+    } finally {
+      working.value = false;
+    }
+  }
+// end
 // modified by jinlong.feng at 2026-11-23 KF对话轮次导航
   followLatest.value=true;
 // end
@@ -480,12 +655,16 @@ async function send(intent) {
     seq = generation,
     key = draftKey(),
     ctx = { ...props.context };
-  const attemptKey = key + '.attempt';
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+  const attemptKey = contextDraftKey() + '.attempt';
+// end
   // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据
   working.value = true;
   let context;
   try {
-    context = await snapshotContext(ctx);
+    // modified by jinlong.feng at 2026-12-01 二维选区属性问答
+    context = await snapshotContext(ctx, intent === 'ask');
+    // end
   } catch (error) {
     working.value = false;
     showError(error);
@@ -525,8 +704,10 @@ async function send(intent) {
     // end
     remember(sessionStorage, attemptKey, '');
     if (intent === 'ask') {
-      remember(sessionStorage, key, '');
-      if (key === draftKey()) question.value = '';
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+      if (stored(sessionStorage, key).trim() === q) remember(sessionStorage, key, '');
+      if (key === draftKey() && question.value.trim() === q) question.value = '';
+// end
     }
     if (generation !== seq || disposed) return;
     await refresh(c);
@@ -558,7 +739,11 @@ async function cancel() {
     showError(e);
   }
 }
-watch(() => [props.context.kind, props.context.projectId, props.context.object], recoverDraft);
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+watch(() => [props.context.kind, props.context.projectId, props.context.object], () => {
+  if (!question.value) recoverDraft();
+});
+// end
 onMounted(() => {
   void init();
   window.addEventListener('focus', revisit);
@@ -574,24 +759,25 @@ onBeforeUnmount(() => {
 </script>
 <!-- modified by jinlong.feng at 2026-11-20 KF助手浮动对话窗 -->
 <template>
+<!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
   <div
     ref="surface"
     class="assistant-float"
-    :class="{ 'in-editor': embedded, 'is-docked': minimized }"
+    :class="{ 'in-editor': embedded, 'is-docked': minimized, 'is-mini': mini }"
     :style="embedded ? undefined : geometry"
   >
     <button
       v-show="minimized"
       ref="dock"
       class="assistant-dock"
-      title="恢复开发助手"
-      aria-label="恢复开发助手"
+      :title="running ? '正在回复 · 恢复小窗' : '恢复开发助手小窗'"
+      aria-label="恢复开发助手小窗"
       @click="emit('restore')"
     >
-      <span class="kf-mark" aria-hidden="true">KF</span><span>{{ running ? '正在回复' : '开发助手' }}</span
-      ><span class="restore-arrow" aria-hidden="true">↗</span>
+      <span class="kf-mark" aria-hidden="true">KF</span>
+      <span v-if="running" class="dock-running" aria-hidden="true"></span>
     </button>
-    <!-- modified by jinlong.feng at 2026-11-20 KF助手浮窗试点交付 -->
+<!-- end -->
     <section
       v-show="!minimized"
       class="kf-assistant"
@@ -603,13 +789,14 @@ onBeforeUnmount(() => {
       <!-- end -->
       <!-- modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 -->
       <header class="window-bar">
+<!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
         <div
           ref="handle"
           class="window-handle"
           tabindex="0"
           role="group"
-          aria-label="移动开发助手窗口，使用方向键或拖动，Shift 加方向键调整大小"
-          title="拖动移动，双击最大化，Shift 加方向键调整大小"
+          :aria-label="mini ? '开发助手小窗' : '移动开发助手窗口，使用方向键或拖动，Shift 加方向键调整大小'"
+          :title="mini ? '双击放大' : '拖动移动，双击最大化，Shift 加方向键调整大小'"
           @pointerdown="startDrag($event)"
           @pointermove="moveDrag"
           @pointerup="endDrag"
@@ -622,23 +809,29 @@ onBeforeUnmount(() => {
           ><span class="window-context">{{ contextLabel }}</span>
         </div>
         <div class="window-controls">
+          <button v-if="!mini" type="button" aria-label="切换到右下角小窗" title="切换到右下角小窗" @click="emit('shrink')"><BottomRight /></button>
           <button type="button" aria-label="最小化开发助手" title="最小化到右下角" @click="minimize">
             <Minus />
           </button>
           <button
             type="button"
-            :aria-label="maximized ? '还原窗口' : '最大化窗口'"
-            :title="maximized ? '还原窗口' : '最大化窗口'"
+            :aria-label="mini ? '放大开发助手' : maximized ? '还原窗口' : '最大化窗口'"
+            :title="mini ? '放大开发助手' : maximized ? '还原窗口' : '最大化窗口'"
             @click="toggleMaximized"
           >
-            <component :is="maximized ? CopyDocument : FullScreen" />
+            <component :is="!mini && maximized ? CopyDocument : FullScreen" />
           </button>
           <button type="button" aria-label="关闭开发助手" title="关闭" @click="emit('close')">
             <Close />
           </button>
         </div>
       </header>
-      <div v-show="!codeReading" class="assistant-body">
+<!-- end -->
+<!-- modified by jinlong.feng at 2026-11-26 KF方案与对话管理 -->
+      <AssistantItemMenu v-if="itemMenu && !mini" :item="itemMenu" :save="manageItem" @close="closeMenu" />
+<!-- end -->
+      <div v-show="mini || !codeReading" class="assistant-body">
+<!-- modified by jinlong.feng at 2026-11-26 KF方案与对话管理 -->
         <AssistantSidebar
           v-if="sidebarVisible"
           :plans="plans"
@@ -646,10 +839,12 @@ onBeforeUnmount(() => {
           :chat-id="chatId"
           :busy="working"
           @choose="openThread"
+          @manage="openMenu"
           @create="startNaming"
           @history="switchTab('history')"
           @collapse="toggleSidebar"
         />
+<!-- end -->
         <button
           v-if="compact && sidebarVisible"
           class="sidebar-scrim"
@@ -657,7 +852,9 @@ onBeforeUnmount(() => {
           @click="toggleSidebar"
         />
         <div class="assistant-main">
-          <div v-if="owner" class="thread-heading">
+<!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
+          <div v-if="owner && !mini" class="thread-heading">
+<!-- end -->
             <button
               v-if="!sidebarVisible"
               class="icon-button"
@@ -704,41 +901,84 @@ onBeforeUnmount(() => {
           </div>
           <!-- modified by jinlong.feng at 2026-11-23 KF对话轮次导航 -->
           <div class="conversation-layout">
-            <TurnNavigator v-if="chatVisible" :turns="data.turns" :scroller="scrollBox" @navigate="followLatest=false" />
+            <!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
+            <TurnNavigator v-if="chatVisible && !mini" :turns="data.turns" :scroller="scrollBox" @navigate="followLatest=false" />
+            <!-- end -->
             <main ref="scrollBox" class="conversation" @scroll.passive="rememberScroll">
           <!-- end -->
+            <!-- modified by jinlong.feng at 2026-11-24 KF半成品方案接手 -->
+            <!-- modified by jinlong.feng at 2026-11-24 KF方案接手入口呈现 -->
+            <!-- modified by jinlong.feng at 2026-11-24 KF方案多工程清单 -->
+            <!-- modified by jinlong.feng at 2026-11-24 新建方案与工程接手分离 -->
+            <!-- modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做 -->
+            <!-- modified by jinlong.feng at 2026-11-25 方案说明与任务进度分离 -->
+            <!-- modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性 -->
+            <!-- modified by jinlong.feng at 2026-11-26 方案背景与草稿确认 -->
+<!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
+            <div v-show="!mini" class="assistant-plan-widgets">
+<!-- end -->
+            <PlanGoal v-if="data && !loading && !form && ['chat','plan'].includes(tab)"
+              :key="owner + planId + chatId" :plan="planId" :chat="chatId" :context="context" :token="token"
+              :editable="tab==='plan'" :description="data.description" @open-draft="openPlanDraft"
+              :show-task="data.hasGoal && !boardShowsTask && (tab==='plan' || !data.turns.length || data.turns.at(-1)?.source?.delivery==='plan-guide')"
+              :revision="data.turns.at(-1)?.id + '/' + data.turns.at(-1)?.status" @saved="refresh().catch(showError)" />
+            <!-- end -->
+            <!-- end -->
+            <!-- end -->
+            <PlanHandoff v-if="data && !loading && !form && ['chat','plan'].includes(tab) && supportsHandoff && (tab==='plan' || !data.hasGoal)"
+              :key="owner" :plan="planId" :chat="chatId" :context="context" :token="token" :expanded="tab==='plan'"
+              :plan-title="currentPlan?.title" @task-shown="boardShowsTask = $event" @review="choosingProjects = $event"
+              @open="switchTab('plan')" @continue="continueCalculation" @membership="refresh().catch(showError)" />
+            <!-- end -->
+            <!-- end -->
+            <!-- end -->
+            <!-- end -->
+            <!-- end -->
+<!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
+            </div>
+<!-- end -->
             <p v-if="loading" class="muted">正在读取个人工作区…</p>
-            <form v-else-if="form" class="name-form" @submit.prevent="create">
+<!-- modified by jinlong.feng at 2026-11-26 KF方案与对话管理 -->
+            <form v-else-if="!mini && form" class="name-form" @submit.prevent="create()">
               <button type="button" class="text-button back" @click="form = ''"><Back />返回</button>
               <label
-                >{{ form === 'plan' ? '新方案名称' : '新对话名称'
-                }}<input v-model="name" maxlength="80" autofocus required
+                >新方案名称<input v-model="name" maxlength="80" autofocus required
               /></label>
               <div class="actions">
                 <button class="primary" :disabled="working || !name.trim()">创建</button
                 ><button type="button" class="secondary" @click="form = ''">取消</button>
               </div>
             </form>
+<!-- end -->
             <div v-else-if="!currentPlan && owner" class="empty-state">
               <FolderOpened class="empty-icon" />
-              <h2>创建第一个方案</h2>
-              <p>同一方案里的对话，可以从不同工程接着聊。</p>
-              <button class="primary" @click="editName('plan')"><Plus />新建方案</button>
+              <!-- modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料 -->
+              <p>你想了解什么，或准备做哪项工作？</p>
+              <button class="text-button" @click="editName('plan')"><Plus />新建方案</button>
+              <!-- end -->
             </div>
-            <template v-else-if="currentPlan && tab === 'history'">
+<!-- modified by jinlong.feng at 2026-11-26 KF方案与对话管理 -->
+            <div v-else-if="currentPlan && !chatId && (mini || tab !== 'history')" class="empty-state">
+              <p>此方案暂无对话</p>
+              <button class="text-button" :disabled="working" @click="startNaming('chat')"><Plus />新建对话</button>
+            </div>
+<!-- end -->
+            <template v-else-if="!mini && currentPlan && tab === 'history'">
               <div class="section-heading">
                 <h2>对话历史</h2>
                 <button class="text-button" @click="editName('plan')"><Plus />新建方案</button>
               </div>
-              <button class="secondary new-chat" @click="editName('chat')">
+<!-- modified by jinlong.feng at 2026-11-26 KF方案与对话管理 -->
+              <button class="secondary new-chat" :disabled="working" @click="startNaming('chat')">
                 <EditPen />在此方案新开对话
               </button>
               <div v-for="p in plans" :key="p.id" class="group">
-                <h3><FolderOpened />{{ p.title }}</h3>
+                <h3 tabindex="0" @contextmenu.prevent.stop="openMenu($event, 'plans', p)"><FolderOpened />{{ p.title }}</h3>
                 <button
                   v-for="c in p.chats"
                   :key="c.id"
                   class="history-row"
+                  @contextmenu.prevent.stop="openMenu($event, 'chats', c)"
                   :class="{ current: c.id === chatId }"
                   @click="
                     tab = 'chat';
@@ -748,9 +988,12 @@ onBeforeUnmount(() => {
                   <ChatLineRound /><span>{{ c.title }}</span
                   ><small v-if="c.id === chatId">当前</small><ArrowRight v-else />
                 </button>
+<!-- end -->
               </div>
             </template>
-            <template v-else-if="data && tab === 'plan'">
+            <!-- modified by jinlong.feng at 2026-11-24 KF方案多工程清单 -->
+            <template v-else-if="!mini && data && tab === 'plan' && !choosingProjects">
+              <!-- end -->
               <div class="planbar">
                 <FolderOpened /><span>{{ currentPlan.title }}</span
                 ><small>第 {{ data.revision }} 版</small>
@@ -782,19 +1025,25 @@ onBeforeUnmount(() => {
                 <small v-if="p.base !== data.revision">方案已更新，请重新核对并生成提议。</small>
               </article>
             </template>
-            <template v-else-if="data">
-              <div v-if="!data.turns.length" class="empty-state chat-empty">
+            <!-- modified by jinlong.feng at 2026-11-24 KF方案多工程清单 -->
+            <template v-else-if="data && (mini || tab === 'chat')">
+              <!-- end -->
+              <!-- modified by jinlong.feng at 2026-11-24 新建方案与工程接手分离 -->
+              <!-- modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做 -->
+              <div v-if="!data.turns.length && !data.hasGoal" class="empty-state chat-empty">
+              <!-- end -->
                 <ChatLineRound class="empty-icon" />
-                <!-- modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据 -->
                 <p>
                   {{
-                    isObject
-                      ? '可以先核对当前对象的已保存配置。'
-                      : '进入工程，或在数据源管理中单选一个工程，即可核对已保存配置。'
+                    model
+                      ? '你想了解什么，或准备做哪项工作？'
+                      : isObject
+                        ? '可以先核对当前对象的已保存配置。'
+                        : '进入工程，或在数据源管理中单选一个工程，即可核对已保存配置。'
                   }}
                 </p>
-                <!-- end -->
               </div>
+              <!-- end -->
               <!-- modified by jinlong.feng at 2026-11-23 KF对话轮次导航 -->
               <article v-for="turn in data.turns" :key="turn.id" :data-turn-id="turn.id" class="turn">
               <!-- end -->
@@ -820,18 +1069,19 @@ onBeforeUnmount(() => {
                 <!-- end -->
                 <!-- modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 -->
                 <!-- modified by jinlong.feng at 2026-11-23 KF计算工程业务总览 -->
-                <QueryActivity v-if="turn.activities?.length || (running===turn.id && liveActivity.size)" :steps="turnActivities(turn)" :active="turn.status==='active'"/>
-                <!-- end -->
-                <AssistantReply
-                  :text="
-                    turn.answer ||
-                    (turn.status === 'interrupted'
-                      ? '本轮已中断，可重新提问。'
-                      : turn.status === 'active'
-                        ? '正在处理…'
-                        : '')
-                  "
+                <!-- modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤 -->
+                <QueryActivity
+                  v-if="turn.status !== 'hidden' && (turn.status === 'active' || turn.completedAt || turn.activities?.length)"
+                  :steps="turnActivities(turn)"
+                  :status="turn.status"
+                  :created="turn.created"
+                  :completed-at="turn.completedAt"
+                  :clock-offset="data.clockOffset"
+                  :progress="running === turn.id ? (partial ? '正在生成回复' : progress) : ''"
                 />
+                <AssistantReply v-if="turn.answer || turn.status === 'interrupted'"
+                  :text="turn.answer || '本轮已中断，可重新提问。'" />
+                <!-- end -->
                 <!-- end -->
                 <div v-if="turn.evidence" class="evidence">
                   <button
@@ -863,21 +1113,23 @@ onBeforeUnmount(() => {
                 <button
                   v-if="data.proposals.some((p) => p.run === turn.id)"
                   class="text-button"
-                  @click="tab = 'plan'"
+                  @click="switchTab('plan')"
                 >
                   <Tickets />查看方案差异<ArrowRight />
                 </button>
               </article>
               <!-- modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 -->
               <AssistantReply v-if="partial" :text="partial" class="streaming-reply" />
-              <p v-else-if="progress && !liveActivity.size" class="live" role="status">{{ progress }}</p>
+
               <!-- end -->
             </template>
             </main>
           <!-- modified by jinlong.feng at 2026-11-23 KF对话轮次导航 -->
           </div>
           <!-- end -->
-          <footer v-if="data && tab === 'chat' && !form" class="composer-area">
+          <!-- modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料 -->
+          <footer v-if="(data || (owner && !currentPlan && !loading)) && (mini || (tab === 'chat' && !form))" class="composer-area">
+            <!-- end -->
             <div v-if="isObject" class="quick-actions">
               <button :disabled="working || !!running" @click="send('lookup')">
                 <DocumentChecked />核对已保存配置</button
@@ -885,64 +1137,44 @@ onBeforeUnmount(() => {
                 <Tickets />整理方案提议
               </button>
             </div>
-            <!-- modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据 -->
-            <div class="composer">
-              <!-- end -->
-              <textarea
-                v-model="question"
-                rows="2"
-                :placeholder="model ? '向开发助手提问…' : '模型未启用，可先记下问题…'"
-                aria-label="向开发助手提问"
-                @input="saveDraft"
-                @keydown.enter="submitOnEnter"
-              />
-              <div class="composer-toolbar">
-                <!-- modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 -->
+            <!-- modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 -->
+            <AssistantComposer v-model="question" label="向开发助手提问"
+              :placeholder="model ? '向开发助手提问…' : '模型未启用，可先记下问题…'"
+              :can-send="canAsk" :cancelable="!!running" :action-icon="running ? VideoPause : Top"
+              :send-title="model ? '发送 · Enter' : '云端模型未启用'"
+              @input="saveDraft" @keydown.enter="submitOnEnter" @send="send('ask')" @cancel="cancel">
+              <template #tools>
                 <ContextTools :key="context.kind" :context="context" :token="token" :chat-id="chatId" />
-                <!-- end -->
-                <div class="context" :title="contextLabel">
-                  <Aim /><span>{{ contextLabel }}</span>
-                </div>
-                <div class="send-tools">
-                  <!-- modified by jinlong.feng at 2026-11-20 KF助手模型统一答复 -->
-                  <small :title="model ? '自由提问由模型回答，每条回复单独标注来源' : '仍可核对已保存配置'">{{
-                    model ? '模型已启用' : '只读查询'
-                  }}</small>
-                  <!-- end -->
-                  <button v-if="running" class="send" title="取消回复" aria-label="取消回复" @click="cancel">
-                    <VideoPause />
-                  </button>
-                  <button
-                    v-else
-                    class="send"
-                    :disabled="!canAsk"
-                    aria-label="发送"
-                    :title="model ? '发送 · Enter' : '云端模型未启用'"
-                    @click="send('ask')"
-                  >
-                    <Top />
-                  </button>
-                </div>
-              </div>
-            </div>
+                <div class="context" :title="contextLabel"><Aim /><span>{{ contextLabel }}</span></div>
+              </template>
+              <template #status>
+                <small :title="model ? '自由提问由模型回答，每条回复单独标注来源' : '仍可核对已保存配置'">
+                  {{ model ? '模型已启用' : '只读查询' }}
+                </small>
+              </template>
+            </AssistantComposer>
+            <!-- end -->
             <small v-if="context.dirty" class="unsaved">有未保存修改 · 当前查询读取上次保存的版本</small>
           </footer>
           <!-- modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 -->
         </div>
       </div>
       <AssistantCodeBlock
-        v-if="codeReading"
+        v-if="codeReading && !mini"
         :code="codeReading.code"
         :language="codeReading.language"
         :title="codeReading.title"
         reading
       />
-      <template v-if="!maximized">
+<!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
+<!-- modified by jinlong.feng at 2026-11-27 KF助手小窗尺寸记忆 -->
+      <template v-if="mini || !maximized">
         <span
-          v-for="edge in ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']"
+          v-for="edge in mini ? ['n', 'w', 'nw'] : ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']"
           :key="edge"
           class="resize-edge"
           :data-edge="edge"
+          :title="mini ? '拖动调整小窗大小' : undefined"
           aria-hidden="true"
           @pointerdown.prevent="startDrag($event, edge)"
           @pointermove="moveDrag"
@@ -951,10 +1183,15 @@ onBeforeUnmount(() => {
           @lostpointercapture="endDrag"
         />
       </template>
+<!-- end -->
+<!-- end -->
       <!-- end -->
     </section>
   </div>
 </template>
 <style scoped src="./assistant-window.css"></style>
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 -->
+<style scoped src="./assistant-message.css"></style>
+<!-- end -->
 <!-- end -->
 <!-- end -->

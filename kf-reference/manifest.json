@@ -2,12 +2,28 @@
   "scope": "测试和静态源码索引所需的脱敏 KF 参考子集",
   "files": [
     {
+      "path": "KingFusion3.6_Center/common/project-permissions/index.js",
+      "sha256": "b2b9056a77eb2da97f9258997d6d8f92a6997df2ae27b3627710cb055745e0ee"
+    },
+    {
       "path": "KingFusion3.6_Center/kingdevopscenter/gateway/core/middlewares/midware_verifyToken.js",
       "sha256": "7ca65ca6fe238327eefa950c9db5bb5e82670c1c187db39ab011d84586af8e62"
     },
     {
+      "path": "KingFusion3.6_Center/kingdevopscenter/gateway/lib/routers/api/v1/index.js",
+      "sha256": "73721aaf98eb6522c516aa6e3d3df5b08fcb179bbb68432c28dc9be1afabe3c7"
+    },
+    {
       "path": "KingFusion3.6_Center/kingdevopscenter/gateway/lib/routers/api/v1/project_permissions_router_config.js",
       "sha256": "6452dbfb1beaf610c89c1188989f8ef141f16ac46eae15786642e2df9fb28829"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/gateway/lib/services/CollectService/monitorPermissions.js",
+      "sha256": "9135a8d4575f21d7c85f39f36fa2bf46bc96ff67b4bbc3273a82458327cd1b44"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/gateway/lib/services/websocket/websocket_mng.js",
+      "sha256": "8c3cca4557ee04d9a38605d6a01814f580d44f98230ae6f703f8fccb44e2e170"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingalarm/exe/lib/routers/api/v1/alarm_router_config.js",
@@ -1464,6 +1480,30 @@
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingoauth/exe/lib/services/services_user_manage/user.service.js",
       "sha256": "01ff04f2eb8feedd7836296ad26c1040cf37e20a56a4fde91c85805b7b344268"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingopsserver/exe/core/middlewares/project-permissions.js",
+      "sha256": "5734d9be1b2641225ddd820f78478003552d38aa53ff095139c682b78b8c8d0d"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingopsserver/exe/lib/routers/index.js",
+      "sha256": "604935dd25edbf97c1e208b07696628f92ca5dee5a5c300643734b44814cfb76"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingopsserver/exe/lib/routers/v1/api_v1_router.js",
+      "sha256": "ed7f01009b0bc39db83b9755dfd1733b9dd1a5a88c191180a4395dac95469d6d"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingopsserver/exe/lib/services/oauth/user_manager.js",
+      "sha256": "bf537268d17dfc988d5d0897e70a6049a0d49c10ffaa20ff86c295ebe2130a49"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingopsserver/exe/lib/services/permissions/index.js",
+      "sha256": "a2b8acc406739d042b2f48ee93f0a954f07997f24224c6fd76084853dfcec136"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingopsserver/exe/lib/services/redundancy/permission_service.js",
+      "sha256": "2c013af3a37008f553018bf683cf97d15207cae8176659c352c374b738afe55e"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingcalculation/exe/lib/service/dataSourceMng/kh_manger.js",

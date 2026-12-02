@@ -70,7 +70,9 @@ export function realtimeSource(type: unknown, config: any) {
     /KingIOServer|工业数据源_网络模式/i.test(type) &&
     typeof config?.engineeringId === 'string' &&
     Array.isArray(config.dataType) &&
-    config.dataType.some((value: unknown) => String(value) === '1')
+    // modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做
+    config.dataType.some((value: unknown) => String(value) === '1' || value === '实时')
+    // end
   );
 }
 

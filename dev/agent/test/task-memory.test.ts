@@ -176,6 +176,29 @@ test("同一旧条目的替换与退役是一次更新，不同后继值仍不�
 // modified by jinlong.feng at 2026-11-23 KF跨轮任务记忆
 import {selectTurnMemory, extractMemory} from "../src/task-memory.ts";
 import {resolveModelAnswer} from "../src/model-answer.ts";
+// modified by jinlong.feng at 2026-11-24 首轮任务记忆编号核对
+test("空记忆首次写入按用户原话保存，即使模型自行给新目标编号", async (t) => {
+  const question = "我想写一个自定义报警脚本";
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    choices: [{ message: { content: JSON.stringify({
+      clauses: [{ n: 1, action: "goal", id: 1, topic: "脚本编写" }],
+      focus: [1],
+    }) } }],
+  }));
+  const result = await extractMemory(
+    { url: "http://localhost/v1", model: "fixture", key: "" },
+    new AbortController().signal, question, [],
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(result.relevant.map(item => item.quote), [question]);
+  assert.deepEqual(updatedMemory([], result.changes), result.relevant);
+
+  const revision = { clauses: [{ n: 1, action: "goal", id: 2, topic: "脚本编写" }] };
+  assert.throws(() => coveredChanges(revision, question, result.relevant), /可见的记忆编号/);
+  assert.throws(() => selectTurnMemory([2], result.relevant, []), /可见编号/);
+  assert.throws(() => coveredChanges({ clauses: [{ n: 1, action: "remove", id: 1 }] }, question, []));
+});
+// end
 test("只投影本轮任务且保留无关任务，替换后的摘要不含旧值", () => {
   const items = [
     {slot:"one",kind:"goal",topic:"另一任务",quote:"保留报告"},
@@ -208,5 +231,64 @@ test("工作记忆不能整表替代答复，缺少业务决定时允许复核�
   const result=await resolveModelAnswer("应查工程变量。",facts,"fixture",[],true,async draft=>JSON.stringify(draft.startsWith("{")?{kind:"approve_clarification"}:{kind:"clarify_goal",question:clarification}));
   assert.equal(result.answer,clarification);
   assert.equal(result.source.pendingClarification,true);
+});
+// end
+// modified by jinlong.feng at 2026-11-25 同句多参数与独立答复
+import {readTurnDecision} from '../src/authoring-intent.ts';
+import {sourceSetupReference} from '../src/skills.ts';
+
+test('同一分句内的多个值可分别保存和修订，缺失分句和虚构值仍须退回', () => {
+  const question = '上限设为83延时12秒，恢复时通知值班员';
+  const clauses = [
+    {n:1,action:'rule',topic:'上限',quote:'83'},
+    {n:1,action:'rule',topic:'延时',quote:'12秒'},
+    {n:2,action:'rule',topic:'通知对象',quote:'值班员'},
+  ];
+  const items = updatedMemory([],coveredChanges({clauses},question,[]));
+  assert.deepEqual(items.map(i=>i.quote), ['83','12秒','值班员']);
+  const update = coveredChanges({clauses:[{n:1,action:'rule',id:2,quote:'7秒'}]},'延时改为7秒',items);
+  assert.deepEqual(updatedMemory(items,update).map(i=>i.quote), ['83','7秒','值班员']);
+  assert.throws(()=>coveredChanges({clauses:clauses.slice(0,2)},question,[]));
+  assert.throws(()=>coveredChanges({clauses:[clauses[0],{...clauses[1],quote:'13秒'},clauses[2]]},question,[]));
+});
+
+test('核实本轮意图后，记忆失败仍按原文指导，错误意图引用不能放行', async t => {
+  const question='PostgreSQL 服务器 10.23.4.7 端口 5544 库名 factory_a';
+  const fields={ip:'10.23.4.7',port:'5544',database:'factory_a'};
+  const delivery={quote:question,kind:'source-setup',turns:[],sourceFields:fields};
+  const decision={delivery,clauses:[],focus:[1]};
+  const previous={slot:'label',kind:'rule' as const,topic:'原有口径',quote:'单班'};
+  t.mock.method(globalThis,'fetch',async()=>Response.json({choices:[{message:{content:JSON.stringify(decision)}}]}));
+  const run=()=>extractMemory({url:'http://localhost/test',model:'fixture',key:''},new AbortController().signal,
+    question,[previous],undefined,undefined,undefined,false,[],undefined,undefined,{entry:'general',history:[]});
+  const result=await run();
+  assert.equal(result.memoryDeferred,true);
+  assert.deepEqual(result.changes,[]);
+  assert.deepEqual(result.relevant,[previous]);
+  const guide=sourceSetupReference(question,[],result.delivery?.sourceFields);
+  for (const value of Object.values(fields)) assert.ok(guide.text.includes(value));
+  assert.ok(!guide.text.includes('5432'));
+  const invented=readTurnDecision({...delivery,sourceFields:{ip:'10.23.4.70',port:'554',database:'factory'}},question,[],s=>s);
+  assert.equal(invented.sourceFields,undefined);
+  delivery.quote='另外一件事';
+  await assert.rejects(run);
+});
+
+test('一次记忆写入失败整组回滚，仍可提交本轮答复', () => {
+  const store=new Store(':memory:');
+  try {
+    const owner='ordinary', {chatId}=store.createPlan(owner,'fixture'), id=randomUUID();
+    const query='电压220电流5';
+    store.start(owner,chatId,id,query,{kind:'general',projectId:'',object:'',dirty:false},'ask');
+    const ops=validateChanges({changes:[set('电压','220'),set('电流','5')]},query,[]);
+    store.db.exec("CREATE TRIGGER failed_memory BEFORE INSERT ON task_memory WHEN NEW.topic='电流' BEGIN SELECT RAISE(ABORT,'unavailable'); END");
+    assert.equal(store.remember(id,ops),false);
+    assert.equal(memoryRows(store.db,chatId).length,0);
+    assert.equal(store.run(owner,id).memory_applied,0);
+    store.finish(id,'done','已按本轮参数给出指导',null);
+    assert.equal(store.run(owner,id).status,'done');
+  } finally {
+    store.db.close();
+  }
 });
 // end

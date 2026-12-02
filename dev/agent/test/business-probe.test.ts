@@ -167,3 +167,93 @@ test('参考公式的业务入参与确认清单同形；多读外壳会得到�
   assert.deepEqual(result.samples[0].response,{v:4});
 });
 // end
+
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+test('写入故障先验证指定目标，停写样本自动换成可达输入并保留原非法样本',async t=>{
+  const fault={operation:'variableWriteThrows',ref};
+  const conditions={samples:[...samples,{...samples[2],fault}]};
+  const body='const x=input.n;if(x<0)return {response:{v:null}};try{bindings[0].write(x*2);return {response:{v:x*2}}}catch{return {response:{v:null}}}';
+  const notes:string[]=[];
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>Response.json({choices:[{message:{content:JSON.stringify(++calls===1?conditions:{body})}}]}));
+  const sealed=await planBusinessProbe('request',rules,options,new AbortController().signal,undefined,s=>notes.push(s));
+  assert.equal(notes.length,1);assert.match(notes[0],/未写目标/);
+  assert.deepEqual(sealed.samples[2].input,{n:-1});
+  assert.deepEqual(sealed.samples[3].input,{n:2});
+  assert.deepEqual(sealed.controls?.[3].writes,[{ref,value:4}]);
+  const valid='const n=InParam.n;if(n<0)OutParam.v=null;else try{global.Result=n*2;OutParam.v=n*2}catch{OutParam.v=null}endResponse(RequestID);';
+  assert.deepEqual(await runBusinessProbe(sealed,valid,roles,names),[]);
+  const isolated={...sealed,samples:[sealed.samples[3]],controls:{0:sealed.controls![3]}};
+  assert.match((await runBusinessProbe(isolated,'OutParam.v=null;endResponse(RequestID);',roles,names))[0],/无故障对照未通过/);
+});
+test('没有可复用的目标样本时重选输入，其他变量写成功不算命中目标',async t=>{
+  const other='@variable:def', bindings=[...roles,{ref:other,kind:'variable',write:true}];
+  const fault={operation:'variableWriteThrows',ref:other};
+  const rows={samples:[...samples,{...samples[2],fault}]};
+  const body='const x=input.n;if(x<0)return {response:{v:null}};try{bindings[x===5?1:0].write(x*2);return {response:{v:x*2}}}catch{return {response:{v:null}}}';
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async()=>Response.json({choices:[{message:{content:JSON.stringify([rows,{body},{body},{input:{n:2},initial:{}},{input:{n:5},initial:{}}][calls++])}}]}));
+  const plan=await planBusinessProbe('request',{...rules,bindings},options,new AbortController().signal);
+  assert.equal(calls,5);assert.deepEqual(plan.controls?.[3].writes,[{ref:other,value:10}]);
+});
+// end
+
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+test('周期字段错位回到条件设计，离线公式用独立宿主重交，现场 KC 脚本执行同一组点样本',async t=>{
+  const p='@point:p12',src='@source:34';
+  const bindings=[...roles,{ref:p,kind:'point',sourceRef:src,read:true},{ref:src,kind:'source'}];
+  const conditions=samples.map((sample,i)=>({...sample,input:{},initial:{[p]:i===2?null:{V:i===0?8:0,Q:i===0?192:0,T:1}}}));
+  const misplaced=conditions.map(row=>({...row,input:{rows:[row.initial[p]]},initial:{}}));
+  const policy={...rules,bindings};
+  const formula='const r=initial[bindings.find(b=>b.kind==="point"&&b.canRead).ref];if(r && r.Q===192)bindings.find(b=>b.canWrite).write(r.V);return {response:null};';
+  const calls=[{samples:misplaced},{samples:conditions},{body:'return KIOQueryDatas();'},{body:formula},{body:formula}];
+  const messages:any[]=[];
+  t.mock.method(globalThis,'fetch',async(_url,req)=>{const m=JSON.parse(req.body).messages;messages.push(m);return Response.json({choices:[{message:{content:JSON.stringify(calls[messages.length-1])}}]});});
+  const plan=await planBusinessProbe('period',policy,options,new AbortController().signal);
+  assert.match(messages[1][0].content,/samples\[0\]\.input\.rows.*samples\[0\]\.initial/);
+  assert.match(JSON.parse(messages[3][1].content).repair.diagnostic,/现场函数 KIOQueryDatas/);
+  const map=new Map([...names,[p,{name:'Input'}],[src,{name:'Connection'}]]);
+  const candidate='const rows=[];await KIOQueryDatas("Connection",["Input"],rows);if(rows[0]?.Q===192)global.Result=rows[0].V;';
+  assert.deepEqual(await runBusinessProbe(plan,candidate,bindings,map),[]);
+  assert.deepEqual(plan.samples.map(x=>x.writes.length),[1,0,0]);
+  const bad=conditions.map(row=>({...row,initial:{[p]:{V:0,q:192,T:1}}}));
+  assert.throws(()=>readBusinessPlan('period',policy,{samples:bad}),/samples\[0\]\.initial.*\.q/);
+});
+// end
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+import {qualityProbe} from '../src/quality-probe.ts';
+test('周期质量回归同时观察内存赋值，正常、坏质量和恢复逐周期检查',async()=>{
+  const p='@point:p42',src='@source:s',v='@variable:result';
+  const bindings=new Map([[p,{kind:'point',read:true,sourceRef:src}],[v,{kind:'variable',write:true}]]);
+  const prefix='const rows=[];await KIOQueryDatas("@source:s",["@point:p42"],rows);';
+  const write='global["@variable:result"]=5;';
+  const values=[{ref:p,normal:1,recovered:1}];
+  assert.deepEqual(await qualityProbe(prefix+'if(rows[0].Q===192)'+write,values,bindings),[]);
+  assert.match((await qualityProbe(prefix+write,values,bindings)).join(' '),/坏质量期间/);
+});
+// end
+
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+test('质量探针执行交付正文，按连接区分同名点并记录工程变量赋值',async()=>{
+  const {checkSubmission}=await import('../src/script-authoring.ts');
+  const {qualityInputs}=await import('../src/quality-probe.ts');
+  const refs=new Map<string,any>([
+    ['@source:a',{kind:'source',name:'L'}],['@source:b',{kind:'source',name:'R'}],
+    ['@point:a',{kind:'point',name:'X',sourceRef:'@source:a',read:true}],
+    ['@point:b',{kind:'point',name:'X',sourceRef:'@source:b',read:true}],
+    ['@variable:c',{kind:'variable',name:'Output',write:true}]]);
+  const samples=[{ref:'@point:a',normal:2,recovered:8},{ref:'@point:b',normal:3,recovered:9}];
+  assert.throws(()=>qualityInputs([samples[0],samples[0]],'period'),/qualitySamples\[1\]\.ref.*qualitySamples\[0\]\.ref/);
+  const reads='const a=[],b=[];await KIOQueryDatas("@source:a",["@point:a"],a);await KIOQueryDatas("@source:b",["@point:b"],b);';
+  const action='global["@variable:c"]=a[0].V+b[0].V;';
+  for(const guarded of [true,false]){
+    const draft={host:'period' as const,code:reads+(guarded?'if(a[0].Q===192 && b[0].Q===192)':'')+action};
+    const delivery=checkSubmission(draft,refs);
+    assert.deepEqual(delivery.errors,[]);
+    assert.doesNotMatch(delivery.code!,/@(?:source|point|variable):/);
+    const issues=await qualityProbe(delivery.code!,samples,refs,refs);
+    if(guarded) assert.deepEqual(issues,[]);
+    else assert.equal(issues.filter(x=>x.includes('坏质量')).length,2);
+  }
+});
+// end

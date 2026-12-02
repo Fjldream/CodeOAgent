@@ -7,6 +7,9 @@ const { t } = useI18n();
 const route = useRoute();
 const mainLeftMenusStore = useMainLeftMenusStore();
 const props = defineProps({
+  // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
+  pathItems: Array,
+  // end
   expand: {
     type: Boolean,
     default: false,
@@ -17,6 +20,9 @@ const isShow = ref(true);
 
 // 顶部图标名和路径文本
 const currentPathArr = ref([]);
+// modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
+const pathLabels = computed(() => props.pathItems ?? currentPathArr.value);
+// end
 watchEffect(() => {
   const selectLeft = mainLeftMenusStore.leftRowSelect;
 
@@ -39,18 +45,20 @@ const emits = defineEmits(['toggle']);
 </script>
 
 <template>
-  <div v-if="isShow" class="header-inline">
-    <div v-for="(item, index) in currentPathArr" :key="index">
+  <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
+  <div v-if="pathItems || isShow" class="header-inline">
+    <div v-for="(item, index) in pathLabels" :key="index">
       <span class="text">{{ item }}</span>
-      <span v-if="index < currentPathArr.length - 1" class="diagonal-divider"></span>
+      <span v-if="index < pathLabels.length - 1" class="diagonal-divider"></span>
     </div>
     <div class="card-right" v-if="expand" @click="emits('toggle')">
-      <el-button link>
+      <el-button link aria-expanded="false">
         <el-icon><IEpView /></el-icon>
         {{ t('useGuide') }}
       </el-button>
     </div>
   </div>
+  <!-- end -->
 </template>
 
 <style lang="scss" scoped>

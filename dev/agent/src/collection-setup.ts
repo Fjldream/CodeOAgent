@@ -2,8 +2,14 @@
 import type { Center } from './center.ts';
 import { HttpError, type Context } from './shared.ts';
 
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+import { pointRefSchema, validPointRef, type CollectionFields } from './collection-facts.ts';
+// end
 type Reader = Pick<Center, 'call' | 'require'>;
 export type SetupQuery = {
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  pointRef?: string;
+// end
   view: 'drivers' | 'point';
   driver?: string;
   device?: string;
@@ -14,6 +20,9 @@ export const setupSchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+    pointRef: pointRefSchema,
+// end
     view: {
       type: 'string',
       enum: ['drivers', 'point'],
@@ -32,12 +41,21 @@ export function readSetupQuery(raw: unknown): SetupQuery {
   const input = raw as Record<string, unknown>;
   const view = Object.hasOwn(input, 'view')
     ? input.view
-    : input.tag || input.device || input.register
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+    : input.tag || input.pointRef || input.device || input.register
+// end
       ? 'point'
       : 'drivers';
   if (view !== 'point' && view !== 'drivers') throw invalid();
   const query: SetupQuery = { view };
   for (const [key, value] of Object.entries(input)) {
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+    if (key === 'pointRef') {
+      if (view !== 'point' || input.tag !== undefined || !validPointRef(value)) throw invalid();
+      query.pointRef = value;
+      continue;
+    }
+// end
     if (key === 'view') continue;
     if (key !== 'device' && key !== 'tag' && key !== 'driver' && key !== 'register') throw invalid();
     if (typeof value !== 'string' || !value.trim() || value.length > 160 || /[\x00-\x1f]/.test(value))
@@ -103,6 +121,9 @@ export async function inspectCollectionSetup(
   query: SetupQuery,
 ) {
   if (context.kind !== 'collection' || !context.projectId) throw new HttpError(400, '请先打开目标数采工程。');
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  if (query.pointRef) throw new HttpError(400, '请先解析本段点引用。');
+// end
   await reader.require(token, context);
   const project = { projectId: context.projectId };
   const sources: string[] = [];
@@ -115,6 +136,16 @@ export async function inspectCollectionSetup(
     platform = field(properties?.sysPlatform);
   const lines = ['工程平台 · ' + display(os) + ' / ' + display(platform)];
   const flags: Record<string, boolean | number> = { platformKnown: Boolean(os && platform) };
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+// modified by jinlong.feng at 2026-11-25 对话参数修订与按需取值
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  const fields: CollectionFields = {};
+// end
+  let verifiedPoint:string|undefined;
+  const values:Partial<Record<'device'|'register'|'registerAddress',string>> = {};
+  let message:string|undefined;
+// end
+// end
   async function finish(status: string, step: keyof typeof instructions) {
     await reader.require(token, context);
     const at = new Date().toISOString();
@@ -124,6 +155,14 @@ export async function inspectCollectionSetup(
       lines,
       at,
       source,
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+// modified by jinlong.feng at 2026-11-25 对话参数修订与按需取值
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+      fields,
+// end
+      point:verifiedPoint, values, message,
+// end
+// end
       projection: {
         view: query.view,
         layer: '工程配置及表单选项',
@@ -172,9 +211,16 @@ export async function inspectCollectionSetup(
       lines.push(
         '当前筛选内按点名查到 ' + matched.length + ' 项。' + (matched.length > 1 ? '请指定设备。' : ''),
       );
+// modified by jinlong.feng at 2026-11-25 对话参数修订与按需取值
+      message=matched.length ? '有多个同名点，请指定设备。' : '当前数采工程未查到点 '+query.tag+'。';
       return finish(matched.length ? 'point-ambiguous' : 'point-not-found', 'tag');
+// end
     }
-    point = matched[0];
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+    point=matched[0];
+    verifiedPoint=field(point.tagName);
+// end
+
     deviceMatches = deviceMatches.filter((device) => sourcePointDevice(point!, device));
   }
   if (!query.device && !point) {
@@ -192,7 +238,24 @@ export async function inspectCollectionSetup(
   // The native register endpoints use the name, so even a unique device ID cannot disambiguate this call.
   if (devices.filter((row) => field(row.deviceName) === deviceName).length !== 1)
     return finish('device-name-ambiguous', 'identity');
+// modified by jinlong.feng at 2026-11-25 对话参数修订与按需取值
+  if (point) {
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+    for (const [key, value] of Object.entries({device:deviceName, driver:device.driverName, register:point.regName,
+// modified by jinlong.feng at 2026-11-27 通用对话续问与完整交付
+      unit:point.unit,
+// end
+
+      registerAddress:point.regAddress, coefficient:point.dataConvertCoefficient, deviation:point.dataConvertDeviation})) {
+      if (field(value)) fields[key as keyof CollectionFields] = field(value);
+    }
+// end
+    values.device=deviceName+'。';
+    values.register=field(point.regName) ? field(point.regName)+'。' : '该点的寄存器名称待核实。';
+    values.registerAddress=field(point.regAddress) ? field(point.regAddress)+'。' : '该点的寄存器地址待核实。';
+  }
   const active = field(device.active);
+// end
   lines.push(
     '已保存设备 · ' +
       deviceName +
@@ -273,6 +336,12 @@ export async function inspectCollectionSetup(
         ' · 工程下限/上限 ' +
         ranges.slice(2).map(display).join(' / '),
     );
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  for (const [key,value] of Object.entries({registerType, conversionType, access,
+    ...(mode === '1' && {rawMin:ranges[0], rawMax:ranges[1], engineeringMin:ranges[2], engineeringMax:ranges[3]})})) {
+    if (field(value)) fields[key as keyof CollectionFields] = field(value);
+  }
+// end
   if (!registerType) return finish('saved-register-type-unverified', 'mismatch');
   if (
     !conversionType ||

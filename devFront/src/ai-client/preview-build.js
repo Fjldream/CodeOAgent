@@ -1,0 +1,270 @@
+// modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+import { parse, compileScript, compileStyle, compileTemplate, babelParse } from '@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js';
+import runtime from 'vue/dist/vue.runtime.esm-browser.prod.js?raw';
+// modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
+import elementPlus from 'element-plus/dist/index.full.min.mjs?raw';
+import elementPlusStyles from 'element-plus/dist/index.css?raw';
+import elementPlusChinese from 'element-plus/dist/locale/zh-cn.min.mjs?raw';
+import elementPlusLicense from 'element-plus/LICENSE?raw';
+
+// modified by jinlong.feng at 2026-12-02 智能客户端工程变量
+import variableSdk from '../../../dev/ai-client/src/variable-sdk.js?raw';
+const themeModule = 'element-plus/dist/index.css';
+// end
+const libraryModules = {
+  // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
+  '@kf/client': variableSdk,
+  'element-plus': '/*!\n' + elementPlusLicense + '\n*/\n' + elementPlus,
+  // end
+  'element-plus/es/locale/lang/zh-cn': elementPlusChinese,
+  [themeModule]: 'export {}',
+};
+// end
+
+// modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+import { instrumentElements } from './element-locations.js';
+
+// modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+import { imageType } from '../../../dev/ai-client/src/project-assets.mjs';
+// modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+import { projectCss, resolveResource } from './asset-references.js';
+import { decode } from '@jridgewell/sourcemap-codec';
+
+function originalLines(map, firstLine = 1) {
+  return map ? decode(map.mappings).map(segments => {
+    const segment = segments.find(item => item.length >= 4);
+    return segment ? segment[2] + firstLine : 0;
+  }) : [];
+}
+// end
+function diagnostic(file, error) {
+  return { file:(error.file || file).replace(/^\/+(?=src\/)/,''), message:error.message || String(error), line:Math.max(1,error.line || error.loc?.start?.line || error.loc?.line || 1) };
+// end
+}
+
+function compileComponent(filename, source, id, files) {
+  const { descriptor, errors } = parse(source, { filename });
+  if (errors.length) throw errors[0];
+  const scoped = descriptor.styles.some((style) => style.scoped);
+  const hasScript = descriptor.script || descriptor.scriptSetup;
+  // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+  let script;
+  try { script = hasScript ? compileScript(descriptor, { id, genDefaultAs: 'component' }) : null; }
+  catch (error) {
+    const block = [descriptor.script,descriptor.scriptSetup].find(b => b && error.message.includes(b.content.split('\n').find(line=>line.trim()) || ''));
+    if (error.loc && (block || descriptor.scriptSetup || descriptor.script)) error.line = error.loc.line + (block || descriptor.scriptSetup || descriptor.script).loc.start.line - 1;
+    throw error;
+  }
+  // end
+  let result = script?.content || 'const component = {};';
+  const sourceLines = originalLines(script?.map);
+  if (descriptor.template) {
+    const template = compileTemplate({
+      source: descriptor.template.content, filename, id, scoped,
+      compilerOptions: { bindingMetadata: script?.bindings },
+    });
+    // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+    if (template.errors.length) {
+      const error = template.errors[0];
+      if (error.loc) error.line = error.loc.start.line + descriptor.template.loc.start.line - 1;
+      throw error;
+    }
+    // end
+    const offset = result.split('\n').length;
+    originalLines(template.map,descriptor.template.loc.start.line).forEach((line,index) => { sourceLines[offset+index] = line; });
+    result += '\n' + template.code + '\ncomponent.render = render;';
+  }
+  if (scoped) result += '\ncomponent.__scopeId = ' + JSON.stringify('data-v-' + id) + ';';
+  const styles = descriptor.styles.map((style) => {
+    // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+    const path = style.src ? resolveResource(filename,style.src,files) : filename;
+    try {
+      const content = projectCss(style.src ? files[path] : style.content,path,files);
+      const compiled = compileStyle({source:content, filename:path, id:'data-v-'+id, scoped:style.scoped});
+      if (compiled.errors.length) { compiled.errors[0].file = path; throw compiled.errors[0]; }
+      return compiled.code;
+    } catch (error) {
+      error.file ??= path;
+      if (!style.src && error.file === filename) error.line = (error.line || 1) + style.loc.start.line - 1;
+      throw error;
+    }
+    // end
+  });
+  return { code: result + '\nexport default component;', styles, sourceLines };
+}
+
+// modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
+function linkImports(code, filename, files, modules, original) {
+// end
+  const imports = babelParse(code, { sourceType: 'module' }).program.body.filter((node) => node.source);
+  for (const node of imports.reverse()) {
+    const specifier = node.source.value;
+    // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
+    if (Object.hasOwn(libraryModules, specifier)) {
+      modules[specifier] = libraryModules[specifier];
+      continue;
+    }
+    // end
+    if (specifier === 'vue') continue;
+    const base = new URL(filename, 'https://project.invalid/');
+    const path = decodeURIComponent(new URL(specifier.startsWith('@/') ? '/src/' + specifier.slice(2) : specifier, base).pathname.slice(1));
+    const resolved = [path, path + '.js', path + '.vue'].find((entry) => Object.hasOwn(files, entry));
+    // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+    if (!resolved || !/^(\.|@\/|\/src\/)/.test(specifier)) {
+      const error = Error('无法解析工程引用 ' + specifier);
+      const offset = original.indexOf(specifier);
+      error.line = offset < 0 ? 1 : original.slice(0,offset).split('\n').length;
+      throw error;
+    }
+    // end
+    // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+    if (imageType(resolved)) modules['kf/'+resolved] = 'export default ' + JSON.stringify(files[resolved]);
+    // end
+    code = code.slice(0, node.source.start) + JSON.stringify('kf/' + resolved) + code.slice(node.source.end);
+  }
+  return code;
+}
+
+export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot, verifyMount = false) {
+  const modules = { vue: runtime, 'kf/bindings.json': 'export default ' + JSON.stringify(bindings) }, styles = [], issues = [];
+  // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+  // Vue normally logs an unhandled setup/render error in a production build.
+  // The trial iframe must receive the exception before it acknowledges a candidate.
+  if (verifyMount) {
+    modules['kf-preview/vue-runtime'] = runtime;
+    modules.vue = `export * from 'kf-preview/vue-runtime';
+      import {createApp as createVueApp} from 'kf-preview/vue-runtime';
+      export function createApp(...args) {
+        const app=createVueApp(...args);
+        app.config.throwUnhandledErrorInProduction=true;
+        return app;
+      }`;
+  }
+  // end
+  const available = { ...files, 'bindings.json': '' };
+  const lineMaps = {};
+  // end
+  for (const [file, source] of Object.entries(files)) {
+    // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
+    try {
+      if (imageType(file)) continue;
+      if (file.endsWith('.css')) {
+        const css = projectCss(source,file,available);
+        const compiled = compileStyle({source:css,filename:file,id:'kf-file',scoped:false});
+        if (compiled.errors.length) throw compiled.errors[0];
+        modules['kf/' + file] = 'const css=' + JSON.stringify(compiled.code) + ';const style=document.createElement("style");style.textContent=css;document.head.insertBefore(style,document.head.querySelector("[data-kf-components]"));export default css;';
+        continue;
+      }
+      if (!/\.(vue|js)$/.test(file)) continue;
+    // end
+      // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+      const componentSource = bindings.schema === 2 && file.endsWith('.vue') ? instrumentElements(file,source) : source;
+      const unit = file.endsWith('.vue') ? compileComponent(file, componentSource, String(styles.length) + '-' + Object.keys(modules).length, available) : { code:source, styles:[] };
+      // end
+      // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
+      if (!liveSnapshot && unit.sourceLines) lineMaps[file] = unit.sourceLines;
+      modules['kf/' + file] = linkImports(unit.code, file, available, modules, source);
+      // end
+      styles.push(...unit.styles);
+    } catch (error) {
+      issues.push(diagnostic(file, error));
+    }
+  }
+  if (!modules['kf/src/main.js']) issues.push(diagnostic('src/main.js', '工程缺少可预览的入口。'));
+  if (issues.length) return { issues };
+  // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
+  if (Object.hasOwn(modules, themeModule)) styles.unshift(elementPlusStyles);
+  // end
+  const point = bindings.pressure || {};
+  const snapshot = liveSnapshot ?? {
+    // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
+    name: '工程预览', appId: 'preview', releaseId: String(buildId), mode: 'fixture',
+    variables:Object.fromEntries((bindings.variables || []).map((p,i) => [p.alias,{value:42+i,unit:p.unit,quality:192,sourceTime:new Date().toISOString()}])),
+    // end
+    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+    point: { label: point.label, unit: point.unit, value: bindings.schema === 2 ? 42 : ({P_OUT:580, P_IN:312})[point.tag] ?? null, quality:192, sourceTime:new Date().toISOString() },
+    // end
+    events: [],
+  };
+  const payload = JSON.stringify({ modules, styles, buildId, snapshot, lineMaps }).replaceAll('<', '\\u003c');
+  const boot = `const { modules, styles, buildId, snapshot, lineMaps } = ${payload};
+    window.__KF_STUDIO_PREVIEW__ = { snapshot };
+    if (snapshot.mode === 'kf') window.addEventListener('message', event => {
+      const next = event.data;
+      if (event.source === parent && next?.channel === 'kf-live-snapshot' && next.buildId === buildId &&
+          next.snapshot?.mode === 'kf' && next.snapshot.appId === snapshot.appId && next.snapshot.releaseId === snapshot.releaseId) {
+        // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+        window.__KF_STUDIO_PREVIEW__.snapshot = next.snapshot;
+        window.dispatchEvent(new Event('kf-snapshot-change'));
+        // end
+      }
+    });
+    const notify = (event, data) => parent.postMessage({ channel: 'kf-vue-preview', buildId, event, data }, '*');
+    // modified by jinlong.feng at 2026-12-02 预览原位最大化
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) notify('escape');
+    });
+    let priorScroll = new Map();
+    window.addEventListener('message', event => {
+      if (event.source !== parent || event.data?.channel !== 'kf-preview-resize' || !event.ports[0]) return;
+      const port = event.ports[0];
+      const offsets = new Map();
+      for (const el of document.querySelectorAll('*')) {
+        const x = el.scrollLeft, y = el.scrollTop;
+        if (x || y || priorScroll.has(el)) {
+          const previous = priorScroll.get(el);
+          const limitX = Math.max(0, el.scrollWidth - el.clientWidth);
+          const limitY = Math.max(0, el.scrollHeight - el.clientHeight);
+          offsets.set(el, {
+            x:previous?.x > limitX && x >= limitX - 1 ? previous.x : x,
+            y:previous?.y > limitY && y >= limitY - 1 ? previous.y : y,
+          });
+        }
+      }
+      priorScroll = event.data.expanding ? offsets : new Map();
+      port.onmessage = () => {
+        for (const [el, offset] of offsets) {
+          if (el.isConnected) el.scrollTo({left:offset.x, top:offset.y, behavior:'instant'});
+        }
+        port.close();
+      };
+      port.postMessage('ready');
+    });
+    // end
+    const map = document.createElement('script');
+    map.type = 'importmap';
+    const imports = Object.fromEntries(Object.entries(modules).map(([name, code]) =>
+      [name, URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))]));
+    map.textContent = JSON.stringify({ imports });
+    function runtimeIssue(error) {
+      const message = String(error?.message || error);
+      for (const frame of String(error?.stack || '').split('\\n')) {
+        for (const [name,url] of Object.entries(imports)) {
+          if (!name.startsWith('kf/src/') || !frame.includes(url + ':')) continue;
+          const line = Number.parseInt(frame.slice(frame.indexOf(url)+url.length+1),10);
+          const file = name.slice(3);
+          const original = lineMaps[file]?.[line-1] || (file.endsWith('.js') ? line : 0);
+          if (original) return {file,line:original,message};
+        }
+      }
+      return {message};
+    }
+    document.head.append(map);
+    const style = document.createElement('style'); style.dataset.kfComponents=''; style.textContent = styles.join('\\n'); document.head.append(style);
+    document.addEventListener('click', e => {
+      // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+      const target = e.target.closest('[data-kf-studio-id]');
+      if (target) {
+        notify('select', { file:target.dataset.kfStudioFile, id:target.dataset.kfStudioId,
+          label:target.dataset.kfLabel || target.getAttribute('aria-label') || target.textContent.trim().slice(0,38) || target.tagName });
+        return;
+      }
+      const element = e.target.closest('[data-kf-file],[data-kf-edit-id]');
+      // end
+      if (element) notify('select', { file: element.dataset.kfFile || 'src/App.vue', label: element.dataset.kfLabel || element.dataset.kfEditId });
+    });
+    import('kf/src/main.js').then(() => notify('ready')).catch(error => notify('error', runtimeIssue(error)));`;
+  return { issues, html: '<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; form-action \'none\'; base-uri \'none\'"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app"></div><script>' + boot + '<' + '/script></html>' };
+}
+// end

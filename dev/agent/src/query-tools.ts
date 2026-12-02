@@ -36,13 +36,30 @@ import {authorContextSchema,authorQuery,draftSchema,draftQuery} from './script-a
 // modified by jinlong.feng at 2026-11-23 KF方案计算脚本衔接
 import {readReview,reviewSchema} from './solution-script.ts';
 // end
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+import {customAlarmQuery, customAlarmSchema} from './custom-alarm-script.ts';
+// end
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+import {scriptPurposeSchema, scriptPurposeQuery} from './skills.ts';
+// end
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+import { monitorSchema, readMonitorQuery, type MonitorQuery } from './collection-facts.ts';
+// end
 export const queryTools = {
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+  read_point_value:'读取本方案同一点、节点及数采实例的最近监视样本。',
+  read_source_binding:'回读当前数据源保存的数采目标。',
+  read_source_subscription:'分别检查当前源的实时配置、读值与实际订阅更新。',
+// end
+
 // modified by jinlong.feng at 2026-11-23 KF方案计算脚本衔接
   prepare_solution_script:'从本段方案总览继续计算开发，回读关联工程和宿主，查实际输入、输出、复用函数以及前轮待确认口径。',
   review_solution_script:'核对业务需求、选择已查到的引用与宿主，向用户提问或提供口径供下一轮确认。',
 // end
   inspect_script_environment:'编写完整 JS 前查当前计算工程的绑定、六类宿主和 KC 注册表。symbols 可按需指定最多12个函数以批量取用法。',
-  check_script_drafts:'提交模型自己编写的完整 JS 正文。返回语法、宿主、KC 参数、工程引用诊断；若需修订，结合原稿和诊断重新提交。仅在本机展示已绑定的正文。',
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+  check_script_drafts:'一次提交完整 JS 和所需的新内存变量 memoryVariables（名称、类型、初值、用途）。只有确实缺少的普通内存项才新建，不能代替设备 IO 或持久存储。已存用环境 ref，拟建用 @variable:new1 起的索引。若需修订，结合原稿和诊断重新提交。',
+// end
 // end
   // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
   // modified by jinlong.feng at 2026-11-23 KF计算脚本生成与用电量验算
@@ -83,6 +100,10 @@ export const queryTools = {
   inspect_calc_results:
     '从选中的计算脚本核对当前已保存的读点、写回目标和同段对话的运行回执。在其他入口查本段对话最近的周期采样及请求式实际返回。只读历史观察，不调用运行脚本。',
   // end
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+  clarify_script_purpose:'新脚本用途尚不确定时，从不同宿主选择两三个符合用户情境的业务方向供确认。已说明用途或正在修订已选脚本时直接办理。',
+  prepare_custom_alarm: '已确定需要报警工程「自定义报警」时，核对词典点及宿主。只给点名就询问触发和恢复；口径明确后填写 condition 原话和表达式生成正文。已有报警项按 item 读取。用户只说自定义脚本、目标尚不明确时先问用途。',
+// end
   inspect_alarm_rule:
     '从报警词典选中行或二维实时报警窗读取已保存规则；按需按完整点名消歧。核对同段对话中与这条规则对应的触发、保持和恢复样本。实名、阈值和结果在本机展开。',
   // end
@@ -105,6 +126,9 @@ export const queryTools = {
   // end
   // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
   // modified by jinlong.feng at 2026-11-21 KF采样与报警事件联查
+// modified by jinlong.feng at 2026-11-25 目标报警实例事件查询
+  read_alarm_events:'查询目标报警 App 中实际发生和恢复的时间。读取该实例的历史、活动列表及绑定的实时事件源。',
+// end
   read_alarm_samples:
     '读取本段对话保存的最近一批数采监视与原生报警窗联查，返回是否观察到发生、保持、恢复。实际采样值、质量、源时间、报警值与限值仅在本机展开。用户查询结果时以独立一行 [[read_alarm_samples]] 展示。',
   // end
@@ -144,6 +168,10 @@ const projectEntries = [...calculationEntries, ...clientEntries, 'collection', '
 const solutionEntries = [...projectEntries, 'general'];
 // Cross-project receipt readers recheck both the originating project and the instance.
 const toolEntries: Record<QueryTool, readonly string[]> = {
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+  read_point_value:['collection'],read_source_binding:['datasource'],read_source_subscription:['datasource'],
+// end
+
   // modified by jinlong.feng at 2026-11-23 KF计算脚本生成与用电量验算
   // modified by jinlong.feng at 2026-11-23 KF通用计算表达式生成
   clarify_calculation_contract:[...calculationEntries,'client','page'],
@@ -166,6 +194,10 @@ const toolEntries: Record<QueryTool, readonly string[]> = {
   inspect_collection_setup: ['collection'],
   read_client_variables: clientEntries,
   inspect_control_binding: ['page'],
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+  clarify_script_purpose: solutionEntries,
+  prepare_custom_alarm: solutionEntries,
+// end
   inspect_alarm_rule: ['alarm', 'page'],
   trace_refs: ['page', 'period', 'request', 'report'],
 // modified by jinlong.feng at 2026-11-23 KF选中脚本通用解释
@@ -186,7 +218,10 @@ const toolEntries: Record<QueryTool, readonly string[]> = {
   inspect_report_dataset: solutionEntries,
   inspect_scene_binding: solutionEntries,
   inspect_calc_results: solutionEntries,
+// modified by jinlong.feng at 2026-11-25 目标报警实例事件查询
+  read_alarm_events: solutionEntries,
   read_alarm_samples: solutionEntries,
+// end
 };
 export function supportedTool(name: QueryTool, kind: string) {
   return toolEntries[name].includes(kind);
@@ -206,6 +241,9 @@ export function querySchema(name: QueryTool, kind?: string) {
   // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
   // modified by jinlong.feng at 2026-11-23 KF计算脚本生成与用电量验算
   // modified by jinlong.feng at 2026-11-23 KF通用计算表达式生成
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  if (name === 'read_point_value') return monitorSchema;
+// end
   if (name === 'clarify_calculation_contract') return clarificationSchema;
   if (name === 'inspect_calculation_io') return formulaInventorySchema;
   if (name === 'compile_calculation_formula') return formulaSchema;
@@ -215,7 +253,9 @@ export function querySchema(name: QueryTool, kind?: string) {
   // modified by jinlong.feng at 2026-11-23 KF通用JS宿主开发
 // modified by jinlong.feng at 2026-11-23 KF方案计算脚本衔接
 // modified by jinlong.feng at 2026-11-23 KF计算需求变更
-  if(name==='prepare_solution_script')return {type:'object',additionalProperties:false,properties:{mode:{type:'string',enum:['new','amend','continue'],description:'新计算任务用 new；修改已有任务的目标或口径用 amend；确认或补充已追问的资料用 continue。'}}};
+  // modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+  if(name==='prepare_solution_script')return {type:'object',additionalProperties:false,required:['mode'],properties:{mode:{type:'string',enum:['new','amend','continue'],description:'新计算任务用 new；修改已有任务的目标或口径用 amend；确认或补充已追问的资料用 continue。'}}};
+  // end
   if(name==='review_solution_script')return reviewSchema;
 // end
 // end
@@ -231,6 +271,10 @@ export function querySchema(name: QueryTool, kind?: string) {
   // modified by jinlong.feng at 2026-11-22 KF设备与点配置指导
   // modified by jinlong.feng at 2026-11-22 KF二维控件绑定指导
   // modified by jinlong.feng at 2026-11-22 KF报警规则回读
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+  if (name === 'clarify_script_purpose') return scriptPurposeSchema;
+  if (name === 'prepare_custom_alarm') return customAlarmSchema;
+// end
   if (name === 'inspect_alarm_rule') return alarmRuleSchema;
   // end
   if (name === 'inspect_control_binding') return bindingSchema;
@@ -289,10 +333,17 @@ export type QueryArguments =
 // end
   // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
   // modified by jinlong.feng at 2026-11-23 KF通用JS宿主开发
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  | MonitorQuery
+// end
   | RuntimeQuery | ReturnType<typeof authorQuery> | ReturnType<typeof draftQuery>
   // end
   // end
   // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+  | ReturnType<typeof scriptPurposeQuery>
+  | ReturnType<typeof customAlarmQuery>
+// end
   | CalcQuery
   // end
   | PointQuery
@@ -317,6 +368,13 @@ export function readQueryArguments(name: QueryTool, args: unknown): QueryArgumen
   // modified by jinlong.feng at 2026-11-22 KF设备与点配置指导
   // modified by jinlong.feng at 2026-11-22 KF二维控件绑定指导
   // modified by jinlong.feng at 2026-11-22 KF报警规则回读
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  if (name === 'read_point_value') return readMonitorQuery(args);
+// end
+  if (name === 'clarify_script_purpose') return scriptPurposeQuery(args);
+  if (name === 'prepare_custom_alarm') return customAlarmQuery(args);
+// end
   if (name === 'inspect_alarm_rule') return readRuleQuery(args);
   // end
   if (name === 'inspect_control_binding') return readBindingQuery(args);

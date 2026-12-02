@@ -20,6 +20,9 @@ const missingFields = {
   rounding: '结果写入前采用什么精度或取整规则？',
   invalid: '输入无效时，结果点、有效标志和请求回包分别应怎样处理？',
   window: '计算使用哪段时间的数据，按什么时间边界取样？',
+  // modified by jinlong.feng at 2026-11-24 计算专项答复与总览分流
+  uptimeWindow: '要统计计算工程本次启动以来的运行时长，还是跨重启累计每次实际运行的时长？',
+  // end
 } as const;
 export const clarificationSchema = {
   type: 'object',
@@ -128,14 +131,48 @@ type Point = {
   write: boolean;
   type: string;
 };
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+export function calculationPointRef(projectId:string, aliasName:string, sourceId:string, physical:string, p:Record<string,any>) {
+  return 'p' +
+        createHash('sha256')
+          .update(
+            JSON.stringify([
+              projectId,
+              aliasName,
+              sourceId,
+              physical,
+              p.deviceName,
+              p.regAddress,
+              p.tagDataType,
+              p.regDataType,
+              p.accessType,
+              p.description,
+              p.dataConvertCoefficient,
+              p.dataConvertDeviation,
+              p.minRawValue,
+              p.maxRawValue,
+              p.minValue,
+              p.maxValue,
+              p.dataConvertMode,
+            ]),
+          )
+          .digest('hex')
+          .slice(0, 12);
+}
 export async function formulaInventory(
+// end
   reader: Reader,
   token: string,
   ctx: Context,
   question = '',
   previousQuestions: string[] = [],
+  // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  priority: readonly {sourceId:string;point:string}[] = [],
+  // end
 ) {
-  const graph = await readCalculationGraph(reader, token, ctx);
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  const graph = await readCalculationGraph(reader, token, ctx, 24, priority.map(item=>item.sourceId));
+  // end
   const fields = await reader.call(token, '/collect/getVarsProperty');
   const types = fields?.TagDataType?.editor?.options?.data;
   if (!Array.isArray(types)) throw new HttpError(502, '无法核对点数据类型');
@@ -171,7 +208,11 @@ export async function formulaInventory(
     const counts = new Map<string, number>();
     for (const item of link.all) counts.set(item.tagName, (counts.get(item.tagName) ?? 0) + 1);
     const duplicates = new Set<string>();
-    for (const p of link.points) {
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+    const targets = new Set(priority.filter(item=>item.sourceId===link.source.projectId).map(item=>item.point));
+    const ordered = targets.size ? [...link.points].sort((a,b)=>Number(targets.has(b.tagName))-Number(targets.has(a.tagName))) : link.points;
+    for (const p of ordered) {
+    // end
       if (points.length >= 48) break;
       const matches = types.filter((v) => String(v.id) === String(p.tagDataType));
       const type = matches.length === 1 ? String(matches[0].text).toLowerCase() : '';
@@ -181,32 +222,9 @@ export async function formulaInventory(
         continue;
       }
       const physical = JSON.stringify([link.collection.projectId, p.tagName]);
-      const ref =
-        'p' +
-        createHash('sha256')
-          .update(
-            JSON.stringify([
-              ctx.projectId,
-              alias.name,
-              link.source.projectId,
-              physical,
-              p.deviceName,
-              p.regAddress,
-              p.tagDataType,
-              p.regDataType,
-              p.accessType,
-              p.description,
-              p.dataConvertCoefficient,
-              p.dataConvertDeviation,
-              p.minRawValue,
-              p.maxRawValue,
-              p.minValue,
-              p.maxValue,
-              p.dataConvertMode,
-            ]),
-          )
-          .digest('hex')
-          .slice(0, 12);
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+      const ref = calculationPointRef(ctx.projectId,alias.name,link.source.projectId,physical,p);
+// end
       const numeric = Object.hasOwn(limits, type);
       const point = {
         ref,

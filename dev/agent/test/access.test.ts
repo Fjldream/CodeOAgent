@@ -105,6 +105,13 @@ test('同工程两账号隔离；撤权后隐藏历史、证据、流和提议',
   assert.equal((await call('B', 'runs/' + arun + '/events')).status, 404);
   const before = await (await call('A', 'chats/' + a.chatId)).json();
   assert.equal(before.turns[0].evidence.layer, 'saved');
+  // modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤
+  const turn = before.turns[0];
+  assert.equal(turn.activities[0].label, '读取已保存配置');
+  assert.equal(turn.activities[0].state, 'done');
+  assert.ok(turn.activities[0].startedAt >= Date.parse(turn.created));
+  assert.ok(turn.completedAt >= turn.activities[0].startedAt);
+  // end
   const item = before.proposals[0].id;
   waitForRead = new Promise<void>((resolve) => {
     releaseRead = resolve;
@@ -118,7 +125,17 @@ test('同工程两账号隔离；撤权后隐藏历史、证据、流和提议',
   });
   const stream = await call('A', 'runs/' + slow + '/events'),
     reader = stream.body!.getReader();
-  const first = JSON.parse(new TextDecoder().decode((await reader.read()).value).trim());
+  // modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (!buffer.includes('\n')) {
+    const chunk = await reader.read();
+    assert.ok(!chunk.done, '应读到第一条完整事件');
+    buffer += decoder.decode(chunk.value, { stream: true });
+  }
+  const first = JSON.parse(buffer.slice(0, buffer.indexOf('\n')));
+  assert.equal(first.type, 'status');
+  // end
   await reader.cancel();
   assert.equal((await call('A', 'runs/' + slow + '/cancel', {})).status, 200);
   releaseRead!();
@@ -130,6 +147,10 @@ test('同工程两账号隔离；撤权后隐藏历史、证据、流和提议',
   assert.equal(after.turns[0].status, 'hidden');
   assert.equal(after.turns[0].evidence, undefined);
   assert.equal(after.turns[0].question, undefined);
+  // modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤
+  assert.equal(after.turns[0].activities, undefined);
+  assert.equal(after.turns[0].completedAt, undefined);
+  // end
   assert.equal(after.proposals[0].body, undefined);
   assert.equal((await call('A', 'proposals/' + item + '/decision', { decision: 'confirmed' })).status, 403);
   assert.equal((await call('A', 'runs/' + arun + '/events')).status, 403);

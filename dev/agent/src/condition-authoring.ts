@@ -29,7 +29,9 @@ export function conditionSettings(host:string, value:any):ConditionSettings|unde
   return {expression:value.expression,interval:value.interval,unit:value.unit,exist:value.exist,out:value.out};
 }
 
-type Variable = {kind:string;name:string;trigger?:unknown};
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+type Variable = {kind:string;name:string;trigger?:unknown;onDictionaryUse?:()=>void};
+// end
 const comparisons=new Set(['===','!==','==','!=','>=','>','<=','<']);
 const arithmetic=new Set(['+','-','*','/','%']);
 export function bindCondition(input:string,bindings:Map<string,Variable>):string {
@@ -47,7 +49,10 @@ export function bindCondition(input:string,bindings:Map<string,Variable>):string
     if(n.type==='MemberExpression' && n.computed && n.object.name==='global' && n.property.type==='Literal') {
       const v=bindings.get(n.property.value);
       if(v?.kind!=='variable' || !v.trigger) throw invalid('条件变量未取得可核对的词典映射。选取环境中带 trigger 的变量引用。');
+// modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
+      v.onDictionaryUse?.();
       used=true;
+// end
       return {code:'global['+JSON.stringify(v.name)+']',boolean:false};
     }
     if(n.type==='UnaryExpression' && ['!','+','-'].includes(n.operator)) {

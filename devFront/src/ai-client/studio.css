@@ -1,0 +1,244 @@
+/* modified by jinlong.feng at 2026-12-02 智能客户端统一代码工作台 */
+.studio {
+  background: #fff;
+  color: #1e2b43;
+  display: grid;
+  grid-template-columns: fit-content(25%) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  container-type: inline-size;
+  height: calc(100dvh - 64px);
+  min-height: 450px;
+  margin: -20px;
+  font-family: var(--theme-font-family), system-ui, sans-serif;
+}
+.project, .toolbar, .commands, .preview h3, .preview footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.project, .toolbar {
+  min-width: 0;
+  min-height: 46px;
+  white-space: nowrap;
+  border-bottom: 1px solid #dce3ef;
+}
+.project { padding: 0 12px; }
+.project b { overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.project .crumb { flex: none; }
+.studio .toolbar { justify-content: space-between; padding-right: 12px; gap: 12px; overflow-x: auto; margin: 0; flex-wrap: nowrap; }
+.studio .commands .el-button { margin: 0; }
+.commands { flex: none; gap: 6px; }
+.commands small, .project span { color: #60708b; }
+.studio-modes { gap: 2px; flex: none; }
+.studio-modes :deep(.el-radio-button__inner) {
+  border: 0; border-radius: 0; background: transparent; color: #536276;
+  box-shadow: none; padding: 10px 9px;
+}
+.studio-modes :deep(.el-radio-button.is-active .el-radio-button__original-radio:not(:disabled) + .el-radio-button__inner) {
+  color: #0348dd; background: transparent; box-shadow: inset 0 -2px #0348dd;
+}
+.preview-trigger, .preview-close {
+  background: white; border: 1px solid #d5deec; border-radius: 4px;
+  padding: 5px 10px; color: #36455b; cursor: pointer; font: inherit;
+}
+.preview-trigger:hover, .preview-close:hover { color: #0348dd; border-color: #91ace8; }
+.preview-close { font-size: 19px; line-height: 20px; padding: 1px 6px; }
+.preview h3, .preview footer { justify-content: space-between; }
+footer span {
+  color: #60708b;
+}
+.crumb,
+.file-link {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  color: #0348dd;
+  font: inherit;
+  padding: 0;
+  text-align: left;
+}
+.crumb {
+  font-weight: 600;
+  color: inherit;
+}
+.file-link {
+  display: block;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.toolbar .el-button,
+.project .el-button {
+  margin: 0;
+}
+.panes {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  display: grid;
+  /* modified by jinlong.feng at 2026-12-02 智能客户端对话与预览联动 */
+  grid-template-columns: clamp(260px, var(--studio-chat-width, 440px), calc(100% - 328px)) 8px minmax(0, 1fr);
+  /* end */
+  min-height: 0;
+}
+.panes.coding { grid-template-columns: minmax(0, 1fr); background: #1f1f1f; }
+.chat, .source, .preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* modified by jinlong.feng at 2026-12-02 智能客户端对话与预览联动 */
+.panes:has(.chat-divider[data-dragging=true]) :deep(iframe) { pointer-events:none; }
+/* end */
+.studio h3 {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 600;
+  background: linear-gradient(115deg, #f8faff, #edf1f8);
+  border-bottom: 1px solid #dce3ef;
+}
+/* modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 */
+.studio-chat { --ink:#202733; --muted:#606b7a; --line:#e2e6eb; --blue:#315ed6; }
+.studio.ai-mode {
+  --studio-inset:clamp(8px, 1.3vw, 22px);
+  --chat-inset:clamp(12px, 1.3vw, 20px);
+  box-sizing:border-box; padding:8px var(--studio-inset) var(--studio-inset); background:#f3f5f8;
+}
+.ai-mode .project, .ai-mode .toolbar { border:0; min-height:44px; }
+.ai-mode .project { padding-inline:0 12px; }
+.ai-mode .toolbar { padding-right:0; }
+.ai-mode .panes {
+  margin-top:6px; border:1px solid #d9dfe7; border-radius:10px; background:white; overflow:clip;
+}
+.ai-mode .notice { margin:4px 0; border-radius:5px; }
+.ai-mode .panes h3 {
+  box-sizing:border-box; display:flex; align-items:center; min-height:46px; margin:0;
+  padding:8px var(--chat-inset); border-bottom:1px solid #e6e9ee;
+  background:#fff; color:#253249; font-size:14px; font-weight:600;
+}
+.ai-mode .preview footer {
+  margin:6px 12px 10px; background:#f5f7fa; color:#46546a; font-size:12px;
+}
+.studio-chat > .composer { flex:none; margin:8px var(--chat-inset) 14px; }
+.studio-chat .selection-context { width:fit-content; box-sizing:border-box; margin-bottom:6px; }
+/* end */
+/* modified by jinlong.feng at 2026-12-02 智能客户端对话与预览联动 */
+.selection-context {
+  display:flex; align-items:center; gap:5px; min-width:0; max-width:100%; padding:2px 4px 2px 7px;
+  background:#eff4fc; color:#314665; border-radius:4px; font-size:12px; line-height:20px;
+}
+.selection-context > span:first-child, .selection-file { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.selection-context button { border:0; background:transparent; cursor:pointer; font:inherit; }
+.selection-file { min-width:0; padding:0; color:#205daa; }
+.selection-file:hover { text-decoration:underline; }
+.selection-clear { flex:none; width:24px; height:24px; color:#52667e; }
+/* end */
+.viewport,
+.live {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+}
+.viewport iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: white;
+}
+.viewport iframe.staged {
+  visibility: hidden;
+}
+.live,
+.viewport > span,
+.notice {
+  padding: 12px;
+  color: #647088;
+}
+.notice {
+  grid-column: 1 / -1; grid-row: 2;
+  margin: 0;
+  background: #fff7e7;
+  color: #845608;
+  font-size: 13px;
+}
+.preview .path { color: #60708b; font-size: 12px; background: #f5f7fb; padding: 5px 10px; }
+.preview footer {
+  margin: 6px 9px;
+  padding: 6px 10px;
+  background: #f1f5fb;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.preview footer .file-link {
+  margin: 0 0 0 auto;
+}
+.preview[popover]:not(:popover-open) { display: none; }
+.preview:popover-open {
+  position: fixed;
+  box-sizing: border-box;
+  inset: var(--preview-top, min(120px, 10vh)) auto auto var(--preview-left, max(8px, calc(100vw - 612px)));
+  width: min(590px, calc(100vw - 16px));
+  height: min(590px, 74dvh);
+  min-width: min(320px, calc(100vw - 16px));
+  min-height: min(270px, calc(100dvh - 16px));
+  max-width: calc(100vw - var(--preview-left, 8px) - 8px);
+  max-height: calc(100dvh - var(--preview-top, 8px) - 8px);
+  margin: 0;
+  padding: 0;
+  background: white;
+  color: #1e2b43;
+  border: 1px solid #bdc8d9;
+  border-radius: 10px;
+  box-shadow: 0 12px 42px #142a492b;
+  resize: both;
+  overflow: auto;
+}
+.preview:popover-open::backdrop { pointer-events: none; background: transparent; }
+@container (max-width: 800px) {
+  .commands { gap: 4px; }
+  .commands small { display: none; }
+  .commands .el-button { padding-inline: 7px; }
+}
+@container (max-width: 620px) {
+  /* modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 */
+  .ai-mode .panes { margin-top:2px; border-radius:7px; }
+  .ai-mode .chat { border-bottom:1px solid #d9dfe7; }
+  .ai-mode .panes h3 { min-height:36px; padding-block:5px; }
+  .studio-chat > .composer { margin-block:4px 8px; }
+  /* end */
+  .project { padding-inline: 5px; }
+  .project b, .project span { display: none; }
+  .panes:not(.coding) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
+  .viewport { min-height: 0; }
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-02 真实KF预览一步切换 */
+@media (prefers-reduced-motion:no-preference) {
+  .preview > .viewport, .preview > .live-snapshot { animation:preview-source-enter 140ms ease-out; }
+  .preview:popover-open { transform-origin:top right; animation:preview-popover-enter 160ms cubic-bezier(.2,.75,.3,1); }
+  @keyframes preview-source-enter { from { opacity:.45; } to { opacity:1; } }
+  @keyframes preview-popover-enter { from { opacity:0; transform:translateY(-4px) scale(.99); } to { opacity:1; transform:none; } }
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-02 预览居中加载遮罩 */
+.preview-empty { position:absolute; inset:0; display:grid; place-items:center; text-align:center; }
+/* end */
+
+/* modified by jinlong.feng at 2026-12-02 预览原位最大化 */
+.preview-size { display:inline-grid; place-items:center; flex:none; width:28px; height:28px; margin-left:auto; padding:0;
+  color:#42546b; border:0; border-radius:4px; background:transparent; font-size:16px; cursor:pointer; }
+.preview-size:hover, .preview-size:focus-visible { color:#315fca; background:#e9effa; }
+.preview-project { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#59677c; font-weight:normal; }
+.preview.preview-maximized:popover-open {
+  inset:0; width:100% !important; height:100% !important; max-width:none; max-height:none; min-width:0; min-height:0;
+  margin:0; border:0; border-radius:0; resize:none; box-shadow:none; animation:none;
+}
+.preview-maximized :deep(.preview-grip) { flex:0 0 auto; cursor:default; }
+.preview-maximized > h3 { flex:none; }
+/* end */
+
+/* modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文 */
+.studio-chat .new-topic { margin-left:auto; padding:4px 8px; border:1px solid #dce2ec; border-radius:5px; background:white; color:#46546a; font-size:12px; cursor:pointer; }
+.studio-chat .new-topic:hover:enabled { background:#f1f5fb; }
+.studio-chat .new-topic:disabled { opacity:.55; cursor:default; }
+.studio-chat .history-status { padding:6px var(--chat-inset); color:#765220; font-size:12px; }
+/* end */

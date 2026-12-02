@@ -25,11 +25,20 @@ const kinds = [
   "dataChange",
   "customFunction",
 ];
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+import {functionDecisionSchema,readFunctionDecision} from './review-constraints.ts';
+// end
 export const reviewSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["hosts", "inputs", "outputs", "functions", "policy", "missing"],
+  // modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+  required: ["hosts", "inputs", "outputs", "functions", "policy", "missing", "functionDecision"],
+  // end
   properties: {
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+    functionDecision:functionDecisionSchema,
+    conflictReason:{type:'string',maxLength:360,description:'仅在上一次工具诊断与用户原话冲突时说明具体矛盾；同时给出 functionDecision 的原话依据。'},
+    // end
     hosts: { type: "array", items: { type: "string", enum: kinds } },
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
     inputs: { type: "array", maxItems: 16, items: {type: "string"},
@@ -102,6 +111,9 @@ export function readReview(raw: any) {
     ...(raw.connections !== undefined && { connections: readConnections(raw.connections) }),
     hosts: raw.hosts as string[],
 // end
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+    ...(readFunctionDecision(raw.functionDecision) && {functionDecision:readFunctionDecision(raw.functionDecision)}),
+    // end
     inputs: raw.inputs as string[],
     outputs: raw.outputs as string[],
     functions: raw.functions as string[],
@@ -132,16 +144,21 @@ function readConnections(value: unknown): string[] {
 export type Review = ReturnType<typeof readReview>;
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算需求确认校验
-import type { ReviewConstraints } from "./review-constraints.ts";
+
 export type Checkpoint = {
 // modified by jinlong.feng at 2026-11-23 KF计算需求变更
 // modified by jinlong.feng at 2026-11-24 KF确认口径执行校验
   businessSuites?: import("./business-probe.ts").BusinessPlan[];
   businessReceipts?: {host:string;digest:string;cases:number;failed:number}[];
 // end
-  constraints?: ReviewConstraints;
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+  constraints?: unknown; // Older checkpoints may contain legacy inferred constraints.
+  // end
   amendment?: {baseRun:string; base:Review};
 // end
+// end
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  deliveredBodies?: import('./handoff-scripts.ts').DeliveredBody[];
 // end
   anchor: string;
   target: string;
@@ -374,6 +391,9 @@ export function confirmedScriptScope(review: Review, env: Env, scope: ReturnType
     previousReview:{hosts:review.hosts, inputs:review.inputs, outputs:review.outputs, functions:review.functions,
       // modified by jinlong.feng at 2026-11-24 KF工程变量实名交付
       connections:review.connections ?? [], policy:review.policy,
+      // modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+      ...(review.functionDecision && {functionDecision:review.functionDecision}),
+      // end
       ...(review.retained && {retained:review.retained})}}};
 // end
 }
@@ -409,7 +429,9 @@ export function scriptMode(question: string, suggested?: string) {
 export function isAmendment(question: string, mode?: string) {
   if (isScriptConfirmation(question)) return false;
 // end
-  return mode==='amend' || mode!=='new' && /(?:改(?:为|成|一下|动|口|用|写|下)|变更|作废|替换|不再|调整|上(?:一版|次|版).*改)/u.test(question);
+  // modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+  return mode==='amend';
+  // end
 }
 export function amendmentDiagnostics(review:Review, amendment?:Checkpoint['amendment']) {
   if (amendment && !review.missing && amendment.base.policy===review.policy &&
@@ -492,7 +514,11 @@ export function reviewText(r: Review, env: Env, amendment?: Checkpoint['amendmen
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算需求确认校验
 // modified by jinlong.feng at 2026-11-24 KF工程变量实名交付
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
     names(r.policy),
+    ...(r.functionDecision ? ['- 工程函数要求：'+({required:'需要调用',excluded:'排除调用',unspecified:'由业务需要决定'}[r.functionDecision.use])+
+      (r.functionDecision.quote?'（依据：“'+names(r.functionDecision.quote)+'”）':'')] : []),
+    // end
 // end
     ...(r.hosts.length ? ['- 待生成脚本：'+r.hosts.map(h=>({period:'周期性脚本',request:'请求式脚本',system:'系统脚本',condition:'条件事件脚本',dataChange:'数据变化脚本',customFunction:'新自定义函数'})[h]??h).join('、')] : []),
 // end

@@ -1,6 +1,9 @@
 // modified by jinlong.feng at 2026-11-21 KF方案起步与开发流程指导
 import type { Center } from './center.ts';
 import { HttpError, type Context } from './shared.ts';
+// modified by jinlong.feng at 2026-11-26 方案分支续问复核
+import { limitAlarmCriteria } from './next-step.ts';
+// end
 
 const inputs = ['unknown', 'device', 'point', 'realtime', 'events', 'history', 'database', 'static'] as const;
 const goals = ['monitor', 'screen', 'calculate', 'alarm', 'alarmWindow', 'report', 'scene'] as const;
@@ -64,7 +67,9 @@ export function readStartQuery(raw: unknown): StartQuery {
   return { input, goals: [...selected], ...(directory && { directory }) };
 }
 // Each item corresponds to a development menu and an observable completion criterion.
-const stages = {
+// modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做
+export const stages = {
+// end
   acquire: [
     'collection',
     '数采管理',
@@ -117,7 +122,9 @@ const stages = {
     'alarm',
     '报警管理',
     '在「报警管理」的有权工程组打开目标工程，或点「新建工程」填写名称。在工程内的「数据源管理」关联实时源，在「数据词典 → 快速添加」选择点，再在「编辑 → 报警属性」配置业务阈值与恢复条件。',
-    '重开词条核对启用、限值、死区和延时。',
+    // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+    '重开词条核对启用、限值、死区和延时。' + limitAlarmCriteria,
+    // end
   ],
   eventSource: [
     'datasource',
@@ -233,8 +240,49 @@ export function solutionRoute(query: StartQuery) {
 }
 
 type Reader = Pick<Center, 'call' | 'allowed' | 'require'>;
+// modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+function systemRoadmap(query: StartQuery, route: Stage[]) {
+  const inputOptions: Record<Exclude<StartQuery['input'], 'unknown'>, string> = {
+    device: '新接设备：按协议和点表在数采工程配置设备、变量，在目标数采 App 核对读数，再关联实时数据源。',
+    point: '已有采集点：核对所属设备、点名、质量和时间，在消费工程关联对应的实时数据源。',
+    realtime: '已有实时源：复用工程内的数据源连接，选代表点试读，核对数值、单位和源时间。',
+    history: '已有历史库：选定测点与固定时间窗，对照原始记录验证历史数据源。',
+    database: '已有业务库：配置对应的关系数据源，用已知记录核对字段、筛选条件和行数。',
+    events: '已有事件源：核对指向的实例、事件类型和时间，再按业务需要展示事件。',
+    static: '仅做静态原型：先制作示例画面或报表，标明示例数据，待接入现场数据后再做端到端验收。',
+  };
+  const inputLines = query.input === 'unknown'
+    ? [inputOptions.device, inputOptions.point, inputOptions.realtime, inputOptions.history, inputOptions.database]
+    : [inputOptions[query.input]];
+  const stagesForGoal: Record<StartQuery['goals'][number], Stage> = {
+    monitor:'monitor', screen:'screen', calculate:'calculate', alarm:'alarm', alarmWindow:'window', report:'report', scene:'scene',
+  };
+  const applicableGoals = query.goals.filter(goal => goal !== 'monitor' || ['device','point','unknown'].includes(query.input));
+  const implementation = Array.from(new Set(applicableGoals.map(goal => stagesForGoal[goal])))
+    .map(stage => '按需使用' + stages[stage][1] + '。' + stages[stage][3]);
+  const guidance = [
+    '**确定交付范围**　选一个代表性业务对象，列出使用者要看的结果或要处理的事件，约定单位、统计周期、异常处理和核对样本。',
+    '**接入数据**\n' + inputLines.map(line => '- ' + line).join('\n'),
+    '**配置业务与展示**　先打通一条从输入到业务结果的链路，再扩展到其余对象。按实际需求选择计算规则、监控画面、报警或报表。',
+    ...implementation,
+    '**发布与验收**　发布或更新涉及的工程，在运维中心核对目标实例。按相同时间和对象，用源记录或人工复算得到预期值，与运行画面、事件或报表逐项核对；记录差异并用异常样本复验。',
+  ];
+  const details = route.concat(applicableGoals.map(goal => stagesForGoal[goal]));
+  if (query.input === 'database' || query.input === 'history') details.push(query.input);
+  const stageReferences = Array.from(new Set(details)).map(key => {
+    const [, name, action, check] = stages[key];
+    return { name, action, check };
+  });
+  return { guidance, stageReferences };
+}
+// end
 // modified by jinlong.feng at 2026-11-23 KF方案级业务总览
-export async function visibleProjects(reader: Reader, token: string, kind: ProjectKind) {
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+// modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做
+export async function visibleProjects(reader: Reader, token: string, kind: ProjectKind, exact?: ReadonlySet<string>,
+  onVisible?: (ctx: Context, row: Record<string,any>) => void) {
+// end
+// end
   const directory = directories[kind];
   const candidates: { context: Context; name: string }[] = [];
   const groups = await reader.call(token, '/projectGroup', { projectType: directory.type });
@@ -257,7 +305,9 @@ export async function visibleProjects(reader: Reader, token: string, kind: Proje
     // Keep every visible group in the search and recheck even positively marked rows with Center.
     listings.push({
       groupId,
-      projects: projects.filter((p) => p?.hasProjectPermission !== false).slice(0, 32),
+      // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+      projects: projects.filter(p => p?.hasProjectPermission !== false && (!exact || exact.has(p?.guid) || exact.has(p?.name))).slice(0, 32),
+// end
     });
   }
   for (let index = 0; index < 32; index++) {
@@ -277,7 +327,12 @@ export async function visibleProjects(reader: Reader, token: string, kind: Proje
       seen.add(project.guid);
       inspected++;
       const context: Context = { kind, projectId: project.guid, group: groupId, object: '', dirty: false };
-      if (await reader.allowed(token, context)) candidates.push({ context, name: project.name });
+// modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做
+      if (await reader.allowed(token, context)) {
+        candidates.push({ context, name: project.name });
+        onVisible?.(context,project);
+      }
+      // end
     }
   }
   return candidates;
@@ -290,10 +345,20 @@ export async function startSolution(
   entry: Context,
   query: StartQuery,
   onDependency?: (ctx: Context) => void,
+  // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+  // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+  scope: boolean | 'continuation' = false,
+  // end
+  // end
 ) {
   await reader.require(token, entry);
   const { route, missing } = solutionRoute(query);
-  const guidance = route.map((key, index) => {
+  // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+  // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+  const roadmap = scope === true ? systemRoadmap(query, route) : undefined;
+  // end
+  const guidance = roadmap?.guidance ?? route.map((key, index) => {
+  // end
     const [, name, action, check] = stages[key];
     return index + 1 + '. ' + name + '。' + action + ' 验证：' + check;
   });
@@ -311,8 +376,12 @@ export async function startSolution(
     ...new Set(route.flatMap((key) => (stages[key][0] ? [directories[stages[key][0]!].label] : []))),
   ];
   const lines = [
-    ...(entryHint ? [entryHint] : []),
-    ...missing,
+    // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+    // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+    ...(entryHint && !scope ? [entryHint] : []),
+    // end
+    ...(roadmap ? [] : missing),
+    // end
     ...(roles.length ? ['涉及的工程入口：' + roles.join('、') + '。优先核对能否复用已有工程。'] : []),
     ...guidance,
   ];
@@ -353,10 +422,15 @@ export async function startSolution(
       layer: 'KF 3.6 操作指引',
       input: query.input,
       goals: query.goals,
-      entryRole,
+      // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+      ...(!scope && {entryRole}),
+      // end
       roles,
       guidance,
-      missing,
+      // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+      missing: roadmap ? [] : missing,
+      ...(roadmap && { stageReferences: roadmap.stageReferences }),
+      // end
       ...(query.directory && {
         directory: query.directory,
         directoryStatus: candidateCount === undefined ? 'unverified' : 'checked',

@@ -9,10 +9,24 @@ export const qualitySchema = {type: 'array', minItems: 1, maxItems: 8,
   items: {type:'object',additionalProperties:false,required:['ref','normal','recovered'],
     properties:{ref:{type:'string',description:'填 bindings 内 kind=point、read=true 的 ref 原串，例如 @point:abcdef。题面显示名仅用于定位。'},normal:{type:'number'},recovered:{type:'number'}}}};
 export function qualityInputs(value: unknown, host: string): Sample[] {
-  if (host !== 'period' || !Array.isArray(value) || !value.length || value.length > 8 ||
-      value.some(s => !s || (typeof s.ref !== 'string' || !s.ref.length || s.ref.length > 160) || !Number.isFinite(s.normal) || !Number.isFinite(s.recovered)) ||
-      new Set(value.map(s=>s.ref)).size !== value.length)
-    throw new HttpError(400,'质量测试需要周期宿主和 1 至 8 个不同输入的匿名引用、正常值和恢复值');
+  // modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+  if (host !== 'period' || !Array.isArray(value) || !value.length || value.length > 8)
+    throw new HttpError(400,'qualitySamples 仅用于周期宿主，需要 1 至 8 个不同的必需输入点。');
+  const first = new Map<string,number>();
+  for (const [index,sample] of value.entries()) {
+    const path = 'qualitySamples['+index+']';
+    if (!sample || typeof sample !== 'object' || Array.isArray(sample))
+      throw new HttpError(400,path+' 应为包含 ref、normal、recovered 的对象。');
+    if (typeof sample.ref !== 'string' || !sample.ref.length || sample.ref.length > 160)
+      throw new HttpError(400,path+'.ref 应填写可读点的匿名引用。');
+    for (const field of ['normal','recovered']) {
+      if (!Number.isFinite(sample[field])) throw new HttpError(400,path+'.'+field+' 应填写有限数值。');
+    }
+    if (first.has(sample.ref)) throw new HttpError(400,'qualitySamples['+index+'].ref 与 qualitySamples['+
+      first.get(sample.ref)+'].ref 重复。每个必需点只保留一项，正常值和恢复值写入同一项。');
+    first.set(sample.ref,index);
+  }
+  // end
   return value.map(({ref,normal,recovered})=>({ref,normal,recovered}));
 }
 export function qualityBindingErrors(samples: Sample[], bindings: Map<string,Binding>) {
@@ -21,7 +35,16 @@ export function qualityBindingErrors(samples: Sample[], bindings: Map<string,Bin
     'qualitySamples['+i+'].ref 未匹配到可读点。按工程取材给出的 offset 匹配问题中的输入，把 ref 字段换成对应匿名字符串。可读引用 '+available.slice(0,12).join('、')
   ]);
 }
-export async function qualityProbe(code: string, samples: Sample[], bindings: Map<string,Binding>) {
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+export async function qualityProbe(code: string, samples: Sample[], bindings: Map<string,Binding>,
+    projectNames?: ReadonlyMap<string,{name:string}>) {
+  const displayName = (ref: string) => projectNames?.get(ref)?.name ?? ref;
+  function resolvePoint(source: string, name: string, access: 'read'|'write') {
+    const matches = [...bindings].filter(([ref, binding]) => binding.kind === 'point' &&
+      binding[access] && binding.sourceRef && displayName(binding.sourceRef) === source && displayName(ref) === name);
+    return matches.length === 1 ? matches[0][0] : undefined;
+  }
+  // end
   const issues: string[] = [];
   const invalid = qualityBindingErrors(samples,bindings);
   if (invalid.length) return invalid;
@@ -43,18 +66,32 @@ export async function qualityProbe(code: string, samples: Sample[], bindings: Ma
   }
   try {
     install('__read', (source,point) => {
-      const ref = vm.getString(point);
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+      const name = vm.getString(point);
+      const ref = resolvePoint(vm.getString(source), name, 'read');
       const sample = samples.find(s=>s.ref===ref);
-      if (!sample || bindings.get(ref)?.sourceRef !== vm.getString(source)) throw Error('合成样本缺失或连接错配');
+      if (!ref || !sample) throw Error('合成样本缺失或连接错配');
       read.add(ref);
-      return vm.newString(JSON.stringify({N:ref,Q:ref===bad?0:192,V:recovered?sample.recovered:sample.normal,T:new Date().toISOString()}));
+      return vm.newString(JSON.stringify({N:name,Q:ref===bad?0:192,V:recovered?sample.recovered:sample.normal,T:new Date().toISOString()}));
+      // end
     });
     install('__write',(source,point)=>{
-      const b=bindings.get(vm.getString(point));
-      if (!b?.write || b.sourceRef !== vm.getString(source)) throw Error('模型尝试写未获授权的目标点');
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+      if (!resolvePoint(vm.getString(source), vm.getString(point), 'write')) throw Error('模型尝试写未获授权的目标点');
+      // end
       writes++;
       return vm.newNumber(0);
     });
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+    const memoryOutputs=[...bindings].filter(([,role])=>role.kind==='variable' && role.write!==false).map(([ref])=>displayName(ref));
+    install('__memoryWrite',()=>{writes++;return vm.undefined;});
+    evaluate(`((notify,keys)=>{
+      for(const key of keys){
+        let stored;
+        Object.defineProperty(globalThis,key,{get(){return stored},set(value){notify();stored=value}});
+      }
+    })(__memoryWrite,${JSON.stringify(memoryOutputs)});delete globalThis.__memoryWrite;`).dispose();
+    // end
     evaluate(`globalThis.global=globalThis;
       ((read,write)=>{
         globalThis.KIOQueryDatas=async (source,points,rows)=>{for(const p of points)rows.push(JSON.parse(read(source,p)));return 0};
@@ -84,7 +121,9 @@ export async function qualityProbe(code: string, samples: Sample[], bindings: Ma
       }
     } finally {cycle.dispose();}
   } catch (error) {
-    issues.push('合成周期未完成。检查模拟输入及调用的宿主接口。'+String(error).slice(0,200));
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+    issues.push('合成周期未完成。检查模拟输入及调用的宿主接口。'+(projectNames ? '' : String(error).slice(0,200)));
+    // end
   } finally {vm.dispose();}
   return [...new Set(issues)];
 }

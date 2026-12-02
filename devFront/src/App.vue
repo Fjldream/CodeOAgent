@@ -43,16 +43,21 @@ addEventListener('beforeunload', () => {
   </el-config-provider>
 <!-- modified by jinlong.feng at 2026-11-20 KF开发助手M1 -->
 <!-- modified by jinlong.feng at 2026-11-20 KF助手浮动对话窗 -->
+<!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
   <AssistantPanel
     v-if="assistantEnabled && assistantState !== 'closed' && assistantUser.accessToken"
     :key="String(assistantUser.userInfo.tenantId)+'/'+assistantUser.userInfo.userId"
     :token="()=>assistantUser.accessToken"
     :context="assistantContext"
+    :mini="assistantState === 'mini'"
+    @shrink="assistantState = 'mini'"
+    @expand="assistantState = 'open'"
     :minimized="assistantState === 'minimized'"
     @minimize="assistantState = 'minimized'"
-    @restore="assistantState = 'open'"
+    @restore="assistantState = 'mini'"
     @close="assistantState = 'closed'"
   />
+<!-- end -->
 <!-- end -->
 <!-- end -->
   <ScriptEditorDialog v-if="scriptEditoringStore.editorVisible" />

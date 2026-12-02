@@ -12,6 +12,9 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
+  detail: String,
+  // end
   width: {
     type: String,
     default: '100%',
@@ -37,9 +40,18 @@ const props = defineProps({
         <el-tooltip :content="label" :show-after="500">
           <div class="ellipsis w-100 label">{{ label }}</div>
         </el-tooltip>
-        <el-link class="ellipsis" type="primary" underline="never">
+        <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
+        <el-popover v-if="detail" trigger="click" :title="label" :content="detail" :width="250" placement="bottom">
+          <template #reference>
+            <button type="button" class="detail-button" :aria-label="label + t('detailDescription')">
+              {{ t('detailDescription') }}
+            </button>
+          </template>
+        </el-popover>
+        <el-link v-else class="ellipsis" type="primary" underline="never">
           {{ t('detailDescription') }}
         </el-link>
+        <!-- end -->
       </el-col>
     </el-row>
   </el-card>
@@ -58,6 +70,17 @@ const props = defineProps({
       font-size: 12px;
     }
   }
+  /* modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 */
+  .detail-button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #0348dd;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  /* end */
 
   .content-col {
     display: flex;

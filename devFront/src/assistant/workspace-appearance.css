@@ -1,0 +1,359 @@
+/* modified by jinlong.feng at 2026-11-25 KF开发助手浮窗视觉适配 */
+body .assistant-float .kf-assistant,
+body .assistant-float .assistant-dock {
+  --ink: #202733;
+  --muted: #606b7a;
+  --soft: #eef3fd;
+  --line: #e2e6eb;
+  --blue: #315ed6;
+  --sidebar-surface: #f6f7f9;
+  --selected-surface: #e3ebfc;
+}
+
+body .assistant-float .kf-assistant {
+  border-color: #bdc5d0;
+}
+
+body .assistant-float .window-bar {
+  background: #fbfcfd;
+}
+
+body .assistant-float .window-context {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+body .assistant-float .kf-mark {
+  color: var(--blue);
+  background: transparent;
+  font: italic 800 20px/1 system-ui, sans-serif;
+  letter-spacing: -0.09em;
+}
+
+body .assistant-float .session-sidebar {
+  background: var(--sidebar-surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+body .assistant-float .session-sidebar .new-thread {
+  justify-content: flex-start;
+  border-color: #d4d9e1;
+  padding-inline: 12px;
+}
+
+body .assistant-float .sidebar-heading,
+body .assistant-float .sidebar-foot,
+body .assistant-float .window-controls button,
+body .assistant-float .view-action {
+  color: var(--muted);
+}
+
+body .assistant-float .sidebar-foot {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* modified by jinlong.feng at 2026-11-26 KF会话列表左对齐 */
+body .assistant-float .session-list .session-row {
+  justify-content: flex-start;
+  text-align: left;
+  width: 100%;
+  margin-inline: 0;
+  padding-inline-start: 26px;
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-11-26 KF右键菜单左对齐 */
+body .assistant-float .item-popover.commands > [role="menuitem"] {
+  justify-content: flex-start;
+}
+/* end */
+
+body .assistant-float .session-sidebar .session-row[aria-current] {
+  color: var(--ink);
+  background: var(--selected-surface);
+}
+
+body .assistant-float .session-sidebar .session-row[aria-current] svg {
+  color: var(--blue);
+}
+
+body .assistant-float .window-controls button:last-child:hover {
+  color: #952c29;
+}
+
+body .assistant-float .thread-heading {
+  padding-inline: clamp(10px, 2cqw, 24px);
+}
+
+body .assistant-float .turn > .answer,
+body .assistant-float .conversation > .streaming-reply {
+  max-width: 100%;
+}
+
+body .assistant-float .answer > :is(p, ul, ol) {
+  max-width: 78ch;
+}
+
+body .assistant-float .reply-source,
+body .assistant-float .evidence .text-button,
+body .assistant-float .query-activity,
+body .assistant-float .context {
+  color: var(--muted);
+}
+
+/* modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 */
+body :is(.assistant-float, .studio-chat) .code-output {
+  --code-border: var(--line);
+  background: #f6f7f9;
+  color: var(--ink);
+}
+
+body :is(.assistant-float, .studio-chat) .code-toolbar {
+  background: #eef0f3;
+}
+
+body :is(.assistant-float, .studio-chat) .code-actions button,
+body :is(.assistant-float, .studio-chat) .code-symbol {
+  color: #485362;
+}
+
+body :is(.assistant-float, .studio-chat) .code-output .keyword {
+  color: #284eb7;
+}
+
+body :is(.assistant-float, .studio-chat) .code-output .string {
+  color: #765232;
+}
+
+body :is(.assistant-float, .studio-chat) .code-output .line-number {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+/* end */
+
+body .assistant-float .plan-goal,
+body .assistant-float .proposal {
+  background: var(--sidebar-surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+body .assistant-float .marks button[aria-current] span {
+  background: var(--blue);
+}
+
+@container assistant (min-width: 640px) {
+  body .assistant-float .session-sidebar {
+    width: clamp(152px, 20%, 248px);
+  }
+}
+
+@container assistant (min-width: 640px) and (min-height: 461px) {
+  body .assistant-float .thread-heading {
+    min-height: 46px;
+  }
+
+  body .assistant-float .conversation {
+    padding: 20px clamp(20px, 3cqw, 42px);
+  }
+
+  body .assistant-float .turn-nav + .conversation {
+    padding-inline-start: clamp(10px, 1.6cqw, 24px);
+  }
+
+  body .assistant-float .turn + .turn {
+    margin-top: 28px;
+  }
+
+  body .assistant-float .question {
+    margin-bottom: 18px;
+    padding: 9px 14px;
+  }
+
+  body .assistant-float .composer-area {
+    padding: 8px 20px 15px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  body .assistant-float .kf-assistant,
+  body .assistant-float .composer {
+    border-color: #536372;
+  }
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-11-25 KF方案清单与工程工具展开样式 */
+body .assistant-float .takeover:has(> .members) .next-step {
+  margin-block: 12px 18px;
+  background: #edf2fe;
+}
+
+body .assistant-float .takeover .members {
+  column-gap: 0;
+}
+
+body .assistant-float .members > div {
+  padding: 10px 12px;
+}
+
+body .assistant-float .members dd + dd {
+  margin-top: 8px;
+}
+
+body .assistant-float .takeover .section-head button {
+  color: var(--ink);
+  border-radius: 6px;
+}
+
+body .assistant-float .takeover .members ~ .section-head button {
+  color: var(--blue);
+  border-color: transparent;
+}
+
+body .assistant-float .binding-title .binding-status {
+  color: var(--muted);
+  background: transparent;
+  padding-inline: 0;
+}
+
+body .assistant-float .binding-title .needs-review {
+  color: var(--blue);
+}
+
+body .assistant-float .takeover:has(> .members) > details > summary {
+  color: var(--ink);
+  font-weight: 600;
+  padding-block: 5px;
+}
+
+@container plan-board (min-width: 531px) {
+  body .assistant-float .members > div:nth-child(even) {
+    border-inline-start: 1px solid var(--line);
+  }
+
+  body .assistant-float .takeover .role:has(> .binding-title) {
+    display: grid;
+    grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 9px 12px;
+  }
+
+  body .assistant-float .role > .binding-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 4.5em;
+    align-items: baseline;
+  }
+
+  body .assistant-float .role .binding-title + p {
+    margin: 0;
+  }
+
+  body .assistant-float .role:has(> .binding-title) > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+body .assistant-float .context-tools[open] > summary {
+  color: var(--blue);
+  background: var(--soft);
+}
+
+body .assistant-float .context-tools > .tools-body {
+  display: grid;
+  gap: 8px;
+  padding: 12px 15px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #cbd2dc;
+  border-radius: 10px;
+  box-shadow: 0 5px 18px #20273320;
+  font-size: 13px;
+}
+
+body .assistant-float .tools-body::before {
+  content: "工程工具" / "";
+  font-size: 14px;
+  font-weight: 650;
+}
+
+body .assistant-float .tools-body > .tools-row {
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+body .assistant-float .tools-body :is(select, input:not([type="checkbox"], [type="radio"])) {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid #cbd2dc;
+  border-radius: 6px;
+}
+
+body .assistant-float .tools-body > .tools-row:first-child > select:first-child {
+  flex: 1 1 12em;
+}
+
+body .assistant-float .tools-body > .tools-row:first-child > button {
+  min-height: 30px;
+  padding: 4px 13px;
+  color: #fff;
+  background: var(--blue);
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+body .assistant-float .tools-body > ul {
+  max-height: none;
+  margin: 2px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+body .assistant-float .tools-body > ul > li {
+  padding: 2px 0;
+  line-height: 1.55;
+}
+
+body .assistant-float .tools-body .solution-options {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border-color: var(--line);
+  border-radius: 6px;
+}
+
+@container assistant (min-width: 520px) {
+  body .assistant-float .tools-body:has(option[value="connection_receipts"]:checked) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  body .assistant-float .tools-body:has(option[value="connection_receipts"]:checked) > * {
+    grid-column: 1 / -1;
+  }
+
+  body .assistant-float .tools-body:has(option[value="connection_receipts"]:checked) > .tools-row:first-child {
+    display: contents;
+  }
+
+  body .assistant-float .tools-body:has(option[value="connection_receipts"]:checked) > .tools-row:first-child > select {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  body .assistant-float .tools-body:has(option[value="connection_receipts"]:checked) > label.tools-row {
+    grid-area: 3 / 1;
+  }
+
+  body .assistant-float .tools-body:has(option[value="connection_receipts"]:checked) > .tools-row:first-child > button {
+    grid-area: 3 / 2;
+  }
+}
+/* end */

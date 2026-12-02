@@ -6,6 +6,52 @@ import { HttpError, type Context } from '../src/shared.ts';
 
 const general: Context = { kind: 'general', projectId: '', object: '', dirty: false };
 const route = (input: string, goals: string[]) => solutionRoute(readStartQuery({ input, goals }));
+// modified by jinlong.feng at 2026-11-26 方案分支续问复核
+test('分支规划按已选来源和目标取材，当前报警编辑器不构成业务目标', async () => {
+  const reader = {require:async () => {}, allowed:async () => false, call:async () => assert.fail('无需目录')};
+  const entry = {...general,kind:'alarm' as const};
+  const report = await startSolution(reader,'user',entry,{input:'database',goals:['report']},undefined,'continuation');
+  assert.equal(report.projection.entryRole,undefined);
+  assert.deepEqual(report.projection.goals,['report']);
+  assert.match(report.lines.join('\n'),/关系数据源/);
+  assert.doesNotMatch(report.lines.join('\n'),/数采|报警工程/);
+  const alarm = await startSolution(reader,'user',entry,{input:'realtime',goals:['alarm']},undefined,'continuation');
+  assert.match(alarm.lines.join('\n'),/已有实时源/);
+  assert.doesNotMatch(alarm.lines.join('\n'),/报表库|新建设备/);
+});
+test('整套方案与分支续问均向模型提供所选报警的发生及恢复边界', async () => {
+  const reader = {require:async () => {}, allowed:async () => false, call:async () => assert.fail('无需目录')};
+  for (const scope of [true, 'continuation'] as const) {
+    const result = await startSolution(reader,'user',general,{input:'realtime',goals:['alarm']},undefined,scope);
+    assert.equal(result.projection.entryRole,undefined);
+    const material = result.projection.guidance.join('\n');
+    assert.match(material,/单级高报警.*达到或超过限值.*低于“限值减去有效死区”/);
+    assert.match(material,/单级低报警.*小于或等于限值.*高于“限值加上有效死区”/);
+  }
+});
+// end
+// modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+test('整套方案在来源未定时给分支和验收；已知的历史库只给其接入路径', async () => {
+  const reader = {require:async () => {}, allowed:async () => false, call:async () => assert.fail('未要求查询目录')};
+  for (const input of ['unknown','history'] as const) {
+    const result = await startSolution(reader, 'user', general, {input, goals:[]}, undefined, true);
+    const answer = result.lines.join('\n');
+    assert.deepEqual(result.projection.missing, []);
+    assert.match(answer,/已有历史库/);
+    assert.match(answer,/发布与验收/);
+    assert.match(answer,/预期值/);
+    assert.equal(answer.includes('新接设备'), input === 'unknown');
+    assert.equal(answer.includes('已有采集点'), input === 'unknown');
+    assert.ok(result.projection.guidance.length >= 4);
+  }
+  const targeted = await startSolution(reader, 'user', general, {input:'unknown',goals:[]});
+  assert.deepEqual(targeted.projection.guidance, []);
+  assert.equal(targeted.projection.missing.length,2);
+  const database = await startSolution(reader,'user',general,{input:'database',goals:['monitor','report']},undefined,true);
+  assert.doesNotMatch(JSON.stringify(database.projection),/数采监视|源时间/);
+  assert.match(JSON.stringify(database.projection.stageReferences),/关系数据源/);
+});
+// end
 test('交付目标与已有输入决定路线，新设备、已有源、静态、报表或仅展示已有报警分别处理', () => {
   assert.deepEqual(route('device', ['screen', 'alarmWindow', 'calculate']).route, [
     'acquire',

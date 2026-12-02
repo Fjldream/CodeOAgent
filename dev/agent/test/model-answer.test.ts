@@ -121,3 +121,100 @@ test('本轮已经通过检查的模型正文直接交付，历史稿不会被�
   assert.equal(prior.answer,'工程摘要');
 });
 // end
+// modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+import {canUseTool, reviewModelDraft, type ModelRun} from '../src/opencode.ts';
+import {HttpError} from '../src/shared.ts';
+// modified by jinlong.feng at 2026-11-26 方案分支续问复核
+import {planningHistory, planningExcerpt, type PriorTurn} from '../src/authoring-intent.ts';
+import {coverRequestedOutputs} from '../src/task-memory.ts';
+
+test('两次意图判定分歧时，已确认的方案选项继续交付设计，独立的工程查询保留原意', () => {
+  const output = {quote:'先看夜班',result:'在既有历史数据中核对夜班产量',example:false,planTurn:2};
+  const raw = {kind:'plan-guide',questionRef:'current',turns:[2]};
+  assert.deepEqual(coverRequestedOutputs(raw,[output]),{kind:'plan-design',planScope:'targeted',quote:output.quote,turns:[2]});
+  assert.equal(coverRequestedOutputs({...raw,kind:'runtime'},[output]).kind,'runtime');
+  assert.equal(coverRequestedOutputs(raw,[{...output,planTurn:undefined}]).kind,'plan-guide');
+});
+
+test('方案分支只继承本轮引用的原话，改选和新话题分别处理', () => {
+  const first:PriorTurn = {entry:'general',projectId:'',delivery:'plan-design',basis:['plan_solution'],question:'已有历史记录，想看各班次产量'};
+  const second:PriorTurn = {...first,question:'做对比图',planningHistory:[first.question]};
+  const decision = {kind:'plan-design' as const,turns:[1]};
+  assert.deepEqual(planningHistory(decision,[first,second]),[first.question,second.question]);
+  assert.equal(planningHistory(decision,[]),undefined);
+  assert.equal(planningHistory({...decision,systemRoadmap:true},[first]),undefined);
+  assert.equal(planningHistory({...decision,kind:'runtime'},[first]),undefined);
+  assert.ok(planningExcerpt('方案正文'.repeat(500)+'优先哪一种？',700).endsWith('优先哪一种？'));
+});
+
+test('续问的复核须覆盖选择、来源、业务目标和下一步，通用步骤不参与纠正', async () => {
+  const scope = {kind:'plan-design' as const,entry:'alarm',planContinuation:true};
+  const run = {delivery:'plan-design',planContinuation:true,contextKind:'alarm',tools:0,observations:{}} as unknown as ModelRun;
+  assert.ok(canUseTool(run,'plan_solution'));
+  assert.equal(canUseTool(run,'inspect_report_dataset'),false);
+  const facts = {plan_solution:'在已有历史库按班次查询并对账'};
+  const answer = ['选班次对比图。','复用历史库。','按班次汇总产量。','用同一班次的原始记录复算。'].join('\n\n');
+  const result = await resolveModelAnswer('改为数采建点',facts,'模型',['plan_solution'],true,async (candidate,options,repair) => {
+    assert.deepEqual(options,['plan_solution']);
+    if (!repair) return JSON.stringify({kind:'revise_plan',text:answer});
+    assert.equal(candidate,answer);
+    return JSON.stringify({kind:'approve',coverage:{choice:0,input:1,goal:2,next:3}});
+  },undefined,scope);
+  assert.equal(result.answer,answer);
+  assert.deepEqual(result.source.basis,['user','history','plan_solution']);
+  const rejected = await resolveModelAnswer('新建设备',facts,'模型',['plan_solution'],true,async () =>
+    JSON.stringify({select:['step:datasource','step:publish']}),undefined,scope);
+  assert.equal(rejected.answer,facts.plan_solution);
+});
+test('方案续答的登记名和 OpenCode 工具名引用等价，未知工具引用仍不能交付', async () => {
+  const facts = {plan_solution:'可用的规划资料'};
+  const scope = {kind:'plan-design' as const, entry:'general', planContinuation:true};
+  const draft = '沿用已有来源，核对本班次的汇总。';
+  for (const reference of ['plan_solution','kf_plan_solution','unknown_tool']) {
+    const result = await resolveModelAnswer(draft + '\n\n[[' + reference + ']]',facts,'模型',['plan_solution'],true,
+      async () => JSON.stringify({kind:'approve',coverage:{choice:0,input:0,goal:0,next:0}}),undefined,scope);
+    assert.equal(result.answer,reference === 'unknown_tool' ? facts.plan_solution : draft);
+  }
+});
+// end
+
+test('整套系统的复核请求符合 JSON 模式，复核服务不可用时交付本轮规划材料', async t => {
+  const run = {systemRoadmap:true, question:'整套如何建设？', history:[], observations:{plan_solution:{input:'unknown'}}} as unknown as ModelRun;
+  assert.equal(canUseTool(run,'inspect_report_dataset'),false);
+  t.mock.method(globalThis,'fetch',async (_url,init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.response_format.type,'json_object');
+    assert.match(body.messages[0].content,/JSON/);
+    return Response.json({choices:[{message:{content:'{"kind":"unverified"}'}}]});
+  });
+  for (const repair of [false,true]) {
+    assert.equal(await reviewModelDraft(run,'草稿',['plan_solution'],repair,
+      {url:'https://api.deepseek.com/v1/chat/completions',model:'model',key:''}), '{"kind":"unverified"}');
+  }
+  const reply = await resolveModelAnswer('未经核验的正文',{plan_solution:'本轮完整路线'},'model',['plan_solution'],false,
+    async () => {throw new HttpError(502,'复核服务不可用');},undefined,{kind:'plan-design',entry:'general',systemRoadmap:true});
+  assert.equal(reply.answer,'本轮完整路线');
+});
+
+test('整套系统复核拒绝局部操作替代路线，修订正文须再次核验再交付', async () => {
+  const facts = {plan_solution:'完整的条件路线和样本验收'};
+  const scope = {kind:'plan-design' as const,entry:'alarm',systemRoadmap:true};
+  const tools = ['get_context','plan_solution'];
+  for (const verdict of [{select:['step:project','step:device','step:point']},
+    {kind:'approve',coverage:{purpose:0,input:8,implementation:0,acceptance:0}}]) {
+    const reply = await resolveModelAnswer('建点',facts,'model',tools,false,async () => JSON.stringify(verdict),undefined,scope);
+    assert.equal(reply.answer,facts.plan_solution);
+    assert.deepEqual(reply.source.basis,['plan_solution']);
+  }
+  const revised = ['管理水位','有点就复用，未接入就采集','发布水位趋势','以同一时刻的标尺读数核对趋势值'].join('\n\n');
+  const coverage = {purpose:0,input:1,implementation:2,acceptance:3};
+  const reply = await resolveModelAnswer('仅建点',facts,'model',tools,false,async (draft,options,repair) => {
+    assert.deepEqual(options,['plan_solution']);
+    assert.equal(draft,repair ? revised : '仅建点');
+    return JSON.stringify(repair ? {kind:'approve',coverage} : {kind:'revise_plan',text:revised+'\n\n**资料来源**\n\n[[plan_solution]]'});
+  },undefined,scope);
+  assert.equal(reply.answer,revised);
+  assert.equal(reply.source.check,'review-correction');
+  await assert.rejects(resolveModelAnswer(revised,{},'model',[],false,async () => '',undefined,scope),/规划资料/);
+});
+// end

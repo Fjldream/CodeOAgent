@@ -1,6 +1,9 @@
 // modified by jinlong.feng at 2026-11-24 KF确认口径执行校验
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+import {parse} from 'acorn';
+// end
 import { getQuickJS } from 'quickjs-emscripten';
 import { HttpError } from './shared.ts';
 
@@ -14,7 +17,10 @@ type Sample = {
 };
 type Role = { ref: string; kind: string; read?: boolean; write?: boolean; sourceRef?: string };
 type Material = {bindings: Role[]; previousReview: {policy: string; retained?: string}};
-export type BusinessPlan = {host: Host; samples: Sample[]; clauses: Record<string,string>; digest: string};
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+type Outcome = Pick<Sample,'response'|'writes'>;
+export type BusinessPlan = {host: Host; samples: Sample[]; clauses: Record<string,string>; digest: string; controls?: Record<number, Outcome>};
+// end
 const object = (v: unknown): v is Record<string,any> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const invalid = (s: string) => new HttpError(422, '业务测试样本无效。'+s);
 
@@ -45,7 +51,46 @@ function checkEnvelope(value: unknown, allowed: Set<string>, field: string, inde
 // end
 // modified by jinlong.feng at 2026-11-24 KF业务公式独立执行
 type Condition=Omit<Sample,'response'|'writes'>;
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+const periodFixtureGuide='周期宿主没有请求入参，input 固定为 {}。每个可读点必须在 initial[该点匿名ref] 给出 {"V":合成值,"Q":数值质量码,"T":时间字符串或数值时间}；缺点时该引用显式填 null。连接引用不承载值。已授权内存变量可填普通初值。';
+const offlinePeriodGuide='离线参考公式只能用标准同步 JavaScript、initial、bindings 和绑定的 write(value)。用 initial[点引用] 直接取得样本（可能为 null），读取 .V、.Q、.T；用已确认的变量角色调用 write(value)，捕获赋值异常，最后 return {response:null}。直接给函数体，不写外层 function、async 或 await。KIOQueryDatas、global 和 endResponse 均属于现场脚本宿主。';
+function offlinePeriodIssue(body:string){
+  let program;
+  try{program=parse(body,{ecmaVersion:'latest',allowReturnOutsideFunction:true,allowAwaitOutsideFunction:true});}
+  catch(error){return 'body 的 JS 语法错误。'+String(error);}
+  if(program.body.length===1 && (program.body[0].type==='FunctionDeclaration' ||
+     (program.body[0].type==='ExpressionStatement' && ['FunctionExpression','ArrowFunctionExpression'].includes(program.body[0].expression.type))))return 'body 只有外层函数，未执行其中的计算。';
+  function visit(node:any):string|undefined{
+    if(!node || typeof node!=='object')return;
+    if(node.type==='AwaitExpression')return 'body 使用了 await，参考公式宿主同步执行。';
+    if(node.type==='CallExpression' && ['KIOQueryDatas','KIOUpdateDatas','endResponse'].includes(node.callee?.name))
+      return 'body 调用了现场函数 '+node.callee.name+'。';
+    for(const value of Object.values(node)){const issue=visit(value);if(issue)return issue;}
+  }
+  return visit(program);
+}
+function checkPeriodCondition(row:Record<string,any>,roles:Role[],index:number){
+  const location='samples['+index+']';
+  const points=roles.filter(role=>role.kind==='point'&&role.read);
+  const path=(ref:string)=>location+'.initial['+JSON.stringify(ref)+']';
+  const inputKeys=object(row.input)?Object.keys(row.input):[];
+  if(!object(row.input)||inputKeys.length){
+    const from=location+'.input'+(inputKeys[0]?'.'+inputKeys[0]:'');
+    throw invalid(from+' 位置错误。周期 input 应为 {}。把点样本放入 '+points.map(p=>path(p.ref)).join('、')+'。'+periodFixtureGuide);
+  }
+  for(const point of points){
+    const item=row.initial[point.ref];
+    if(item===null)continue;
+    const destination=path(point.ref);
+    if(!object(item))throw invalid(destination+' 缺少点样本。'+periodFixtureGuide);
+    for(const key of Object.keys(item))if(!['V','Q','T'].includes(key))throw invalid(destination+'.'+key+' 不是点样本字段。'+periodFixtureGuide);
+    for(const key of ['V','Q','T'])if(!Object.hasOwn(item,key))throw invalid(destination+'.'+key+' 缺失。'+periodFixtureGuide);
+    if(!Number.isFinite(item.Q))throw invalid(destination+'.Q 需要数值质量码。');
+    if(!(typeof item.T==='string'&&item.T.length>0)&&!Number.isFinite(item.T))throw invalid(destination+'.T 需要时间字符串或数值时间。');
+  }
+}
 function readConditions(material:Material,host:Host,value:unknown):Condition[] {
+// end
   const clauses=clausesFor(material),roles=new Map(material.bindings.map(b=>[b.ref,b]));
   if(!object(value)||!Array.isArray(value.samples)||value.samples.length<3||value.samples.length>24||
      JSON.stringify(value).length>48000)throw invalid('提交 3 至 24 组有限的合成条件。');
@@ -54,7 +99,10 @@ function readConditions(material:Material,host:Host,value:unknown):Condition[] {
     if(!object(row)||!['normal','boundary','invalid'].includes(row.kind)||!Array.isArray(row.covers)||
        !row.covers.length||row.covers.some(k=>typeof k!=='string'||!Object.hasOwn(clauses,k))||
        !Object.hasOwn(row,'input')||!object(row.initial))throw invalid('条件必须含 kind、covers、input、initial。');
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+    if(host==='period')checkPeriodCondition(row,material.bindings,conditions.length);
     if(host==='request')checkEnvelope(row.input,requestFields(clauses,'InParam'),'input',conditions.length+1);
+// end
     if(Object.keys(row.initial).some(ref=>!['variable','point'].includes(roles.get(ref)?.kind??'')))
       throw invalid('初值只能使用已确认的变量和点引用。');
     if(row.fault!==undefined&&(!object(row.fault)||row.fault.operation!=='variableWriteThrows'||
@@ -70,7 +118,12 @@ function readConditions(material:Material,host:Host,value:unknown):Condition[] {
   return conditions;
 }
 
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
 export function readBusinessPlan(host: Host, material: Material, value: unknown): BusinessPlan {
+  return parsePlan(host, material, value, false);
+}
+function parsePlan(host: Host, material: Material, value: unknown, pendingFault: boolean): BusinessPlan {
+// end
   const conditions=readConditions(material,host,value);
   const clauses=clausesFor(material),outputs=requestFields(clauses,'OutParam');
   const allowed=new Set(material.bindings.filter(r=>r.write).map(r=>r.ref));
@@ -90,7 +143,9 @@ export function readBusinessPlan(host: Host, material: Material, value: unknown)
     }
     return {...condition,response,writes};
   });
-  if(allowed.size&&!samples.some(row=>row.writes.length)){
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+  if(!pendingFault && allowed.size&&!samples.some(row=>row.writes.length)){
+// end
     const index=samples.findIndex(row=>row.kind==='normal');
     throw invalid('整套条件没有覆盖一次成功写入。正常样本 '+(index+1)+'，输入 '+JSON.stringify(samples[index].input)+
       '，实际回包 '+JSON.stringify(samples[index].response)+'，实际写入 []。请核对目标是否为可写绑定，使用对应绑定的 write(value)；bindings 数组本身只读。');
@@ -195,7 +250,9 @@ async function executeFormula(body:string,condition:Condition,roles:Role[],input
             if(v===undefined||typeof v==='function'||typeof v==='number'&&!finite(v))throw Error('non-JSON write');return v;
           }))});
         }:undefined;
-        return Object.freeze({...role,canWrite:!!role.write,write});
+        // modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+        return Object.freeze({...role,canRead:!!role.read,canWrite:!!role.write,write});
+        // end
       });
       const result=(function(input,initial,fault,bindings){"use strict";\n${body}\n})(input,initial,fault,Object.freeze(bindings));
       if(contractIssue)return stringify({contractIssue});
@@ -230,17 +287,24 @@ async function executeFormula(body:string,condition:Condition,roles:Role[],input
 const formulaContract='只用已确认的 clauses 与 bindings 推导确定性 JS 参考公式，输出标准 JSON {"body":"函数体"}。形参 input 与只读别名 InParam 是同一份直接业务入参，字段访问与已确认条款中的 InParam 完全相同，initial 是匿名引用对应初值，fault 是故障条件，bindings 是只读数组。直接提交函数体。对已确认的成功写入路径，找到对应角色（例如 bindings.find(b=>b.canWrite)；多目标按匿名 ref 区分），调用该角色的 write(value)。这是隔离解释器内的模拟函数，宿主记录目标、值、顺序和重复次数；遇到指定赋值故障时会抛出异常，按已确认的失败条款捕获并回包。返回 {response:业务对象}，周期返回 {response:null}。response 使用新对象，不复制输入。不需要自行填写 writes。不要对 bindings 或其属性赋值。没有网络、KC、现场状态或候选 JS。对任意输入按公式计算。';
 
 export async function planBusinessProbe(host: Host, material: Material,
-    settings: Settings, signal: AbortSignal, record?: (digest:string,report:unknown)=>void) {
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+    settings: Settings, signal: AbortSignal, record?: (digest:string,report:unknown)=>void, notice?: (reason:string)=>void) {
+// end
   const spec={host,clauses:clausesFor(material),bindings:material.bindings.map(({ref,kind,read,write,sourceRef})=>({ref,kind,read,write,sourceRef}))};
   let conditions:Condition[]|undefined,reason='';
   for(let i=0;i<3&&!conditions;i++){
     try {
-      const value=await askForJson(settings,signal,'你是 KF 业务口径测试设计器。仅设计测试条件。标准 JSON {"samples":[...]}，每项含 kind(normal/boundary/invalid)、covers(条款编号数组)、input（业务 InParam 本身）、initial（匿名引用到初值，点为 {V,Q,T}）。涉及内存写异常时增设 fault:{operation:"variableWriteThrows",ref:"对应引用"}。必须覆盖所有条款，包含空集合、缺参及适用边界和异常；3 至 24 个互异条件。只使用能经 JSON 传输的输入，禁止裸 NaN、Infinity 和 undefined。不要填写预期回包或写入。'+reason,spec);
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+      const value=await askForJson(settings,signal,'你是 KF 业务口径测试设计器。仅设计测试条件。标准 JSON {"samples":[...]}，每项含 kind(normal/boundary/invalid)、covers(条款编号数组)、input（按宿主）、initial（匿名引用到初值，点为 {V,Q,T}）。涉及内存写异常时增设 fault:{operation:"variableWriteThrows",ref:"对应引用"}。必须覆盖所有条款，包含空集合、缺参及适用边界和异常；3 至 24 个互异条件。只使用能经 JSON 传输的输入，禁止裸 NaN、Infinity 和 undefined。不要填写预期回包或写入。'+(host==='period'?periodFixtureGuide:'')+reason,spec);
+// end
       conditions=readConditions(material,host,value);
     }catch(e){if(!(e instanceof HttpError)||e.status!==422)throw e;reason=e.message;}
   }
   if(!conditions)throw invalid(reason);
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
   const fixedConditions=conditions;
+  const notices:string[]=[];
+// end
   const inputFields=[...requestFields(spec.clauses,'InParam')];
   const accessPaths=inputFields.map(key=>'InParam['+JSON.stringify(key)+']').join('、');
   const formulaSpec={...spec,bindings:spec.bindings.map(({read,write,...role})=>({...role,canRead:!!read,canWrite:!!write}))};
@@ -249,33 +313,107 @@ export async function planBusinessProbe(host: Host, material: Material,
     for(let attempt=0;attempt<3;attempt++){
       try {
         const data=feedback ? {...formulaSpec,repair:{previousBody:body,diagnostic:feedback}} : formulaSpec;
-        const raw=await askForJson(settings,signal,'你是 KF 业务公式'+role+'。'+formulaContract+(accessPaths?' 本次从这些直接路径取值：'+accessPaths+'。':''),data);
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+        const raw=await askForJson(settings,signal,'你是 KF 业务公式'+role+'。'+formulaContract+(host==='period'?offlinePeriodGuide:'')+(accessPaths?' 本次从这些直接路径取值：'+accessPaths+'。':''),data);
+// end
         if(typeof raw?.body!=='string'||!raw.body.trim()||raw.body.length>16000)throw invalid('请提交有限长度的完整纯函数体。');
         body=raw.body;
-        const samples=[];
-        for(const [index,condition] of fixedConditions.entries()){
-          try {samples.push({...condition,...await executeFormula(body,condition,spec.bindings,inputFields)});}
-          catch(e){throw invalid('样本 '+(index+1)+'，输入 '+JSON.stringify(condition.input)+'。'+(e instanceof Error?e.message:''));}
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+        if(host==='period'){
+          const issue=offlinePeriodIssue(body);
+          if(issue)throw invalid(issue+offlinePeriodGuide);
         }
-        return {body,plan:readBusinessPlan(host,material,{samples})};
+        return await evaluateReference(body);
+// end
       } catch(e){if(!(e instanceof HttpError)||e.status!==422)throw e;feedback=e.message;}
     }
     throw invalid(feedback);
   }
+
+  async function evaluateReference(body:string) {
+    const samples=[];
+    const controls:Record<number,Outcome>={};
+    const unreachable=new Set<number>();
+// end
+    for(const [index,condition] of fixedConditions.entries()){
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+      try {
+        if(condition.fault){
+          const control=await executeFormula(body,{...condition,fault:undefined},spec.bindings,inputFields);
+          controls[index]=control;
+          if(!control.writes.some((w:Write)=>w.ref===condition.fault!.ref)){
+            unreachable.add(index);
+            samples.push({...condition,...control});
+            continue;
+          }
+        }
+        samples.push({...condition,...await executeFormula(body,condition,spec.bindings,inputFields)});
+      }
+// end
+      catch(e){throw invalid('样本 '+(index+1)+'，输入 '+JSON.stringify(condition.input)+'。'+(e instanceof Error?e.message:''));}
+    }
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+    return {body,plan:parsePlan(host,material,{samples},unreachable.size>0 || Object.keys(controls).length>0),controls,unreachable};
+// end
+  }
   const roles=['公式编制员','独立复核员'];
   let references=[await buildReference(roles[0]),await buildReference(roles[1])];
-  for(let round=0;;round++){
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+  let revision=0;
+  for(;;){
+    const [first,second]=references;
+    const sharedConflict=[...first.unreachable].find(index=>second.unreachable.has(index));
+    if(sharedConflict!==undefined){
+      const condition=fixedConditions[sharedConflict], target=condition.fault!.ref;
+      const reason='样本 '+(sharedConflict+1)+'，输入 '+JSON.stringify(condition.input).slice(0,240)+
+        '。两份参考公式在关闭故障后均未写目标 '+target+'。正在重新选择可触发该写入的样本。';
+      notices.push(reason);
+      notice?.(reason);
+      const fits=(row:Condition)=>!fixedConditions.some((other,i)=>i!==sharedConflict &&
+        other.fault?.ref===target && isDeepStrictEqual([other.input,other.initial],[row.input,row.initial]));
+      let replacement=fixedConditions.find((candidate,i)=>!candidate.fault && fits(candidate) &&
+        [first,second].every(reference=>reference.plan.samples[i].writes.some(write=>write.ref===target)) &&
+        isDeepStrictEqual(first.plan.samples[i].writes,second.plan.samples[i].writes));
+      if(!replacement){
+        let diagnostic=reason;
+        for(let attempt=0;attempt<3&&!replacement;attempt++){
+          try{
+            const result=await askForJson(settings,signal,'你是 KF 业务口径测试设计器。'+diagnostic+
+              ' 保留当前条款和目标，只返回一组合法的新输入与初值，格式 {"input":业务输入,"initial":初值对象}。',spec);
+            if(!object(result)||!Object.hasOwn(result,'input')||!object(result.initial))continue;
+            const candidate={...condition,input:result.input,initial:result.initial};
+            if(!fits(candidate))continue;
+            readConditions(material,host,{samples:fixedConditions.map((c,i)=>i===sharedConflict?candidate:c)});
+            const controls=await Promise.all(references.map(r=>executeFormula(r.body,{...candidate,fault:undefined},spec.bindings,inputFields)));
+            if(controls.every(c=>c.writes.some((w:Write)=>w.ref===target)) && isDeepStrictEqual(controls[0],controls[1]))replacement=candidate;
+            else diagnostic=reason+' 上次替代输入 '+JSON.stringify(candidate.input).slice(0,160)+' 也未得到一致的目标写入。';
+          }catch(error){if(!(error instanceof HttpError)||error.status!==422)throw error;diagnostic=reason+error.message;}
+        }
+      }
+      if(!replacement)throw invalid(reason+' 重选后仍未验证到目标写入。');
+      fixedConditions[sharedConflict]={...condition,input:replacement.input,initial:replacement.initial};
+      references=await Promise.all(references.map(r=>evaluateReference(r.body)));
+      continue;
+    }
+// end
     const [reference,crosscheck]=references.map(r=>r.plan);
     const formulae=references.map(r=>r.body);
     const rows=businessExpectationRows(reference,{results:crosscheck.samples.map(({response,writes})=>({response,writes}))});
-    const digest=createHash('sha256').update(JSON.stringify([reference.digest,formulae])).digest('hex');
-    record?.(digest,{conditions,formulae,rows});
-    const mismatch=rows.find(row=>row.issues.length);
-    if(!mismatch)return {...reference,digest};
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+    const digest=createHash('sha256').update(JSON.stringify([reference.digest,formulae,first.controls])).digest('hex');
+    record?.(digest,{conditions,formulae,rows,controls:first.controls,notices});
+    const controlIndex=Object.keys(first.controls).map(Number).find(i=>!isDeepStrictEqual(first.controls[i],second.controls[i]));
+    const mismatch=controlIndex===undefined?rows.find(row=>row.issues.length):{
+      sample:controlIndex+1,expected:first.controls[controlIndex],actual:second.controls[controlIndex]};
+    if(!mismatch)return {...reference,digest,controls:first.controls};
+// end
     const condition=conditions[mismatch.sample-1];
     const details='样本 '+mismatch.sample+'，输入 '+JSON.stringify(condition.input)+'，初值 '+JSON.stringify(condition.initial)+
       (condition.fault?'，故障 '+JSON.stringify(condition.fault):'');
-    if(round===1)throw invalid('两份独立参考公式尚未一致。'+details+'，公式一 '+JSON.stringify(mismatch.expected)+'，公式二 '+JSON.stringify(mismatch.actual)+'。');
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+    if(revision++>=1)throw invalid('两份独立参考公式尚未一致。'+details+'，公式一 '+JSON.stringify(mismatch.expected)+'，公式二 '+JSON.stringify(mismatch.actual)+'。');
+// end
     // Each translator sees only its own earlier program and its own computed result.
     const updated=[];
     for(const [i,reference] of references.entries()){
@@ -290,11 +428,27 @@ export async function planBusinessProbe(host: Host, material: Material,
 
 // Each case gets a fresh interpreter. Only synthetic state and the candidate cross the boundary.
 // Keep observations in the host and compare with the previously sealed oracle outside the interpreter.
-export async function runBusinessProbe(plan: BusinessPlan, code: string, roles: Role[], names: Map<string,{name:string}>) {
+// modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
+export async function runBusinessProbe(plan: BusinessPlan, code: string, roles: Role[], names: Map<string,{name:string}>,
+// modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
+  example?:{requestId:number;onResponse:(value:Json)=>void;onMissingInput?:(path:string)=>void}) {
+// end
+// end
   const engine=await getQuickJS();
   const failures:string[]=[];
   for (const [index,s] of plan.samples.entries()) {
+// modified by jinlong.feng at 2026-11-24 KF故障样本可达性
+    const control=plan.controls?.[index];
+    if(s.fault && control){
+      const controlCase={...s,...control,fault:undefined};
+      const issues=await runBusinessProbe({...plan,controls:undefined,samples:[controlCase]},code,roles,names);
+      if(issues.length){
+        failures.push('样本 '+(index+1)+' 的无故障对照未通过，尚未注入写入异常。'+issues[0]);
+        continue;
+      }
+    }
     const vm=engine.newContext();
+// end
     const deadline=Date.now()+350;
     vm.runtime.setMemoryLimit(12*1024*1024); vm.runtime.setMaxStackSize(256*1024);
     vm.runtime.setInterruptHandler(()=>Date.now()>deadline);
@@ -311,11 +465,17 @@ export async function runBusinessProbe(plan: BusinessPlan, code: string, roles: 
         if(kind==='injected'){injected=true;return;}
         if(kind==='fault'){fault='访问了缺少模拟契约的对象或使用错误的请求标识';return;}
         const value=JSON.parse(vm.getString(data));
+// modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
+        if(kind==='missingInput'){example?.onMissingInput?.(ref);return;}
         if(kind==='reply') replies.push(value);
+// end
         else writes.push({ref,value});
       });
+      // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
+      const requestId=Number.isSafeInteger(example?.requestId) ? example!.requestId : 1739;
+      // end
       const setup=`((notify,roles,initial,input,scenario)=>{
-        const state=Object.assign(Object.create(null),initial), out={}, id=1739;
+        const state=Object.assign(Object.create(null),initial), out={}, id=${requestId};
         const json=JSON.stringify.bind(JSON);
         const fault=()=>{notify('fault','','');throw Error('unsupported host operation')};
         function variable(key){return roles.find(r=>r.kind==='variable' && r.name===key)||fault()}
@@ -327,10 +487,34 @@ export async function runBusinessProbe(plan: BusinessPlan, code: string, roles: 
         const g=new Proxy(Object.create(null),{get:(o,k)=>{const r=variable(k);if(!(r.ref in state))fault();return state[r.ref]},
           set:(o,k,v)=>{write(variable(k),v);return true},defineProperty:fault,deleteProperty:fault});
         const point=(src,key)=>roles.find(r=>r.kind==='point'&&r.source===src&&r.name===key)||fault();
-        const read=async(src,keys,rows)=>{for(const k of keys){const r=point(src,k);if(!r.read||!(r.ref in state))fault();rows.push({...state[r.ref],N:k})}return 0};
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+        const read=async(src,keys,rows)=>{for(const k of keys){const r=point(src,k);if(!r.read||!(r.ref in state))fault();if(state[r.ref]!==null)rows.push({...state[r.ref],N:k})}return 0};
+// end
         const update=async(src,items,errors)=>{errors.length=0;for(const i of items){const r=point(src,i.N);const old=state[r.ref];write(r,i.V);state[r.ref]={...old,V:i.V}}return 0};
-        const end=req=>{if(req!==id)fault();notify('reply','',json(out))};
-        return run=>run.call(g,g,g,input,out,id,'',end,read,update,()=>{});
+// modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
+        const end=req=>{
+          if(req!==id)fault();
+          const reply=${example ? "json(out,(key,value)=>{if(value===undefined || typeof value==='number' && !Number.isFinite(value))fault();return value})" : 'json(out)'};
+          notify('reply','',reply);
+        };
+// end
+// modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
+        const cache=new WeakMap();
+        function watchInput(value,path){
+          if(value===null || typeof value!=='object')return value;
+          if(cache.has(value))return cache.get(value);
+          const proxy=new Proxy(value,{get(obj,key,receiver){
+            const entry=Reflect.get(obj,key,receiver);
+            if(typeof key!=='string')return entry;
+            const field=path+'.'+key;
+            if(entry===undefined && !(key in obj))notify('missingInput',field,'null');
+            return watchInput(entry,field);
+          }});
+          cache.set(value,proxy);return proxy;
+        }
+        const params=${example?.onMissingInput ? "watchInput(input,'InParam')" : 'input'};
+        return run=>run.call(g,g,g,params,out,id,'',end,read,update,()=>{});
+// end
       })(__observe,${JSON.stringify(entries)},JSON.parse(${JSON.stringify(JSON.stringify(s.initial))}),JSON.parse(${JSON.stringify(JSON.stringify(s.input))}),${JSON.stringify(s.fault??null)})`;
       const host=vm.unwrapResult(vm.evalCode(setup));
       try {
@@ -344,7 +528,18 @@ export async function runBusinessProbe(plan: BusinessPlan, code: string, roles: 
               vm.unwrapResult(vm.runtime.executePendingJobs(32));
             }
             const state=vm.getPromiseState(promise);
-            if(state.type!=='fulfilled'){if(state.type==='rejected')state.error.dispose();throw Error('未正常完成');}
+            // modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+            if (state.type !== 'fulfilled') {
+              if (state.type === 'rejected') {
+                try {
+                  const reason=vm.dump(state.error);
+                  if (injected && s.fault && reason?.message === 'simulated variable write failure')
+                    fault='对 '+s.fault.ref+' 注入的赋值异常逸出脚本。按已确认口径处理该次写入异常，再提交完整正文。';
+                } finally {state.error.dispose();}
+              }
+              throw Error('未正常完成');
+            }
+            // end
             state.value.dispose();
           } finally {promise.dispose();}
         } finally {fn.dispose();}
@@ -352,8 +547,11 @@ export async function runBusinessProbe(plan: BusinessPlan, code: string, roles: 
     } catch {fault ||= '脚本执行异常、宿主调用未覆盖或超出执行上限';}
     finally {vm.dispose();}
     if(s.fault && !injected) fault ||= '脚本没有执行样本指定的写入故障分支';
+    // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
+    if (example && plan.host==='request' && !fault && replies.length===1) example.onResponse(replies[0]);
+    // end
     const expected=plan.host==='request'?[s.response]:[];
-    if(fault || !isDeepStrictEqual(expected,replies) || !isDeepStrictEqual(s.writes,writes)){
+    if(fault || !isDeepStrictEqual(expected,replies) || (!example && !isDeepStrictEqual(s.writes,writes))){
       // modified by jinlong.feng at 2026-11-24 KF业务公式独立执行
       const excerpt=(v:unknown,limit:number)=>{
         const text=JSON.stringify(v);

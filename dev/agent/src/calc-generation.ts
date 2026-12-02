@@ -125,25 +125,37 @@ try {
 }
 
 // modified by jinlong.feng at 2026-11-23 KF通用计算表达式生成
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
 export async function readCalculationGraph(
   reader: Pick<Center, 'call' | 'allowed' | 'require'>,
   token: string,
   ctx: Context,
+  aliasLimit = 24,
+  // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  prioritySources: readonly string[] = [],
+  // end
 ) {
+// end
   await reader.require(token, ctx);
   const calc = ['calculation', 'period', 'request'].includes(ctx.kind);
   if (!calc && !['client', 'page'].includes(ctx.kind)) throw new HttpError(400, '请从计算工程或客户端进入');
   const read = (path: string, args = {}) => reader.call(token, path, { projectId: ctx.projectId, ...args });
-  const aliases = calc
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  const savedAliases = calc
     ? (await calcList(read, 'dataAccess', '-1')).items
     : (await read('/client/getDataSourceList')).message;
   const vars = calc
     ? (await calcList(read, 'globalVars', '-1')).items
     : clientVariableRows(await read('/client/getVariableList'));
   const directory = await reader.call(token, '/dataSource/getAllDataSource');
+  const names = new Set(prioritySources.length ? directory.filter((r:any)=>prioritySources.includes(r.guid)).map((r:any)=>r.name) : []);
+  const aliases = names.size ? [...savedAliases].sort((a,b)=>Number(names.has(b.connectName))-Number(names.has(a.connectName))) : savedAliases;
+  // end
   const dependencies: Context[] = [ctx];
   const links = [];
-  for (const alias of aliases.slice(0, 24)) {
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+  for (const alias of aliases.slice(0, aliasLimit)) {
+// end
     const target = calc ? alias.connectName : alias.dataSourceName || alias.appName;
 
     const matches = directory.filter((r: any) => r.name === target && realtimeSource(r.type, r.config));
@@ -168,7 +180,9 @@ export async function readCalculationGraph(
     links.push({ alias, target, source, collection, all, points });
   }
   for (const dep of dependencies) await reader.require(token, dep);
-  return { calc, aliases, vars, dependencies, links };
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+  return { calc, aliases, vars, dependencies, links, directory };
+// end
 }
 // end
 

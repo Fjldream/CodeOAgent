@@ -92,7 +92,9 @@ test('新源码条目统一约束可省略参数、回调位置与历史连接�
   const body = 'const rows=[];await KHQuerySampleDatas2("@source:kh",["Tag"],"start","end",0,60000,0,rows);return rows;';
   const checked = checkDraft('period', body, bindings);
   assert.deepEqual(checked.errors, []);
-  assert.match(checked.warnings.join('\n'), /已核对源码.*验证/);
+  // modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+  assert.match(checked.warnings.join('\n'), /运行结果待在目标计算 App 验证/);
+  // end
   assert.match(checked.code!, /KHQuerySampleDatas2\("History"/);
   assert.match(checkDraft('period', body.replace(',0,rows)', ',rows)'), bindings).errors.join(), /8 至 9/);
   assert.match(checkDraft('period', body.replace(',0,rows)', ',0,{})'), bindings).errors.join(), /第8参.*数组/);
@@ -179,5 +181,23 @@ test('对仅填充的描述映射要求自修，已被读取或传递的表可�
     assert.deepEqual(checkDraft('request',body+'endResponse(RequestID);',refs).errors,[]);
   }
   assert.ok(checkDraft('request','OutParam.s="bad @variable:v";endResponse(RequestID);',refs).errors.length);
+});
+// end
+
+// modified by jinlong.feng at 2026-11-24 KF周期点样本与入口脱敏
+import {dictionaryNames} from '../src/script-authoring.ts';
+test('普通账号提问先投影变量、连接和采集点，同名引用保持未消歧',async()=>{
+  const directory=['A','B'].map(x=>({name:x,guid:x,type:'KingIOServerLinux',config:{engineeringId:'io'+x,dataType:[1]}}));
+  const reader:any={require:async()=>{},allowed:async()=>true,call:async(_token:string,path:string,params:any)=>{
+    if(path==='/dataSource/getAllDataSource')return directory;
+    if(path==='/collect/variables')return [{tagName:'SharedSample'},{tagName:'Point'+params.projectId}];
+    if(params.type==='dataAccess')return directory.map(x=>({name:'Alias'+x.name,connectName:x.name}));
+    return [{name:'Output'}];
+  }};
+  const refs=await dictionaryNames(reader,'session','calc');
+  const mask=projectText(refs);
+  const text=mask('用 AliasA 的 PointioA 写 Output，同名 SharedSample');
+  assert.match(text,/@source:[a-f0-9]+ 的 @point:p[a-f0-9]+ 写 @variable:[a-f0-9]+，同名 @unresolved:/);
+  assert.doesNotMatch(text,/AliasA|PointioA|Output|SharedSample/);
 });
 // end

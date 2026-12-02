@@ -217,6 +217,16 @@ const menuClickHandle = async (row) => {
     return;
   }
   setBlackHandle();
+  // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+  if (row.aiClient) {
+    const query = {};
+    if (row.groupId) query.group = row.groupId;
+    if (row.example) query.example = row.example;
+    else if (row.projectId) query.project = row.projectId;
+    await router.push({ name: row.path, query });
+    return;
+  }
+  // end
   if (row.children) {
     return;
   }

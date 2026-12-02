@@ -66,7 +66,14 @@ export function scriptBindings(ast: Ast, parent: WeakMap<Ast, Ast>) {
     }
     return unused;
   }
-  return {resolve, reason, unusedTables, declared: (node: Ast) => Boolean(references.get(node)?.resolved)};
+// modified by jinlong.feng at 2026-11-24 请求脚本范围与回包校验
+  const wrapperScope = scopes.globalScope?.childScopes.find(scope => scope.block === ast);
+  function writesHostParameter(node: Ast) {
+    const ref = references.get(node);
+    return Boolean(ref?.isWrite() && (!ref.resolved || ref.resolved.scope === wrapperScope));
+  }
+  return {resolve, reason, unusedTables, writesHostParameter, declared: (node: Ast) => Boolean(references.get(node)?.resolved)};
+// end
 // end
 }
 // end

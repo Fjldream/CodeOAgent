@@ -1,0 +1,29 @@
+# modified by jinlong.feng at 2026-12-02 智能客户端现场接入
+[Unit]
+Description=KF Smart Client project service and Vue runtime
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=kf-smart-client
+StateDirectory=kf-smart-client
+StateDirectoryMode=0700
+WorkingDirectory=/opt/KingFusion3.6_Center/smart-client/current
+ExecStart=/opt/KingFusion3.6_Center/env/linux_x64/node center/start.mjs /etc/kf-smart-client/center.json
+# modified by jinlong.feng at 2026-12-02 智能客户端运维调度
+Environment=KF_OPENCODE_BINARY=/opt/KingFusion3.6_Center/smart-client/tools/1.19.6/opencode
+# end
+EnvironmentFile=-/etc/kf-smart-client/model.env
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target
+# end

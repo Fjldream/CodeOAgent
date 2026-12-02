@@ -1,3 +1,7 @@
 # modified by jinlong.feng at 2026-11-19 开发态前端本地启动
 /dist/
 # end
+
+# modified by jinlong.feng at 2026-12-02 智能客户端统一代码工作台
+/public/kf-workbench/
+# end

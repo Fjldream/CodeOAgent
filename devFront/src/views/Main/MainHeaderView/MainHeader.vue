@@ -81,7 +81,23 @@ const toggleMenuHandle = () => {
     <div class="navbar-right">
 <!-- modified by jinlong.feng at 2026-11-20 KF开发助手M1 -->
 <!-- modified by jinlong.feng at 2026-11-20 KF助手浮动对话窗 -->
-      <el-button v-if="assistantEnabled" plain @click="assistantState = 'open'">开发助手</el-button>
+      <!-- modified by jinlong.feng at 2026-11-27 KF开发助手顶栏入口 -->
+      <!-- modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 -->
+      <button
+        v-if="assistantEnabled"
+        class="assistant-entry"
+        type="button"
+        aria-label="开发助手"
+        aria-haspopup="dialog"
+        :aria-expanded="assistantState === 'open' || assistantState === 'mini'"
+        :title="assistantState === 'minimized' ? '恢复开发助手' : '开发助手'"
+        @click="assistantState = 'open'"
+      >
+        <span class="assistant-glyph" aria-hidden="true"></span>
+        <span class="assistant-label">开发助手</span>
+      </button>
+      <!-- end -->
+      <!-- end -->
 <!-- end -->
 <!-- end -->
       <!-- 帮助 -->
@@ -171,6 +187,83 @@ const toggleMenuHandle = () => {
     align-items: center;
     gap: 15px;
   }
+
+  /* modified by jinlong.feng at 2026-11-27 KF开发助手顶栏入口 */
+  .assistant-entry {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 11px 0 5px;
+    border: 1px solid rgb(50 74 113 / 22%);
+    border-radius: 9px;
+    background: rgb(255 255 255 / 76%);
+    color: #243958;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      border-color: #849dc8;
+      background: #fff;
+    }
+
+    &[aria-expanded='true'] {
+      border-color: #809ed4;
+      background: #e7efff;
+      color: #214479;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #2859b4;
+      outline-offset: 2px;
+    }
+  }
+
+  .assistant-glyph {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: #345caa;
+    color: #fff;
+
+    &::before,
+    &::after {
+      content: '';
+      position: absolute;
+    }
+
+    &::before {
+      top: 6px;
+      left: 4px;
+      width: 5px;
+      height: 5px;
+      box-sizing: content-box;
+      border: solid currentColor;
+      border-width: 1.6px 1.6px 0 0;
+      transform: rotate(45deg);
+    }
+
+    &::after {
+      bottom: 5px;
+      left: 11px;
+      width: 5px;
+      height: 1.6px;
+      border-radius: 1px;
+      background: currentColor;
+    }
+  }
+
+  @media (max-width: 800px) {
+    .assistant-entry { width: 32px; padding: 0; }
+    .assistant-label { display: none; }
+  }
+  /* end */
 
   .vertical-divider {
     border-color: #9ca3af;

@@ -6,7 +6,9 @@ import { createApp, h, ref } from 'vue';
 import AssistantPanel from './AssistantPanel.vue';
 import { onBeforeUnmount } from 'vue';
 // modified by jinlong.feng at 2026-11-20 KF助手现场证据补验
-import { createEditorSession, readNativePage } from './editor-context.js';
+// modified by jinlong.feng at 2026-12-01 二维选区属性问答
+import { createEditorSession, readNativePage, readPropertyPanel } from './editor-context.js';
+// end
 import { readNativeScene } from './scene-editor.js';
 // end
 // end
@@ -37,8 +39,10 @@ try {
   createApp({
     setup() {
       // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据
-      const minimized = ref(false),
-        session = createEditorSession();
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+      const mode = ref('open');
+      const session = createEditorSession();
+// end
       const base = {
         kind: page ? 'page' : 'scene',
         projectId,
@@ -53,6 +57,9 @@ try {
           // modified by jinlong.feng at 2026-11-22 KF二维控件绑定指导
           selected.buttonName === current.value.buttonName &&
           // end
+          // modified by jinlong.feng at 2026-12-01 二维选区属性问答
+          selected.label === current.value.label &&
+          // end
           selected.control === current.value.control &&
           selected.object === current.value.object &&
           JSON.stringify(selected.sceneView) === JSON.stringify(current.value.sceneView)
@@ -62,15 +69,20 @@ try {
         current.value = selected;
         // end
       };
-      const readSelection = () => {
+      // modified by jinlong.feng at 2026-12-01 二维选区属性问答
+      const readSelection = (includePropertyPanel = false) => {
         update();
-        return { ...current.value, editor: { ...session } };
+        const propertyPanel = page && includePropertyPanel && readPropertyPanel(window.parent, current.value);
+        return { ...current.value, editor: { ...session }, ...(propertyPanel && {propertyPanel}) };
       };
+      // end
       update();
       // modified by jinlong.feng at 2026-11-20 KF助手现场证据补验
       const sceneTimer = scene
         ? window.setInterval(() => {
-            if (!document.hidden && !minimized.value) update();
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+            if (!document.hidden && mode.value !== 'minimized') update();
+// end
           }, 700)
         : undefined;
       onBeforeUnmount(() => window.clearInterval(sceneTimer));
@@ -85,17 +97,20 @@ try {
       return () =>
         h(AssistantPanel, {
           embedded: true,
-          minimized: minimized.value,
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+          mini: mode.value === 'mini',
+          minimized: mode.value === 'minimized',
+// end
           // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据
           context: { ...current.value, readSelection },
           // end
           token,
-          onMinimize: () => {
-            minimized.value = true;
-          },
-          onRestore: () => {
-            minimized.value = false;
-          },
+// modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
+          onMinimize: () => { mode.value = 'minimized'; },
+          onRestore: () => { mode.value = 'mini'; },
+          onShrink: () => { mode.value = 'mini'; },
+          onExpand: () => { mode.value = 'open'; },
+// end
           onClose: () => window.parent.postMessage({ type: 'kf-assistant-close' }, location.origin),
         });
     },

@@ -1,6 +1,12 @@
 // modified by jinlong.feng at 2026-11-20 KF助手连续步骤指导
 import type { Context } from './shared.ts';
 
+// modified by jinlong.feng at 2026-11-26 方案分支续问复核
+export const limitAlarmCriteria =
+  '限值是报警的触发边界。KF 单级高报警在测点值达到或超过限值时满足发生条件，等于限值也包含在内。已发生的单级高报警在测点值低于“限值减去有效死区”时满足恢复条件。' +
+  '单级低报警在测点值小于或等于限值时满足发生条件，在测点值高于“限值加上有效死区”时满足恢复条件。延时是否启用以词条配置为准。';
+// end
+
 // Each action has one user operation and an observable success criterion.
 // UI labels come from the KF 3.6 development UI and the ordinary-user walkthrough.
 // modified by jinlong.feng at 2026-11-21 KF助手工程指导文风
@@ -44,6 +50,11 @@ const steps = {
   alarmRule: [
     '在报警工程的「数据词典」中选择目标点，打开「编辑 → 报警属性」，按业务要求配置限值报警并保存。',
     '重新打开该点的报警属性，核对启用状态、限值、延时和死区。',
+    // modified by jinlong.feng at 2026-11-25 方案操作一次交付
+    // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+    limitAlarmCriteria,
+    // end
+    // end
   ],
   alarmRaise: [
     '在已部署的测试环境中，将测试点输入调整至报警触发范围，并保持至配置的延时结束。',
@@ -95,8 +106,10 @@ const questions = {
   goal: '请明确下一项配置任务或需要验证的结果。',
 };
 
+// modified by jinlong.feng at 2026-11-25 方案操作一次交付
 export const replyStyle =
-  '使用 KF 工程师向开发人员交付配置说明的书面中文。直接回答问题。说明操作时写清工程、界面路径和动作，随后给出能在界面对照的字段或结果。已有证据只陈述一次，沿用界面原名、数值和单位。缺少资料时说明所需字段。避免口语引导、反复设问、内部资料键和空泛的验收套话。';
+  '使用 KF 工程师向开发人员交付配置说明的书面中文。直接回答问题。说明操作时写清工程、界面路径和动作，随后给出能在界面对照的字段或结果。已有证据只陈述一次，沿用界面原名、数值和单位。缺少资料时说明所需字段。避免口语引导、反复设问、内部资料键和空泛的验收套话。仅在给用户阅读的正文中按需使用 Markdown。多步操作用有序列表，每步以简短粗体动作开头。关键结论或限值可加粗，工程名、点名和参数用行内代码。多组字段确实需要对照时可用小表格。单项问题用一两句直接答复。工具引用单独成行，代码正文、结构化 JSON 和工具参数保持原样。';
+// end
 // end
 type Step = keyof typeof steps;
 type Field = keyof typeof questions;
@@ -150,7 +163,9 @@ export const guidanceContract = [
   // modified by jinlong.feng at 2026-11-23 KF条件事件脚本生成与验收
   // modified by jinlong.feng at 2026-11-23 KF自定义函数生成与调用验收
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
-  '业务需要写完整 JS 时首选 inspect_script_environment，读取宿主和工程引用；用 symbols 或 lookup_calc_runtime 查 KC 的使用约定。根据业务自行选择宿主、函数、控制流和输出结构，使用工程引用字符串编写完整正文并调用 check_script_drafts。先按已保存的函数签名和返回约定复用匹配函数。需要新增时一批提交 customFunction（definition.functionName、definition.parameters、code 函数体）和所需调用方；已存函数用其匿名引用，新函数在这批草稿中用 await global["@function:new"](...)。系统事件在一个 system 草稿提交 code、shutdown 两段无参正文，说明不同源码实现下的顺序和停机限制；依据目标实例的实测回执回答实际次数，缺少回执时说明尚待核实。条件事件在一个 condition 宿主草稿中提交三段独立 JS：code 为进入时，condition 中的 exist、out 为存在和离开，另填 expression、interval、unit。按实际变量选择布尔条件，未给保持周期或阶段业务动作时先核对。数据变化请求应按业务定位输入点、映射词典变量和独立输出；提交 dataChange 时单列 triggerRef。映射缺失或有多个合理输入时先向用户核对，说明数据项、生效配置及触发边界。对于实时点坏质量停写、恢复续写的周期要求，在 check_script_drafts 随稿提供 qualitySamples，以匿名点和合成正常、恢复数值验证。收到 revise 就根据诊断、出错行和本轮原稿修订，收到 checked 才用 [[check_script_drafts]] 展示本机正文。未核实的数据源语义或业务口径先询问。静态候选与实例实测分开。明确只要数值表达式时使用公式工具。',
+// modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+  '业务需要写完整 JS 时首选 inspect_script_environment，读取宿主和工程引用；用 symbols 或 lookup_calc_runtime 查 KC 的使用约定。根据业务自行选择宿主、函数、控制流和输出结构，使用工程引用字符串编写完整正文并调用 check_script_drafts。先按已保存的函数签名和返回约定复用匹配函数。需要新增时一批提交 customFunction（definition.functionName、definition.parameters、code 函数体）和所需调用方；已存函数用其匿名引用，新函数在这批草稿中用 await global["@function:new"](...)。系统脚本只交付实际需要的事件：code 为应用程序启动时，shutdown 为应用程序关闭时。没有对应业务动作就省略该事件，避免用 return true 或空注释凑数。面向开发人员使用计算工程中的菜单名和事件名说明粘贴位置，源码实现差异仅说明它对实际操作的影响。条件事件在一个 condition 宿主草稿中提交三段独立 JS：code 为进入时，condition 中的 exist、out 为存在和离开，另填 expression、interval、unit。按实际变量选择布尔条件，未给保持周期或阶段业务动作时先核对。数据变化请求应按业务定位输入点、映射词典变量和独立输出；提交 dataChange 时单列 triggerRef。映射缺失或有多个合理输入时先向用户核对，说明数据项、生效配置及触发边界。对于实时点坏质量停写、恢复续写的周期要求，在 check_script_drafts 随稿提供 qualitySamples，以匿名点和合成正常、恢复数值验证。收到 revise 就根据诊断、出错行和本轮原稿修订，收到 checked 才用 [[check_script_drafts]] 展示本机正文。未核实的数据源语义或业务口径先询问。静态候选与实例实测分开。明确只要数值表达式时使用公式工具。',
+// end
 // end
   // end
   // end
@@ -179,11 +194,15 @@ export const guidanceContract = [
   // end
   // end
   replyStyle,
-  '按需调用只读工具，依据本轮问题组织正文。延续已完成的操作，优先给出当前需要执行的一步。',
+// modified by jinlong.feng at 2026-11-25 方案操作一次交付
+  '按需调用只读工具，依据本轮问题组织正文。用户问开发流程或下一步时，一次列出从当前状态到验证的剩余操作。只问单项时直接回答该项。',
+// end
   // end
   '项目现状须根据可访问证据说明，并区分历史摘要、本轮配置、部署和运行。若选区未变且已有证据，指导操作可沿用历史。要求复查、状态变化或必须确认当前值时重新读取。用户报告与工具事实分别说明。',
   '工具的匿名摘要可用于推理。需要展示其完整本地结果（例如变量名称清单）时在答复中写 [[read_client_variables]] 或对应工具名。引用必须独占一行，该行会替换为界面可见的完整事实，不再重复整张表或用作句中的链接。只引用成功调用过的工具。操作问题先给出指导，无须重复整张清单。',
-  '具体界面操作、成功判据以以下已核实操作资料或 lookup_reference 为依据。示例名不代表已配置；未知的菜单、参数或运行结果不可猜测。只答当前问题。工程事实已有本地事实占位符可以完整回答时直接引用，勿重复，也无需附后续开发计划。分别写出事实和操作，单凭一个数据层的缺项，不可推测其他对象或其他层的状态，即使加上“可能”也不行。用简短中文段落，避免 Markdown 表格。不能从没有工程变量映射推断控件一定静态或运行值。外部目标点是否存在、数据源是否已关联均需核实。需要本地真实名称或清单时，使用已调用工具的 [[工具键]] 引用，例如 [[read_client_variables]]。',
+// modified by jinlong.feng at 2026-11-25 方案操作一次交付
+  '具体界面操作、成功判据以以下已核实操作资料或 lookup_reference 为依据。示例名不代表已配置；未知的菜单、参数或运行结果不可猜测。只答当前问题。工程事实已有本地事实占位符可以完整回答时直接引用，勿重复，也无需附后续开发计划。分别写出事实和操作，单凭一个数据层的缺项，不可推测其他对象或其他层的状态，即使加上“可能”也不行。按答复内容选择短段落、列表或小表格。不能从没有工程变量映射推断控件一定静态或运行值。外部目标点是否存在、数据源是否已关联均需核实。需要本地真实名称或清单时，使用已调用工具的 [[工具键]] 引用，例如 [[read_client_variables]]。',
+// end
   // modified by jinlong.feng at 2026-11-21 KF助手模型统一答复
   ...Object.entries(guideEntries).map(([key, material]) => key + ' ' + material),
   // end

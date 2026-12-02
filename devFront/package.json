@@ -7,12 +7,15 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
+    "predev": "node scripts/prepare-workbench.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/prepare-workbench.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@element-plus/icons-vue": "2.3.2",
+    "@jridgewell/sourcemap-codec": "1.6.0",
     "@univerjs/core": "0.12.0",
     "@univerjs/data-validation": "0.12.0",
     "@univerjs/design": "0.12.0",
@@ -43,6 +46,7 @@
     "@univerjs/sheets-sort-ui": "0.12.0",
     "@univerjs/sheets-ui": "0.12.0",
     "@univerjs/ui": "0.12.0",
+    "@vue/compiler-sfc": "3.5.24",
     "ace-builds": "1.43.4",
     "axios": "1.13.2",
     "dayjs": "1.11.13",
@@ -54,6 +58,7 @@
     "ldrs": "1.1.7",
     "lodash-es": "4.18.1",
     "luckyexcel": "1.0.1",
+    "monaco-editor": "0.52.2",
     "nanoid": "5.1.6",
     "pinia": "3.0.4",
     "pinia-plugin-persistedstate": "4.7.1",

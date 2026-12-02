@@ -319,13 +319,62 @@ test(
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk);
       const input = JSON.parse(Buffer.concat(chunks).toString());
+      // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+      if (input.messages[0]?.content.startsWith('你负责 KF 工程助手的只读请求分流')) {
+        assert.doesNotMatch(input.messages[1].content,/privateObserver|privateSaved|privateHMI/);
+        res.setHeader('Content-Type','application/json');
+        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({mode:'other'})}}]}));
+        return;
+      }
+      // end
+      // modified by jinlong.feng at 2026-11-25 多项交付与接口补查
+// modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
+      // modified by jinlong.feng at 2026-11-27 统一出口逐项交付复核
+      // modified by jinlong.feng at 2026-11-27 通用对话续问与完整交付
+      if(input.messages[0]?.content.startsWith('你参与 KF 正式助手的通用对话')) {
+        const context=JSON.parse(input.messages[1].content);
+        assert.ok(Array.isArray(context.catalog));
+        assert.doesNotMatch(JSON.stringify(context.catalog),/privateObserver|privateSaved|privateHMI|privateTag/);
+        res.setHeader('content-type','application/json');
+        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({mode:'defer'})}}]}));
+        return;
+      }
+      // end
+      if(input.messages[0]?.content.startsWith('核对本轮客户最终要拿到的每一个交付')){
+        const {question,candidates}=JSON.parse(input.messages[1].content);
+        assert.ok(candidates.length);
+        assert.doesNotMatch(JSON.stringify(candidates),/privateObserver|privateSaved|privateHMI/);
+        res.setHeader('Content-Type','application/json');
+        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({items:[{quote:question,reply:1,format:'answer',matches:true}]})}}]}));
+        return;
+      }
+      // end
+      if (input.messages[0]?.content.includes('先独立判定每个原话片段的交付性质')) {
+        res.setHeader('content-type','application/json');
+        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({outputs:[{action:'ordinary'}]})}}]}));
+        return;
+      }
+      if (input.messages[0]?.content.startsWith('逐项核对用户这轮实际想拿到的结果')) {
+// end
+        res.setHeader('content-type','application/json');
+        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({outputs:[{result:'完成本轮单项交付'}]})}}]}));
+        return;
+      }
+      // end
       // modified by jinlong.feng at 2026-11-23 KF跨轮任务记忆
       if (input.messages[0]?.content.startsWith('你是 KF 开发对话的工作记忆整理器')) {
         const excerpt = JSON.parse(input.messages[1].content);
         assert.equal(typeof excerpt.question, 'string');
         assert.ok(Array.isArray(excerpt.memory));
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({clauses:excerpt.clauses.map(({n}: {n:number})=>({n,action:'question'}))})}}]}));
+// modified by jinlong.feng at 2026-11-25 方案层逐轮意图与取证
+        const kind=excerpt.question==='我从空工程接入设备做画面，先查有哪些数采工程可复用' ? 'plan-design' : 'focused';
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+        const delivery={kind,quote:excerpt.question,turns:[],usesSelection:kind==='focused'};
+// end
+        res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({delivery,
+          clauses:excerpt.clauses.map(({n}: {n:number})=>({n,action:'question'}))})}}]}));
+// end
         return;
       }
       // end

@@ -17,11 +17,15 @@ const builtinNames = new Set([
 ]);
 
 // modified by jinlong.feng at 2026-11-21 KF客户端采集点核对
-export function clientVariableRows(payload: unknown) {
+// modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+export function clientVariableGroups(payload: unknown) {
+// end
   const invalid = () => new HttpError(502, '未能识别 KF 返回的工程变量列表，暂时无法确认变量数量。');
   const groups = (payload as { message?: unknown } | null)?.message;
   if (!Array.isArray(groups)) throw invalid();
-  const rows: Record<string, any>[] = [];
+  // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+  const result: {group:string; rows:Record<string,any>[]}[] = [];
+  // end
   // The native project-level table joins Variables from every returned group.
   for (const entry of groups) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw invalid();
@@ -33,11 +37,16 @@ export function clientVariableRows(payload: unknown) {
     for (const row of group.Variables) {
       // end
       if (typeof row?.name !== 'string' || !row.name.trim()) throw invalid();
-      rows.push(row);
     }
+    // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+    result.push({group:Object.keys(entry)[0],rows:group.Variables});
   }
-  return rows;
+  return result;
 }
+export function clientVariableRows(payload: unknown) {
+  return clientVariableGroups(payload).flatMap(group=>group.rows);
+}
+// end
 
 export function clientVariableEvidence(payload: unknown): Evidence {
   const variables = clientVariableRows(payload).map((row) => ({

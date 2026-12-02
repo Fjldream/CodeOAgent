@@ -1,0 +1,71 @@
+// modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+import { parse, babelParse } from '@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js';
+
+function formIssues(source, file, hasFormComponent) {
+  const issues = [];
+  const { descriptor } = parse(source, { filename:file });
+  if (hasFormComponent && file !== 'src/KfLocalForm.vue') {
+    for (const script of [descriptor.scriptSetup, descriptor.script].filter(Boolean)) {
+      let imports;
+      try { imports = babelParse(script.content,{sourceType:'module',plugins:['typescript','jsx']}).program.body; }
+      catch { continue; } // Syntax errors are reported by the regular preview compiler.
+      for (const node of imports) {
+        if (node.type === 'ImportDeclaration' && /(?:^|\/)local-form(?:\.js)?$/.test(node.source.value)) {
+          issues.push({signature:'direct-local-form',line:script.loc.start.line + node.loc.start.line - 1});
+        }
+      }
+    }
+  }
+  function visit(parent, insideForm) {
+    for (const node of parent?.children || []) {
+      if (node.type !== 1) continue;
+      const tag = node.tagType === 0 ? node.tag.toLowerCase() : '';
+      const attr = key => node.props.find(p => p.name === key || (p.name === 'bind' && p.arg?.content === key));
+      const form = tag === 'form';
+      const type = attr('type');
+      const literalType = type?.value?.content ?? type?.exp?.content?.match(/^['"]([a-z]+)['"]$/i)?.[1];
+      const buttonType = literalType?.toLowerCase();
+      const submitHandler = form && node.props.some(p => p.name.toLowerCase() === 'onsubmit' ||
+        (p.name === 'on' && p.arg?.content?.toLowerCase() === 'submit'));
+      if (submitHandler || ((insideForm || attr('form')) &&
+          ((tag === 'button' && !['button','reset'].includes(buttonType)) ||
+           (tag === 'input' && ['submit','image'].includes(buttonType))))) {
+        const signature = JSON.stringify([tag, ...node.props.map(p => p.loc.source)]);
+        issues.push({ signature, line:node.loc.start.line });
+      }
+      visit(node, insideForm || form);
+    }
+  }
+  visit(descriptor.template?.ast, false);
+  return issues;
+}
+
+function newSubmission(reply, original) {
+  if (!reply.file || typeof reply.source !== 'string') return;
+  const hasFormComponent = Object.hasOwn(original,'src/KfLocalForm.vue');
+  for (const [file, source] of Object.entries({ ...reply.updated, ...reply.files, [reply.file]:reply.source })) {
+    if (!file.endsWith('.vue') || typeof source !== 'string' || source === original[file]) continue;
+    const known = new Map();
+    for (const {signature} of original[file] ? formIssues(original[file],file,hasFormComponent) : []) {
+      known.set(signature, (known.get(signature) || 0) + 1);
+    }
+    for (const {signature,line} of formIssues(source,file,hasFormComponent)) {
+      if (!known.get(signature)) return file + ' 第 ' + line + ' 行';
+      known.set(signature, known.get(signature) - 1);
+    }
+  }
+}
+
+export async function requestVueEdit(request, payload, original) {
+  let reply = await request(payload);
+  const location = newSubmission(reply, original);
+  if (!location) return reply;
+  const feedback = location + ' 的新表单没有使用工程支持的本地保存方式。请重新完成本轮要求。' +
+    (Object.hasOwn(original,'src/KfLocalForm.vue') ? '把字段和按钮文字传给工程提供的 KfLocalForm 组件，由组件处理保存和取消。' :
+      '本地保存使用 type="button" 和 @click，取消恢复最近保存的独立副本。');
+  reply = await request({ ...payload, history:[...payload.history.slice(-5), { role:'assistant', text:feedback }] });
+  const remaining = newSubmission(reply, original);
+  if (!reply.file || remaining) throw Error((remaining || location) + ' 的表单未通过本地保存检查，工程草稿已保留。');
+  return reply;
+}
+// end

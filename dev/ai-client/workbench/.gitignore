@@ -1,0 +1,6 @@
+# modified by jinlong.feng at 2026-12-02 智能客户端工作台试用
+/node_modules/
+/dist/
+/kf-preview/
+/.vite-kf/
+# end

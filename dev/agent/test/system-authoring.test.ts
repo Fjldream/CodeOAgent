@@ -15,11 +15,28 @@ test('系统事件分别绑定两段完整正文，诊断指明阶段', () => {
   assert.deepEqual(result.errors, []);
   assert.deepEqual(splitAssistantAnswer(result.eventAnswer!).filter(x=>x.code).map(x=>x.code),
     ['global["LocalState"] = 1;', 'global["LocalState"] = 2;']);
-  assert.match(result.eventAnswer!, /Node 快照在启动时误调关闭正文/);
-  assert.match(result.eventAnswer!, /工程模板保存关闭回调/);
+  // modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+  assert.match(result.eventAnswer!, /脚本 → 系统脚本 → 系统_应用程序启动时/);
+  assert.match(result.eventAnswer!, /部分版本会在计算 App 启动时提前执行关闭事件/);
+  // end
   assert.match(check({...draft,shutdown:'OutParam.x = 0;'}).errors.join(), /应用程序关闭时 L1/);
   assert.match(check({...draft,code:'return InParam;'}).errors.join(), /应用程序启动时 L1/);
-  assert.throws(()=>check({...draft,shutdown:''}));
+  // modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+  for (const shutdown of ['', '/* 无业务 */ return true;', '{return;}']) {
+    const startup = check({...draft,shutdown});
+    assert.deepEqual(startup.errors, []);
+    assert.doesNotMatch(startup.eventAnswer!, /关闭|宿主|快照/);
+    assert.deepEqual(startup.phaseBodies, ['global["LocalState"] = 1;', '']);
+  }
+  const shutdownOnly = checkSubmission(draftQuery({drafts:[{host:'system',shutdown:draft.shutdown}]}).drafts[0], bindings);
+  assert.equal(shutdownOnly.phaseBodies?.[0], '');
+  assert.match(shutdownOnly.eventAnswer!, /系统脚本 → 系统_应用程序关闭时/);
+  assert.throws(() => check({...draft, code:'return true;', shutdown:'// placeholder'}));
+  assert.throws(() => draftQuery({drafts:[{host:'period',code:'return true;'}]}));
+  assert.equal(draftQuery({drafts:[{host:'period',code:'if (!ready) return;\nact();\nreturn true;'}]}).drafts[0].code,
+    'if (!ready) return;\nact();');
+  assert.doesNotThrow(() => draftQuery({drafts:[{host:'customFunction', code:'return true;', definition:{functionName:'IsEnabled',parameters:[]}}]}));
+  // end
   assert.throws(()=>check({...draft,host:'period'}));
   assert.deepEqual(check({...draft,code:'await WriteFile(2, "local-test", "started");',shutdown:'await ReadFile("local-test", {});'}).errors, []);
 });

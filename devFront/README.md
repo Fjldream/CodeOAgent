@@ -22,3 +22,9 @@ npm run dev
 
 业务源码来自 2026-11-19 的 `frontend-source/src`。同批发布包提供了页面资源、SVG 图标和全局样式的恢复依据。原始构建配置缺失，依赖版本根据发布包中的信息确认或选用兼容版本，由 `package-lock.json` 固定。
 <!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-02 开发助手与智能客户端源码推送 -->
+## 智能客户端
+
+设置 `VITE_KF_AI_CLIENT_ENABLED=true` 后，开发中心使用同源的 `/api/ai-client/` 访问工程。开发时可用 `KF_DEV_AI_CLIENT_ORIGIN` 指向独立工程服务，也可用 `VITE_KF_AI_CLIENT_MODEL_SOURCE=assistant` 复用开发助手模型。`npm run dev` 和 `npm run build` 会先构建 `dev/ai-client/workbench/` 的代码工作台。[智能客户端运行手册](../dev/ai-client/README.md)
+<!-- end -->

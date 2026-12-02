@@ -20,7 +20,7 @@
 
 ## 开发中心路由和对应审阅项
 
-从基础路由、异步路由和动态挂载的主容器取得 53 个静态路径键。角色和安装配置共同决定可见菜单。缺少归属的新路由或已删除的路由会使检查失败。
+从基础路由、异步路由和动态挂载的主容器取得 54 个静态路径键。角色和安装配置共同决定可见菜单。缺少归属的新路由或已删除的路由会使检查失败。
 
 | 路由声明 | 页面组件 | 客户动作或范围 |
 | --- | --- | --- |
@@ -29,54 +29,55 @@
 | [`/`](../devFront/src/router/index.js#L16) | 默认重定向 | 导航与权限 |
 | [`system-overview`](../devFront/src/router/asyncRoutes.js#L6) | [SystemOverview.vue](../devFront/src/views/Main/SystemOverView/SystemOverview.vue) | 导航与权限 |
 | [`client`](../devFront/src/router/asyncRoutes.js#L13) | [ClientEngineer.vue](../devFront/src/views/Main/ClientView/ClientEngineer.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；从已保存的二维引用或计算读写追到上游采集点；在同一方案中找已有输入的其他使用者；核对工程已发布的版本及实际部署；查询有权 App 的节点部署标记和进程状态；对照工程配置、数采样本与运行客户端显示；跨标签续聊并确认个人方案变更；选择工程组、核对工程共享和访问来源；导入、导出工程并核对副本完整性；从空入口按输入和交付目标选择工程、查可复用候选 |
-| [`client-engineer-config`](../devFront/src/router/asyncRoutes.js#L20) | [ClientEngineerConfig.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientEngineerConfig.vue) | 导航与权限 |
-| [`client-page-management`](../devFront/src/router/asyncRoutes.js#L28) | [ClientPageManage.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientPageManageView/ClientPageManage.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；列出工程页面，打开独立二维编辑页；在二维选区绑定工程变量并核对显示来源；配置报警窗事件源并核对显示事件；配置控件动态属性、用户事件和页面启动脚本；配置趋势图曲线和坐标轴，核对实际显示的趋势；管理页面资源、导入页面或从回收站恢复页面 |
-| [`client-data-source-management`](../devFront/src/router/asyncRoutes.js#L34) | [ClientDataSourceManagement.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientDataSourceManagementView/ClientDataSourceManagement.vue) | 核对客户端工程的实时源连接 |
-| [`client-report-library`](../devFront/src/router/asyncRoutes.js#L42) | [ClientReportLibrary.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientReportLibraryView/ClientReportLibrary.vue) | 从报表格追到自定义数据集成员、请求脚本及运行显示；解释历史或关系库数据集的绑定与查询结果 |
-| [`client-system-script`](../devFront/src/router/asyncRoutes.js#L48) | [ClientSystemScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientSystemScriptView/ClientSystemScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
-| [`client-timer-script`](../devFront/src/router/asyncRoutes.js#L54) | [ClientTimerScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientTimerScriptView/ClientTimerScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
-| [`client-data-change-script`](../devFront/src/router/asyncRoutes.js#L60) | [ClientDataChangeScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientDataChangeScriptView/ClientDataChangeScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
-| [`client-custom-script`](../devFront/src/router/asyncRoutes.js#L68) | [ClientCustomScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientCustomScriptView/ClientCustomScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
-| [`client-hotkey-script`](../devFront/src/router/asyncRoutes.js#L74) | [ClientHotkeyScriptView.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientHotkeyScriptView/ClientHotkeyScriptView.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
-| [`client-graphic-model-library`](../devFront/src/router/asyncRoutes.js#L80) | [GraphicModelLibrary.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/GraphicModelLibraryView/GraphicModelLibrary.vue) | 定义图形模型并在页面复用 |
-| [`client-variables-engineer`](../devFront/src/router/asyncRoutes.js#L86) | [VariableEngineer.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/VariableEngineerView/VariableEngineer.vue) | 查客户端已保存变量数、内置数和映射数；快速添加采集点并核对这一条映射 |
-| [`client-safe-object`](../devFront/src/router/asyncRoutes.js#L92) | [SafeObject.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/SafeObjectView/SafeObject.vue) | 配置安全对象及其对运行访问的约束 |
-| [`client-3d-resource-management`](../devFront/src/router/asyncRoutes.js#L97) | [3dResourceNanagement.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/3dResourceNanagementView/3dResourceNanagement.vue) | 打开 3D 原生编辑器并核对登记场景；核对 3D 模型数据绑定及发布后的表现 |
-| [`client-translation-resource`](../devFront/src/router/asyncRoutes.js#L103) | [TranslationResource.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/TranslationResourceView/TranslationResource.vue) | 配置翻译资源或自定义翻译器 |
-| [`client-custom-translator`](../devFront/src/router/asyncRoutes.js#L109) | [CustomTranslator.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/CustomTranslatorView/CustomTranslator.vue) | 配置翻译资源或自定义翻译器 |
-| [`datasource`](../devFront/src/router/asyncRoutes.js#L117) | [DataSource.vue](../devFront/src/views/Main/DataSourceView/DataSource.vue) | 核对实时数据源类型及上游数采工程；核对事件源与报警工程的关联；配置历史、关系库或网络适配器并测试连接；选择工程组、核对工程共享和访问来源；从空入口按输入和交付目标选择工程、查可复用候选 |
-| [`calculate`](../devFront/src/router/asyncRoutes.js#L124) | [CalculateEngineer.vue](../devFront/src/views/Main/CalculateView/CalculateEngineer.vue) | 从已保存的二维引用或计算读写追到上游采集点；在同一方案中找已有输入的其他使用者；核对工程已发布的版本及实际部署；查询有权 App 的节点部署标记和进程状态；跨标签续聊并确认个人方案变更；选择工程组、核对工程共享和访问来源；从空入口按输入和交付目标选择工程、查可复用候选 |
-| [`calculate-engineer-config`](../devFront/src/router/asyncRoutes.js#L131) | [CalculateEngineerConfig.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/CalculateEngineerConfig.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；查计算宿主的全局函数和脚本写法；导航与权限 |
-| [`calculate-global-variable`](../devFront/src/router/asyncRoutes.js#L139) | [DataDictionary.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/DataDictionaryView/DataDictionary.vue) | 维护计算数据词典、全局变量 |
-| [`calculate-data-source-management`](../devFront/src/router/asyncRoutes.js#L145) | [DataSourceManage.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/DataSourceManageView/DataSourceManage.vue) | 建立计算工程内连接，核对别名与目标 |
-| [`calculate-system-scripts`](../devFront/src/router/asyncRoutes.js#L152) | [SystemScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/SystemScriptsViews/SystemScripts.vue) | 生成系统启动与关闭正文 |
-| [`calculate-askcalculate-script`](../devFront/src/router/asyncRoutes.js#L159) | [RequestScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/RequestScriptsViews/RequestScripts.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；生成请求式脚本并核对回包；根据已确认的业务口径生成并验证新计算脚本 |
-| [`calculate-datachange-script`](../devFront/src/router/asyncRoutes.js#L165) | [DataChangeScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/DataChangeScriptsView/DataChangeScripts.vue) | 生成数据变化脚本 |
-| [`calculate-conditionalevent-script`](../devFront/src/router/asyncRoutes.js#L171) | [ConditionalScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/ConditionalScriptsView/ConditionalScripts.vue) | 生成条件事件的进入、存在、离开正文 |
-| [`calculate-period-script`](../devFront/src/router/asyncRoutes.js#L179) | [PeriodicScriptsViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/PeriodicScriptsViews/PeriodicScriptsViews.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；生成周期性脚本并核对读写；根据已确认的业务口径生成并验证新计算脚本 |
-| [`calculate-selfdefine-script`](../devFront/src/router/asyncRoutes.js#L187) | [CustomFunctions.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/CustomFunctionsView/CustomFunctions.vue) | 定义、复用和调用自定义函数 |
-| [`calculate-npm-dependencies`](../devFront/src/router/asyncRoutes.js#L193) | [NpmDependViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/NpmDependViews/NpmDependViews.vue) | 配置 npm、普通文件、Python 依赖 |
-| [`calculate-normal-dependencies`](../devFront/src/router/asyncRoutes.js#L199) | [NpmDependViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/NpmDependViews/NpmDependViews.vue) | 配置 npm、普通文件、Python 依赖 |
-| [`calculate-py-dependencies`](../devFront/src/router/asyncRoutes.js#L205) | [NpmDependViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/NpmDependViews/NpmDependViews.vue) | 配置 npm、普通文件、Python 依赖 |
-| [`alarm`](../devFront/src/router/asyncRoutes.js#L213) | [AlarmEngineer.vue](../devFront/src/views/Main/AlarmView/AlarmEngineer.vue) | 核对工程已发布的版本及实际部署；查询有权 App 的节点部署标记和进程状态；选择工程组、核对工程共享和访问来源；从空入口按输入和交付目标选择工程、查可复用候选 |
-| [`alarm-engineer-config`](../devFront/src/router/asyncRoutes.js#L220) | [AlarmEngineerConfig.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmEngineerConfig.vue) | 导航与权限 |
-| [`alarm-data-dictionary`](../devFront/src/router/asyncRoutes.js#L228) | [AlarmDictionary.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmDictionaryView/AlarmDictionary.vue) | 在词典加入点，设置限值、死区和延时；核对同一条报警的发生、保持和恢复 |
-| [`alarm-data-source`](../devFront/src/router/asyncRoutes.js#L234) | [AlarmDataSourceManage.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmDataSourceManageView/AlarmDataSourceManage.vue) | 核对报警工程数据源别名和目标 |
-| [`alarm-custom`](../devFront/src/router/asyncRoutes.js#L240) | [AlarmCustom.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmCustomView/AlarmCustom.vue) | 配置报警自定义逻辑或系统选项 |
-| [`alarm-system-config`](../devFront/src/router/asyncRoutes.js#L245) | [AlarmSystemConfig.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmSystemConfigView/AlarmSystemConfig.vue) | 配置报警自定义逻辑或系统选项 |
-| [`collection`](../devFront/src/router/asyncRoutes.js#L253) | [CollectionEngineer.vue](../devFront/src/views/Main/CollectionView/CollectionEngineer.vue) | 打开或新建有权的数采工程；核对工程已发布的版本及实际部署；查询有权 App 的节点部署标记和进程状态；对照工程配置、数采样本与运行客户端显示；选择工程组、核对工程共享和访问来源；导入、导出工程并核对副本完整性；从空入口按输入和交付目标选择工程、查可复用候选 |
-| [`collection-engineer-config`](../devFront/src/router/asyncRoutes.js#L260) | [CollectionEngineerConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionEngineerConfig.vue) | 导航与权限 |
-| [`collection-daq-equipment`](../devFront/src/router/asyncRoutes.js#L268) | [CollectionDaqEquipment.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionDaqEquipmentView/CollectionDaqEquipment.vue) | 按设备协议选驱动并配置连接；核对当前平台的驱动、设备寄存器和可选数据类型 |
-| [`collection-daq-variables`](../devFront/src/router/asyncRoutes.js#L276) | [CollectionDaqVariables.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionDaqVariablesView/CollectionDaqVariables.vue) | 建点并核对所属设备和地址；读取指定数采 App 的一个点值、质量和源时间；核对当前平台的驱动、设备寄存器和可选数据类型 |
-| [`collection-network-configuration`](../devFront/src/router/asyncRoutes.js#L284) | [CollectionNetworkConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionNetworkConfigView/CollectionNetworkConfig.vue) | 配置数采网络、存储或转发 |
-| [`collection-storage-configuration`](../devFront/src/router/asyncRoutes.js#L292) | [CollectionStorageConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionStorageConfigView/CollectionStorageConfig.vue) | 配置数采网络、存储或转发 |
-| [`collection-forwarding-configuration`](../devFront/src/router/asyncRoutes.js#L300) | [CollectionForwardConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionForwardConfigView/CollectionForwardConfig.vue) | 配置数采网络、存储或转发 |
-| [`collection-opc-ua`](../devFront/src/router/asyncRoutes.js#L308) | [CollectionOpcua.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionOpcuaView/CollectionOpcua.vue) | 配置 OPC UA 或 OPC DA |
-| [`collection-opc-da`](../devFront/src/router/asyncRoutes.js#L314) | [CollectionOpcda.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionOpcdaView/CollectionOpcda.vue) | 配置 OPC UA 或 OPC DA |
-| [`gatewayLog_manager`](../devFront/src/router/asyncRoutes.js#L322) | [MaintenanceLog.vue](../devFront/src/views/Main/MaintenanceLogView/MaintenanceLog.vue) | 导航与权限 |
-| [`user_manager`](../devFront/src/router/asyncRoutes.js#L329) | [UserManager.vue](../devFront/src/views/Main/UserManagerView/UserManager.vue) | 导航与权限 |
-| [`permission_manager`](../devFront/src/router/asyncRoutes.js#L336) | [PermissionManager.vue](../devFront/src/views/Main/PermissionManagerView/PermissionManager.vue) | 导航与权限 |
-| [`/main`](../devFront/src/router/asyncRoutes.js#L348) | [MainIndex.vue](../devFront/src/views/Main/MainIndex.vue) | 导航与权限；从空入口按输入和交付目标选择工程、查可复用候选 |
+| [`client-ai-workbench`](../devFront/src/router/asyncRoutes.js#L21) | [SmartClientWorkbench.vue](../devFront/src/ai-client/SmartClientWorkbench.vue) | 导航与权限 |
+| [`client-engineer-config`](../devFront/src/router/asyncRoutes.js#L29) | [ClientEngineerConfig.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientEngineerConfig.vue) | 导航与权限 |
+| [`client-page-management`](../devFront/src/router/asyncRoutes.js#L37) | [ClientPageManage.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientPageManageView/ClientPageManage.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；列出工程页面，打开独立二维编辑页；在二维选区绑定工程变量并核对显示来源；配置报警窗事件源并核对显示事件；配置控件动态属性、用户事件和页面启动脚本；配置趋势图曲线和坐标轴，核对实际显示的趋势；管理页面资源、导入页面或从回收站恢复页面 |
+| [`client-data-source-management`](../devFront/src/router/asyncRoutes.js#L43) | [ClientDataSourceManagement.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientDataSourceManagementView/ClientDataSourceManagement.vue) | 核对客户端工程的实时源连接 |
+| [`client-report-library`](../devFront/src/router/asyncRoutes.js#L51) | [ClientReportLibrary.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientReportLibraryView/ClientReportLibrary.vue) | 从报表格追到自定义数据集成员、请求脚本及运行显示；解释历史或关系库数据集的绑定与查询结果 |
+| [`client-system-script`](../devFront/src/router/asyncRoutes.js#L57) | [ClientSystemScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientSystemScriptView/ClientSystemScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
+| [`client-timer-script`](../devFront/src/router/asyncRoutes.js#L63) | [ClientTimerScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientTimerScriptView/ClientTimerScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
+| [`client-data-change-script`](../devFront/src/router/asyncRoutes.js#L69) | [ClientDataChangeScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientDataChangeScriptView/ClientDataChangeScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
+| [`client-custom-script`](../devFront/src/router/asyncRoutes.js#L77) | [ClientCustomScript.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientCustomScriptView/ClientCustomScript.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
+| [`client-hotkey-script`](../devFront/src/router/asyncRoutes.js#L83) | [ClientHotkeyScriptView.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/ClientHotkeyScriptView/ClientHotkeyScriptView.vue) | 编辑客户端系统、定时、数据变化、自定义或热键脚本 |
+| [`client-graphic-model-library`](../devFront/src/router/asyncRoutes.js#L89) | [GraphicModelLibrary.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/GraphicModelLibraryView/GraphicModelLibrary.vue) | 定义图形模型并在页面复用 |
+| [`client-variables-engineer`](../devFront/src/router/asyncRoutes.js#L95) | [VariableEngineer.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/VariableEngineerView/VariableEngineer.vue) | 查客户端已保存变量数、内置数和映射数；快速添加采集点并核对这一条映射 |
+| [`client-safe-object`](../devFront/src/router/asyncRoutes.js#L101) | [SafeObject.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/SafeObjectView/SafeObject.vue) | 配置安全对象及其对运行访问的约束 |
+| [`client-3d-resource-management`](../devFront/src/router/asyncRoutes.js#L106) | [3dResourceNanagement.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/3dResourceNanagementView/3dResourceNanagement.vue) | 打开 3D 原生编辑器并核对登记场景；核对 3D 模型数据绑定及发布后的表现 |
+| [`client-translation-resource`](../devFront/src/router/asyncRoutes.js#L112) | [TranslationResource.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/TranslationResourceView/TranslationResource.vue) | 配置翻译资源或自定义翻译器 |
+| [`client-custom-translator`](../devFront/src/router/asyncRoutes.js#L118) | [CustomTranslator.vue](../devFront/src/views/Main/ClientView/ClientEngineerConfigView/CustomTranslatorView/CustomTranslator.vue) | 配置翻译资源或自定义翻译器 |
+| [`datasource`](../devFront/src/router/asyncRoutes.js#L126) | [DataSource.vue](../devFront/src/views/Main/DataSourceView/DataSource.vue) | 核对实时数据源类型及上游数采工程；核对事件源与报警工程的关联；配置历史、关系库或网络适配器并测试连接；选择工程组、核对工程共享和访问来源；从空入口按输入和交付目标选择工程、查可复用候选 |
+| [`calculate`](../devFront/src/router/asyncRoutes.js#L133) | [CalculateEngineer.vue](../devFront/src/views/Main/CalculateView/CalculateEngineer.vue) | 从已保存的二维引用或计算读写追到上游采集点；在同一方案中找已有输入的其他使用者；核对工程已发布的版本及实际部署；查询有权 App 的节点部署标记和进程状态；跨标签续聊并确认个人方案变更；选择工程组、核对工程共享和访问来源；从空入口按输入和交付目标选择工程、查可复用候选 |
+| [`calculate-engineer-config`](../devFront/src/router/asyncRoutes.js#L140) | [CalculateEngineerConfig.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/CalculateEngineerConfig.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；查计算宿主的全局函数和脚本写法；导航与权限 |
+| [`calculate-global-variable`](../devFront/src/router/asyncRoutes.js#L148) | [DataDictionary.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/DataDictionaryView/DataDictionary.vue) | 维护计算数据词典、全局变量 |
+| [`calculate-data-source-management`](../devFront/src/router/asyncRoutes.js#L154) | [DataSourceManage.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/DataSourceManageView/DataSourceManage.vue) | 建立计算工程内连接，核对别名与目标 |
+| [`calculate-system-scripts`](../devFront/src/router/asyncRoutes.js#L161) | [SystemScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/SystemScriptsViews/SystemScripts.vue) | 生成系统启动与关闭正文 |
+| [`calculate-askcalculate-script`](../devFront/src/router/asyncRoutes.js#L168) | [RequestScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/RequestScriptsViews/RequestScripts.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；生成请求式脚本并核对回包；根据已确认的业务口径生成并验证新计算脚本 |
+| [`calculate-datachange-script`](../devFront/src/router/asyncRoutes.js#L174) | [DataChangeScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/DataChangeScriptsView/DataChangeScripts.vue) | 生成数据变化脚本 |
+| [`calculate-conditionalevent-script`](../devFront/src/router/asyncRoutes.js#L180) | [ConditionalScripts.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/ConditionalScriptsView/ConditionalScripts.vue) | 生成条件事件的进入、存在、离开正文 |
+| [`calculate-period-script`](../devFront/src/router/asyncRoutes.js#L188) | [PeriodicScriptsViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/PeriodicScriptsViews/PeriodicScriptsViews.vue) | 根据客户新定义的实时数值指标生成周期性和请求式脚本；从当前工程生成日冻结累计表底差的周期性和请求式脚本；生成周期性脚本并核对读写；根据已确认的业务口径生成并验证新计算脚本 |
+| [`calculate-selfdefine-script`](../devFront/src/router/asyncRoutes.js#L196) | [CustomFunctions.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/CustomFunctionsView/CustomFunctions.vue) | 定义、复用和调用自定义函数 |
+| [`calculate-npm-dependencies`](../devFront/src/router/asyncRoutes.js#L202) | [NpmDependViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/NpmDependViews/NpmDependViews.vue) | 配置 npm、普通文件、Python 依赖 |
+| [`calculate-normal-dependencies`](../devFront/src/router/asyncRoutes.js#L208) | [NpmDependViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/NpmDependViews/NpmDependViews.vue) | 配置 npm、普通文件、Python 依赖 |
+| [`calculate-py-dependencies`](../devFront/src/router/asyncRoutes.js#L214) | [NpmDependViews.vue](../devFront/src/views/Main/CalculateView/CalculateEngineerConfigView/NpmDependViews/NpmDependViews.vue) | 配置 npm、普通文件、Python 依赖 |
+| [`alarm`](../devFront/src/router/asyncRoutes.js#L222) | [AlarmEngineer.vue](../devFront/src/views/Main/AlarmView/AlarmEngineer.vue) | 核对工程已发布的版本及实际部署；查询有权 App 的节点部署标记和进程状态；选择工程组、核对工程共享和访问来源；从空入口按输入和交付目标选择工程、查可复用候选 |
+| [`alarm-engineer-config`](../devFront/src/router/asyncRoutes.js#L229) | [AlarmEngineerConfig.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmEngineerConfig.vue) | 导航与权限 |
+| [`alarm-data-dictionary`](../devFront/src/router/asyncRoutes.js#L237) | [AlarmDictionary.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmDictionaryView/AlarmDictionary.vue) | 在词典加入点，设置限值、死区和延时；核对同一条报警的发生、保持和恢复 |
+| [`alarm-data-source`](../devFront/src/router/asyncRoutes.js#L243) | [AlarmDataSourceManage.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmDataSourceManageView/AlarmDataSourceManage.vue) | 核对报警工程数据源别名和目标 |
+| [`alarm-custom`](../devFront/src/router/asyncRoutes.js#L249) | [AlarmCustom.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmCustomView/AlarmCustom.vue) | 配置报警自定义逻辑或系统选项 |
+| [`alarm-system-config`](../devFront/src/router/asyncRoutes.js#L254) | [AlarmSystemConfig.vue](../devFront/src/views/Main/AlarmView/AlarmEngineerConfigView/AlarmSystemConfigView/AlarmSystemConfig.vue) | 配置报警自定义逻辑或系统选项 |
+| [`collection`](../devFront/src/router/asyncRoutes.js#L262) | [CollectionEngineer.vue](../devFront/src/views/Main/CollectionView/CollectionEngineer.vue) | 打开或新建有权的数采工程；核对工程已发布的版本及实际部署；查询有权 App 的节点部署标记和进程状态；对照工程配置、数采样本与运行客户端显示；选择工程组、核对工程共享和访问来源；导入、导出工程并核对副本完整性；从空入口按输入和交付目标选择工程、查可复用候选 |
+| [`collection-engineer-config`](../devFront/src/router/asyncRoutes.js#L269) | [CollectionEngineerConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionEngineerConfig.vue) | 导航与权限 |
+| [`collection-daq-equipment`](../devFront/src/router/asyncRoutes.js#L277) | [CollectionDaqEquipment.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionDaqEquipmentView/CollectionDaqEquipment.vue) | 按设备协议选驱动并配置连接；核对当前平台的驱动、设备寄存器和可选数据类型 |
+| [`collection-daq-variables`](../devFront/src/router/asyncRoutes.js#L285) | [CollectionDaqVariables.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionDaqVariablesView/CollectionDaqVariables.vue) | 建点并核对所属设备和地址；读取指定数采 App 的一个点值、质量和源时间；核对当前平台的驱动、设备寄存器和可选数据类型 |
+| [`collection-network-configuration`](../devFront/src/router/asyncRoutes.js#L293) | [CollectionNetworkConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionNetworkConfigView/CollectionNetworkConfig.vue) | 配置数采网络、存储或转发 |
+| [`collection-storage-configuration`](../devFront/src/router/asyncRoutes.js#L301) | [CollectionStorageConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionStorageConfigView/CollectionStorageConfig.vue) | 配置数采网络、存储或转发 |
+| [`collection-forwarding-configuration`](../devFront/src/router/asyncRoutes.js#L309) | [CollectionForwardConfig.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionForwardConfigView/CollectionForwardConfig.vue) | 配置数采网络、存储或转发 |
+| [`collection-opc-ua`](../devFront/src/router/asyncRoutes.js#L317) | [CollectionOpcua.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionOpcuaView/CollectionOpcua.vue) | 配置 OPC UA 或 OPC DA |
+| [`collection-opc-da`](../devFront/src/router/asyncRoutes.js#L323) | [CollectionOpcda.vue](../devFront/src/views/Main/CollectionView/CollectionEngineerConfigView/CollectionOpcdaView/CollectionOpcda.vue) | 配置 OPC UA 或 OPC DA |
+| [`gatewayLog_manager`](../devFront/src/router/asyncRoutes.js#L331) | [MaintenanceLog.vue](../devFront/src/views/Main/MaintenanceLogView/MaintenanceLog.vue) | 导航与权限 |
+| [`user_manager`](../devFront/src/router/asyncRoutes.js#L338) | [UserManager.vue](../devFront/src/views/Main/UserManagerView/UserManager.vue) | 导航与权限 |
+| [`permission_manager`](../devFront/src/router/asyncRoutes.js#L345) | [PermissionManager.vue](../devFront/src/views/Main/PermissionManagerView/PermissionManager.vue) | 导航与权限 |
+| [`/main`](../devFront/src/router/asyncRoutes.js#L357) | [MainIndex.vue](../devFront/src/views/Main/MainIndex.vue) | 导航与权限；从空入口按输入和交付目标选择工程、查可复用候选 |
 
 ## 菜单、弹窗与前端调用
 
@@ -1633,7 +1634,7 @@
 
 </details>
 
-<details><summary>运维节点与 App 界面（4）</summary>
+<details><summary>运维节点与 App 界面（5）</summary>
 
 [源码](../front/src/views/Main/RunningNodesManagerView)
 
@@ -1641,6 +1642,7 @@
 - `RunningNodesManagerDialogView/LoadBalancerInfoDialog.vue`
 - `RunningNodesManagerDialogView/UpsertRunningNodesManagerDialog.vue`
 - `RunningNodesManagerEngineer.vue`
+- `SmartClientApps.vue`
 
 </details>
 
@@ -1658,12 +1660,13 @@
 
 登记表来自当前助手。配置读取、模型工具和浮窗实时监视的入口分别审阅。下列短指纹用于提醒维护者复核同名实现的内容变更。
 
-<details><summary>queryTools（29）</summary>
+<details><summary>queryTools（35）</summary>
 
 [源码](../dev/agent/src/query-tools.ts)
 
 - `check_script_drafts`
 - `clarify_calculation_contract`
+- `clarify_script_purpose`
 - `compile_calculation_formula`
 - `explain_selected_script`
 - `find_objects`
@@ -1683,11 +1686,16 @@
 - `lookup_reference`
 - `plan_solution`
 - `prepare_calculation`
+- `prepare_custom_alarm`
 - `prepare_solution_script`
+- `read_alarm_events`
 - `read_alarm_samples`
 - `read_client_variables`
 - `read_object`
+- `read_point_value`
 - `read_runtime`
+- `read_source_binding`
+- `read_source_subscription`
 - `review_solution_script`
 - `trace_refs`
 - `validate_candidate`
@@ -1755,66 +1763,102 @@
 
 | 助手代码、模板及测试 | SHA-256 前 16 位 |
 | --- | --- |
+| [dev/agent/src/alarm-events.ts](../dev/agent/src/alarm-events.ts) | `99daf0d6643de301` |
 | [dev/agent/src/alarm-route.ts](../dev/agent/src/alarm-route.ts) | `a1ea1995cd718635` |
-| [dev/agent/src/alarm-rule.ts](../dev/agent/src/alarm-rule.ts) | `2a7eaba28d4ec7bb` |
-| [dev/agent/src/alarm-samples.ts](../dev/agent/src/alarm-samples.ts) | `f5730f2ecdff8a01` |
-| [dev/agent/src/business-probe.ts](../dev/agent/src/business-probe.ts) | `6ecfe1ddbeb81d47` |
-| [dev/agent/src/calc-config.ts](../dev/agent/src/calc-config.ts) | `066179b1f73e8c06` |
+| [dev/agent/src/alarm-rule.ts](../dev/agent/src/alarm-rule.ts) | `7cdcc28119829b06` |
+| [dev/agent/src/alarm-samples.ts](../dev/agent/src/alarm-samples.ts) | `93a905277ea785e2` |
+| [dev/agent/src/authoring-intent.ts](../dev/agent/src/authoring-intent.ts) | `0cfde30ca7716faf` |
+| [dev/agent/src/business-probe.ts](../dev/agent/src/business-probe.ts) | `7ffba540ad5842cd` |
+| [dev/agent/src/calc-config.ts](../dev/agent/src/calc-config.ts) | `d73e3ad0b2319d6d` |
 | [dev/agent/src/calc-function-knowledge.ts](../dev/agent/src/calc-function-knowledge.ts) | `6f36ffc237b673bd` |
-| [dev/agent/src/calc-generation.ts](../dev/agent/src/calc-generation.ts) | `a29cb861aaa71e6b` |
+| [dev/agent/src/calc-generation.ts](../dev/agent/src/calc-generation.ts) | `bf33554d5e945429` |
 | [dev/agent/src/calc-journal.ts](../dev/agent/src/calc-journal.ts) | `69fbb935db5ec837` |
-| [dev/agent/src/calc-result.ts](../dev/agent/src/calc-result.ts) | `786ae9f1842cf004` |
-| [dev/agent/src/calc-runtime.ts](../dev/agent/src/calc-runtime.ts) | `e48657e51f87bce9` |
-| [dev/agent/src/calc-sources.ts](../dev/agent/src/calc-sources.ts) | `d62d676328a494dd` |
+| [dev/agent/src/calc-result.ts](../dev/agent/src/calc-result.ts) | `223f285383abcc84` |
+| [dev/agent/src/calc-runtime.ts](../dev/agent/src/calc-runtime.ts) | `657473fd76babf12` |
+| [dev/agent/src/calc-sources.ts](../dev/agent/src/calc-sources.ts) | `03292c2d13eb97f9` |
 | [dev/agent/src/calendar.ts](../dev/agent/src/calendar.ts) | `0124468a9d507ef4` |
+| [dev/agent/src/call-answer.ts](../dev/agent/src/call-answer.ts) | `bbf57710df885173` |
 | [dev/agent/src/candidate.ts](../dev/agent/src/candidate.ts) | `5db430ce947f4291` |
 | [dev/agent/src/catalog.ts](../dev/agent/src/catalog.ts) | `39db286c1180c0fb` |
-| [dev/agent/src/center.ts](../dev/agent/src/center.ts) | `e84da9defa8495c0` |
-| [dev/agent/src/client-points.ts](../dev/agent/src/client-points.ts) | `4f59d673f560d1e6` |
-| [dev/agent/src/client-variables.ts](../dev/agent/src/client-variables.ts) | `f64edaaf1fde3e33` |
-| [dev/agent/src/collection-setup.ts](../dev/agent/src/collection-setup.ts) | `a9109b26fee68515` |
-| [dev/agent/src/condition-authoring.ts](../dev/agent/src/condition-authoring.ts) | `49f2737309d032bb` |
+| [dev/agent/src/center.ts](../dev/agent/src/center.ts) | `732225f1f108051f` |
+| [dev/agent/src/client-points.ts](../dev/agent/src/client-points.ts) | `a16dc4e74dc89ab6` |
+| [dev/agent/src/client-variables.ts](../dev/agent/src/client-variables.ts) | `03800d64224c9362` |
+| [dev/agent/src/collection-facts.ts](../dev/agent/src/collection-facts.ts) | `b3823551d9f00c65` |
+| [dev/agent/src/collection-setup.ts](../dev/agent/src/collection-setup.ts) | `359b41a5797360a0` |
+| [dev/agent/src/condition-authoring.ts](../dev/agent/src/condition-authoring.ts) | `c49797db0ce00cc2` |
 | [dev/agent/src/connection-receipts.ts](../dev/agent/src/connection-receipts.ts) | `f1a636abf5fd00c2` |
 | [dev/agent/src/control-binding.ts](../dev/agent/src/control-binding.ts) | `59bc9a3be5bdf15b` |
+| [dev/agent/src/custom-alarm-script.ts](../dev/agent/src/custom-alarm-script.ts) | `31fd4b175e26c129` |
 | [dev/agent/src/custom-functions.ts](../dev/agent/src/custom-functions.ts) | `50f6f19579e30e62` |
 | [dev/agent/src/dependency.ts](../dev/agent/src/dependency.ts) | `aeead3ab505bba4d` |
+| [dev/agent/src/dialogue-answer.ts](../dev/agent/src/dialogue-answer.ts) | `413f32dcce4adfc0` |
 | [dev/agent/src/dictionary.ts](../dev/agent/src/dictionary.ts) | `1d3288cfb7685f6e` |
+| [dev/agent/src/editor-control-catalog.ts](../dev/agent/src/editor-control-catalog.ts) | `39aea24119747fa9` |
+| [dev/agent/src/editor-field-labels.ts](../dev/agent/src/editor-field-labels.ts) | `511bcc609a220084` |
+| [dev/agent/src/editor-input-contracts.ts](../dev/agent/src/editor-input-contracts.ts) | `f853c6147bebea73` |
+| [dev/agent/src/editor-properties.ts](../dev/agent/src/editor-properties.ts) | `2e1bb6a35e81bc71` |
+| [dev/agent/src/editor-style-guide.ts](../dev/agent/src/editor-style-guide.ts) | `4d5384e95ab10896` |
+| [dev/agent/src/editor-style-presets.ts](../dev/agent/src/editor-style-presets.ts) | `d32dd2250d5a8bb1` |
+| [dev/agent/src/editor-usage.ts](../dev/agent/src/editor-usage.ts) | `399851cd70b11422` |
+| [dev/agent/src/engineering-calculation.ts](../dev/agent/src/engineering-calculation.ts) | `2cf8e75a2444597a` |
+| [dev/agent/src/engineering-query.ts](../dev/agent/src/engineering-query.ts) | `1b349305215ba2fb` |
+| [dev/agent/src/engineering-view.ts](../dev/agent/src/engineering-view.ts) | `5590e0b53712b761` |
 | [dev/agent/src/examples.ts](../dev/agent/src/examples.ts) | `a90dee2d89236f50` |
-| [dev/agent/src/formula.ts](../dev/agent/src/formula.ts) | `0bba7fac5cfe7b1b` |
+| [dev/agent/src/final-delivery.ts](../dev/agent/src/final-delivery.ts) | `e505d620c4f5f2d6` |
+| [dev/agent/src/formula.ts](../dev/agent/src/formula.ts) | `147d1630984555c9` |
 | [dev/agent/src/guidance.ts](../dev/agent/src/guidance.ts) | `e36b024d9edcf010` |
-| [dev/agent/src/js-bindings.ts](../dev/agent/src/js-bindings.ts) | `6477d1858e368a98` |
+| [dev/agent/src/handoff-catalog.ts](../dev/agent/src/handoff-catalog.ts) | `8455cdfd716a9151` |
+| [dev/agent/src/handoff-progress.ts](../dev/agent/src/handoff-progress.ts) | `af73814e8fb3cf7e` |
+| [dev/agent/src/handoff-receipts.ts](../dev/agent/src/handoff-receipts.ts) | `fe3338107f3478aa` |
+| [dev/agent/src/handoff-scripts.ts](../dev/agent/src/handoff-scripts.ts) | `fb5b3799f35ba133` |
+| [dev/agent/src/js-bindings.ts](../dev/agent/src/js-bindings.ts) | `575bd4d626f826e7` |
 | [dev/agent/src/kc-registrations.ts](../dev/agent/src/kc-registrations.ts) | `2d68f6381754a893` |
 | [dev/agent/src/mcp.ts](../dev/agent/src/mcp.ts) | `080e4b077e307f97` |
-| [dev/agent/src/model-answer.ts](../dev/agent/src/model-answer.ts) | `13f5658d9eaac889` |
-| [dev/agent/src/next-step.ts](../dev/agent/src/next-step.ts) | `44213d0b4647f988` |
-| [dev/agent/src/opencode.ts](../dev/agent/src/opencode.ts) | `10d65ebb7561f0c5` |
+| [dev/agent/src/model-answer.ts](../dev/agent/src/model-answer.ts) | `30d00b5a89767dbf` |
+| [dev/agent/src/next-step.ts](../dev/agent/src/next-step.ts) | `a9968417e85586cf` |
+| [dev/agent/src/opencode.ts](../dev/agent/src/opencode.ts) | `f1d56af646320d67` |
 | [dev/agent/src/page-trace.ts](../dev/agent/src/page-trace.ts) | `ad490599a50126a9` |
+| [dev/agent/src/physical-deletion.ts](../dev/agent/src/physical-deletion.ts) | `8b2d7cfded0ea140` |
+| [dev/agent/src/plan-background-turn.ts](../dev/agent/src/plan-background-turn.ts) | `95fb59e8da6d7f0b` |
+| [dev/agent/src/plan-background.ts](../dev/agent/src/plan-background.ts) | `68cd468489ab4fc5` |
+| [dev/agent/src/plan-goal.ts](../dev/agent/src/plan-goal.ts) | `8da8a11c222498b6` |
+| [dev/agent/src/plan-handoff.ts](../dev/agent/src/plan-handoff.ts) | `a65c6d4abbefad67` |
+| [dev/agent/src/plan-instructions.ts](../dev/agent/src/plan-instructions.ts) | `746f4436d6f67ec4` |
+| [dev/agent/src/plan-project-status.ts](../dev/agent/src/plan-project-status.ts) | `95ee24314a1f7e61` |
+| [dev/agent/src/plan-technical-scope.ts](../dev/agent/src/plan-technical-scope.ts) | `f6e2e57fd2a7b365` |
 | [dev/agent/src/project-overview.ts](../dev/agent/src/project-overview.ts) | `3487bd4a9f42c27e` |
-| [dev/agent/src/quality-probe.ts](../dev/agent/src/quality-probe.ts) | `fcd0fd8cade027dd` |
-| [dev/agent/src/query-activity.ts](../dev/agent/src/query-activity.ts) | `74ae2bf05f2604e7` |
-| [dev/agent/src/query-tools.ts](../dev/agent/src/query-tools.ts) | `00db072f66e78d08` |
+| [dev/agent/src/quality-probe.ts](../dev/agent/src/quality-probe.ts) | `7476a9ecf6dbf5f0` |
+| [dev/agent/src/query-activity.ts](../dev/agent/src/query-activity.ts) | `9607d13a8e7773ec` |
+| [dev/agent/src/query-tools.ts](../dev/agent/src/query-tools.ts) | `c344666c50d6c8e1` |
 | [dev/agent/src/reference-names.ts](../dev/agent/src/reference-names.ts) | `89eb71f72962411b` |
 | [dev/agent/src/report-journal.ts](../dev/agent/src/report-journal.ts) | `cb9c83da93396867` |
 | [dev/agent/src/report-reference.ts](../dev/agent/src/report-reference.ts) | `27051c8e8dc9f8d0` |
-| [dev/agent/src/review-constraints.ts](../dev/agent/src/review-constraints.ts) | `661585dabd55d03d` |
+| [dev/agent/src/request-guide.ts](../dev/agent/src/request-guide.ts) | `ef0ffbb7de68fef9` |
+| [dev/agent/src/review-constraints.ts](../dev/agent/src/review-constraints.ts) | `c730023098e5aa43` |
 | [dev/agent/src/runtime-screen.ts](../dev/agent/src/runtime-screen.ts) | `8cddfe896d3b697d` |
-| [dev/agent/src/runtime.ts](../dev/agent/src/runtime.ts) | `3d62d5c7b4b4f598` |
+| [dev/agent/src/runtime.ts](../dev/agent/src/runtime.ts) | `7d9f8caac33e552e` |
 | [dev/agent/src/scene-appearance.ts](../dev/agent/src/scene-appearance.ts) | `bc1defe36fde7c78` |
 | [dev/agent/src/scene-binding.ts](../dev/agent/src/scene-binding.ts) | `9d7903625d20449a` |
 | [dev/agent/src/scene-journal.ts](../dev/agent/src/scene-journal.ts) | `57e46162a4c84637` |
 | [dev/agent/src/scene-observation.ts](../dev/agent/src/scene-observation.ts) | `4e91897c65cc8041` |
 | [dev/agent/src/scene-timing.ts](../dev/agent/src/scene-timing.ts) | `be964714f7554907` |
-| [dev/agent/src/script-authoring.ts](../dev/agent/src/script-authoring.ts) | `aac774002ca738fb` |
+| [dev/agent/src/script-authoring.ts](../dev/agent/src/script-authoring.ts) | `e1a62d9360b47fd8` |
+| [dev/agent/src/script-delivery.ts](../dev/agent/src/script-delivery.ts) | `8be6911664bd08f9` |
+| [dev/agent/src/script-variables.ts](../dev/agent/src/script-variables.ts) | `c6fdad57a3a4996a` |
 | [dev/agent/src/selected-script.ts](../dev/agent/src/selected-script.ts) | `9cc4f401b1608044` |
-| [dev/agent/src/server.ts](../dev/agent/src/server.ts) | `c65baf1723946601` |
-| [dev/agent/src/shared.ts](../dev/agent/src/shared.ts) | `b8c6cfac8622e09b` |
-| [dev/agent/src/skills.ts](../dev/agent/src/skills.ts) | `0e98ca07a5e73710` |
-| [dev/agent/src/solution-overview.ts](../dev/agent/src/solution-overview.ts) | `6ab5a14eb996d6e0` |
-| [dev/agent/src/solution-script.ts](../dev/agent/src/solution-script.ts) | `b0e4414bfd90a9c5` |
-| [dev/agent/src/solution-start.ts](../dev/agent/src/solution-start.ts) | `cc1cc61cfbff800d` |
-| [dev/agent/src/store.ts](../dev/agent/src/store.ts) | `9808a6c0048c3255` |
-| [dev/agent/src/task-memory.ts](../dev/agent/src/task-memory.ts) | `16aa63ad7fdd6033` |
+| [dev/agent/src/server.ts](../dev/agent/src/server.ts) | `556c925f8d7f47b5` |
+| [dev/agent/src/shared.ts](../dev/agent/src/shared.ts) | `40bfd1a0dd1ad0d4` |
+| [dev/agent/src/skills.ts](../dev/agent/src/skills.ts) | `4dca15f12356113f` |
+| [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `1cbf58b25325913e` |
+| [dev/agent/src/solution-overview.ts](../dev/agent/src/solution-overview.ts) | `31cbd87610ab7f68` |
+| [dev/agent/src/solution-script.ts](../dev/agent/src/solution-script.ts) | `d2331a41d8d30f22` |
+| [dev/agent/src/solution-start.ts](../dev/agent/src/solution-start.ts) | `40311338c7779b28` |
+| [dev/agent/src/standalone-host.ts](../dev/agent/src/standalone-host.ts) | `da82fcdad64bf99a` |
+| [dev/agent/src/store.ts](../dev/agent/src/store.ts) | `4c22cc99b7ed8b5b` |
+| [dev/agent/src/task-memory.ts](../dev/agent/src/task-memory.ts) | `94050752e67890a6` |
 | [dev/agent/src/trace.ts](../dev/agent/src/trace.ts) | `e00f4045ebb87980` |
+| [dev/agent/src/turn-evidence.ts](../dev/agent/src/turn-evidence.ts) | `4f4d9b23ec127662` |
+| [dev/agent/src/turn-policy.ts](../dev/agent/src/turn-policy.ts) | `95df085775dc76a5` |
 | [dev/agent/runtime-observer/page-definition.js](../dev/agent/runtime-observer/page-definition.js) | `a0faccc8fe4c6f46` |
 | [dev/agent/runtime-observer/read-alarm.js](../dev/agent/runtime-observer/read-alarm.js) | `56dfca1ea032c50d` |
 | [dev/agent/runtime-observer/read-control.js](../dev/agent/runtime-observer/read-control.js) | `558991baa7a327dc` |
@@ -1822,12 +1866,16 @@
 | [dev/agent/runtime-observer/read-scene.js](../dev/agent/runtime-observer/read-scene.js) | `347ae63e0d837570` |
 | [dev/agent/runtime-observer/worker.js](../dev/agent/runtime-observer/worker.js) | `f1bc05873aea2396` |
 | [devFront/src/assistant/AssistantCodeBlock.vue](../devFront/src/assistant/AssistantCodeBlock.vue) | `bc27afc73883e2cc` |
-| [devFront/src/assistant/AssistantPanel.vue](../devFront/src/assistant/AssistantPanel.vue) | `b21a6d03867f0498` |
+| [devFront/src/assistant/AssistantItemMenu.vue](../devFront/src/assistant/AssistantItemMenu.vue) | `6ff049fa1d8ad3f3` |
+| [devFront/src/assistant/AssistantPanel.vue](../devFront/src/assistant/AssistantPanel.vue) | `5160f1753a169b74` |
 | [devFront/src/assistant/AssistantReply.vue](../devFront/src/assistant/AssistantReply.vue) | `7646e5e0ba739e91` |
-| [devFront/src/assistant/AssistantSidebar.vue](../devFront/src/assistant/AssistantSidebar.vue) | `136f256a08a8b06f` |
+| [devFront/src/assistant/AssistantSidebar.vue](../devFront/src/assistant/AssistantSidebar.vue) | `b3edcdc50bc59d87` |
 | [devFront/src/assistant/CalcCapture.vue](../devFront/src/assistant/CalcCapture.vue) | `0c3d3da2836cc972` |
-| [devFront/src/assistant/ContextTools.vue](../devFront/src/assistant/ContextTools.vue) | `8291ea753dee860d` |
-| [devFront/src/assistant/QueryActivity.vue](../devFront/src/assistant/QueryActivity.vue) | `cf15b0cd24011e0b` |
+| [devFront/src/assistant/ContextTools.vue](../devFront/src/assistant/ContextTools.vue) | `c5640751c07eda1a` |
+| [devFront/src/assistant/HandoffProjectPicker.vue](../devFront/src/assistant/HandoffProjectPicker.vue) | `707e81036ff213ba` |
+| [devFront/src/assistant/PlanGoal.vue](../devFront/src/assistant/PlanGoal.vue) | `dfd46b576f9a161b` |
+| [devFront/src/assistant/PlanHandoff.vue](../devFront/src/assistant/PlanHandoff.vue) | `45d13dc97b160b6e` |
+| [devFront/src/assistant/QueryActivity.vue](../devFront/src/assistant/QueryActivity.vue) | `735b12800b27b7ec` |
 | [devFront/src/assistant/ReportCapture.vue](../devFront/src/assistant/ReportCapture.vue) | `fac4a84d64aad1d2` |
 | [devFront/src/assistant/SceneCapture.vue](../devFront/src/assistant/SceneCapture.vue) | `f16fef2888bb4e4f` |
 | [devFront/src/assistant/TurnNavigator.vue](../devFront/src/assistant/TurnNavigator.vue) | `49d2f985d2456890` |
@@ -1835,60 +1883,88 @@
 | [devFront/src/assistant/assistant-answer.js](../devFront/src/assistant/assistant-answer.js) | `15fb86df0ad9cfac` |
 | [devFront/src/assistant/calc-har.js](../devFront/src/assistant/calc-har.js) | `0721d431da99f90f` |
 | [devFront/src/assistant/connection-test.js](../devFront/src/assistant/connection-test.js) | `39d3b50b5702bab2` |
-| [devFront/src/assistant/editor-context.js](../devFront/src/assistant/editor-context.js) | `d78be2c8be3fb5f0` |
-| [devFront/src/assistant/editor-main.js](../devFront/src/assistant/editor-main.js) | `15382e547ac3207d` |
-| [devFront/src/assistant/entry.js](../devFront/src/assistant/entry.js) | `c3fede436d42d1d2` |
+| [devFront/src/assistant/editor-context.js](../devFront/src/assistant/editor-context.js) | `a0ab226b11bcf314` |
+| [devFront/src/assistant/editor-main.js](../devFront/src/assistant/editor-main.js) | `08f01de4e7c1cbf2` |
+| [devFront/src/assistant/entry.js](../devFront/src/assistant/entry.js) | `e3a32c94ad81421d` |
 | [devFront/src/assistant/monitor-point.js](../devFront/src/assistant/monitor-point.js) | `ef0e8e7750f76eee` |
 | [devFront/src/assistant/report-har.js](../devFront/src/assistant/report-har.js) | `fc52141e0b136b47` |
 | [devFront/src/assistant/runtime-observation.js](../devFront/src/assistant/runtime-observation.js) | `a423124470316f11` |
 | [devFront/src/assistant/scene-editor.js](../devFront/src/assistant/scene-editor.js) | `0a915c04b358a6b3` |
-| [devFront/src/assistant/useAssistantWindow.js](../devFront/src/assistant/useAssistantWindow.js) | `0abb65363b8f397c` |
+| [devFront/src/assistant/useAssistantWindow.js](../devFront/src/assistant/useAssistantWindow.js) | `626d81ba4c81a4e4` |
 | [dev/agent/examples/period-mean.js.txt](../dev/agent/examples/period-mean.js.txt) | `d0c00f978d6aa7b0` |
 | [dev/agent/examples/report-mean.js.txt](../dev/agent/examples/report-mean.js.txt) | `fd386469c17c42ac` |
 | [dev/agent/examples/request-mean.js.txt](../dev/agent/examples/request-mean.js.txt) | `103b1fba8f5ff7e9` |
-| [dev/agent/test/access.test.ts](../dev/agent/test/access.test.ts) | `a4955bc3e458565c` |
+| [dev/agent/test/access.test.ts](../dev/agent/test/access.test.ts) | `ddf0cd91b327861f` |
+| [dev/agent/test/alarm-events.test.ts](../dev/agent/test/alarm-events.test.ts) | `b674c0259721b5bd` |
 | [dev/agent/test/alarm-rule.test.ts](../dev/agent/test/alarm-rule.test.ts) | `c8f23a88d06eef02` |
 | [dev/agent/test/alarm-samples.test.ts](../dev/agent/test/alarm-samples.test.ts) | `966d60f32f2af670` |
 | [dev/agent/test/assistant.test.ts](../dev/agent/test/assistant.test.ts) | `9fa81a6d71b43436` |
-| [dev/agent/test/business-probe.test.ts](../dev/agent/test/business-probe.test.ts) | `3b2b6717b6418948` |
+| [dev/agent/test/business-probe.test.ts](../dev/agent/test/business-probe.test.ts) | `214155c1e4f36064` |
 | [dev/agent/test/calc-config.test.ts](../dev/agent/test/calc-config.test.ts) | `53fd4c463a8f532c` |
 | [dev/agent/test/calc-generation.test.ts](../dev/agent/test/calc-generation.test.ts) | `8d20764079546938` |
 | [dev/agent/test/calc-menu-context.test.ts](../dev/agent/test/calc-menu-context.test.ts) | `7bd96dfc1a0e9fa4` |
 | [dev/agent/test/calc-result.test.ts](../dev/agent/test/calc-result.test.ts) | `b79cd98b77629182` |
 | [dev/agent/test/calc-runtime.test.ts](../dev/agent/test/calc-runtime.test.ts) | `d228fbbf7bde6b03` |
-| [dev/agent/test/calc-sources.test.ts](../dev/agent/test/calc-sources.test.ts) | `3032ee3387750a21` |
+| [dev/agent/test/calc-sources.test.ts](../dev/agent/test/calc-sources.test.ts) | `d317641bcf59b0eb` |
+| [dev/agent/test/calculation-reply.test.ts](../dev/agent/test/calculation-reply.test.ts) | `142a8f1c89f36df3` |
 | [dev/agent/test/calendar.test.ts](../dev/agent/test/calendar.test.ts) | `aaa32c328d142a74` |
+| [dev/agent/test/call-answer.test.ts](../dev/agent/test/call-answer.test.ts) | `5e6b60bfd8197b44` |
+| [dev/agent/test/chat-management.test.ts](../dev/agent/test/chat-management.test.ts) | `0f0b72e85ba17f9b` |
 | [dev/agent/test/client-points.test.ts](../dev/agent/test/client-points.test.ts) | `635c3d726fe04d0f` |
 | [dev/agent/test/client-variables.test.ts](../dev/agent/test/client-variables.test.ts) | `7c2d3ebc0ac4f720` |
+| [dev/agent/test/collection-facts.test.ts](../dev/agent/test/collection-facts.test.ts) | `0f51184712fe3bf0` |
 | [dev/agent/test/collection-setup.test.ts](../dev/agent/test/collection-setup.test.ts) | `026e0c0d85068063` |
 | [dev/agent/test/condition-authoring.test.ts](../dev/agent/test/condition-authoring.test.ts) | `acefdf2daea8047a` |
 | [dev/agent/test/connection-receipts.test.ts](../dev/agent/test/connection-receipts.test.ts) | `705463b6936a3697` |
 | [dev/agent/test/control-binding.test.ts](../dev/agent/test/control-binding.test.ts) | `c5a05232a14de457` |
+| [dev/agent/test/custom-alarm-script.test.ts](../dev/agent/test/custom-alarm-script.test.ts) | `b82cac68ba4b1a26` |
 | [dev/agent/test/custom-functions.test.ts](../dev/agent/test/custom-functions.test.ts) | `1c10e038bfd625a2` |
 | [dev/agent/test/data-change.test.ts](../dev/agent/test/data-change.test.ts) | `cb157f3fe39c7501` |
 | [dev/agent/test/dependency.test.ts](../dev/agent/test/dependency.test.ts) | `8829bb53abaecde5` |
+| [dev/agent/test/dialogue-answer.test.ts](../dev/agent/test/dialogue-answer.test.ts) | `651226e8bb15f668` |
 | [dev/agent/test/dictionary.test.ts](../dev/agent/test/dictionary.test.ts) | `d64d8e5e2202ec76` |
+| [dev/agent/test/editor-properties.test.ts](../dev/agent/test/editor-properties.test.ts) | `b3ad90ab8503fbfb` |
+| [dev/agent/test/editor-usage.test.ts](../dev/agent/test/editor-usage.test.ts) | `6c7c4838b9ea2381` |
+| [dev/agent/test/engineering-calculation.test.ts](../dev/agent/test/engineering-calculation.test.ts) | `881e6cc6e8c12f19` |
+| [dev/agent/test/engineering-query.test.ts](../dev/agent/test/engineering-query.test.ts) | `2644eae97f79784a` |
+| [dev/agent/test/engineering-read-recovery.test.ts](../dev/agent/test/engineering-read-recovery.test.ts) | `5463bc5e541ce8e7` |
 | [dev/agent/test/engineering.test.ts](../dev/agent/test/engineering.test.ts) | `308d7be7e7bd5704` |
 | [dev/agent/test/field-evidence.test.ts](../dev/agent/test/field-evidence.test.ts) | `0827ea6504ed8548` |
+| [dev/agent/test/final-delivery.test.ts](../dev/agent/test/final-delivery.test.ts) | `6de56e715a3a3be8` |
 | [dev/agent/test/formula.test.ts](../dev/agent/test/formula.test.ts) | `670e7733abb43645` |
 | [dev/agent/test/js-bindings.test.ts](../dev/agent/test/js-bindings.test.ts) | `49f534cbe1dd5b42` |
-| [dev/agent/test/model-answer.test.ts](../dev/agent/test/model-answer.test.ts) | `5308357c8d947c97` |
+| [dev/agent/test/memory-plan.test.ts](../dev/agent/test/memory-plan.test.ts) | `59b5c2fc5b65b2e2` |
+| [dev/agent/test/model-answer.test.ts](../dev/agent/test/model-answer.test.ts) | `9e329ca22317b407` |
 | [dev/agent/test/monitor.test.ts](../dev/agent/test/monitor.test.ts) | `638537bd5a06f8f5` |
-| [dev/agent/test/next-step.test.ts](../dev/agent/test/next-step.test.ts) | `4302bd3254775243` |
+| [dev/agent/test/next-step.test.ts](../dev/agent/test/next-step.test.ts) | `c46d2c2bdc2d2954` |
+| [dev/agent/test/object-delivery.test.ts](../dev/agent/test/object-delivery.test.ts) | `3c87d0eafad0ba80` |
+| [dev/agent/test/physical-deletion.test.ts](../dev/agent/test/physical-deletion.test.ts) | `52af93829d175adc` |
+| [dev/agent/test/plan-background.test.ts](../dev/agent/test/plan-background.test.ts) | `8d91896f9f66230d` |
+| [dev/agent/test/plan-consistency.test.ts](../dev/agent/test/plan-consistency.test.ts) | `7b498580077fbb78` |
+| [dev/agent/test/plan-goal.test.ts](../dev/agent/test/plan-goal.test.ts) | `0e20bf82f6698234` |
+| [dev/agent/test/plan-handoff.test.ts](../dev/agent/test/plan-handoff.test.ts) | `76ab8c5a7f1466ec` |
+| [dev/agent/test/plan-instructions.test.ts](../dev/agent/test/plan-instructions.test.ts) | `ea3bc5bb64e539fe` |
+| [dev/agent/test/plan-technical-scope.test.ts](../dev/agent/test/plan-technical-scope.test.ts) | `526ef485ec35290b` |
 | [dev/agent/test/project-overview.test.ts](../dev/agent/test/project-overview.test.ts) | `b8baa20c903e3893` |
 | [dev/agent/test/report-dataset.test.ts](../dev/agent/test/report-dataset.test.ts) | `b10a1feb2dfb0428` |
+| [dev/agent/test/request-guide.test.ts](../dev/agent/test/request-guide.test.ts) | `daee49c3f3969e53` |
+| [dev/agent/test/request-scope.test.ts](../dev/agent/test/request-scope.test.ts) | `504a9a0d7a6b5f8d` |
 | [dev/agent/test/runtime-screen.test.ts](../dev/agent/test/runtime-screen.test.ts) | `769a52db525746b3` |
 | [dev/agent/test/scene-appearance.test.ts](../dev/agent/test/scene-appearance.test.ts) | `766a55236063482f` |
 | [dev/agent/test/scene-binding.test.ts](../dev/agent/test/scene-binding.test.ts) | `ffce4fafa18bebeb` |
 | [dev/agent/test/scene-timing.test.ts](../dev/agent/test/scene-timing.test.ts) | `b32953f633f44130` |
-| [dev/agent/test/script-authoring.test.ts](../dev/agent/test/script-authoring.test.ts) | `14165e8d39ce9e3a` |
+| [dev/agent/test/script-authoring.test.ts](../dev/agent/test/script-authoring.test.ts) | `0d8149fb345e5a7b` |
+| [dev/agent/test/script-delivery.test.ts](../dev/agent/test/script-delivery.test.ts) | `d2586537749709f0` |
+| [dev/agent/test/script-variables.test.ts](../dev/agent/test/script-variables.test.ts) | `0f982ee7fd6a39c5` |
 | [dev/agent/test/selected-script.test.ts](../dev/agent/test/selected-script.test.ts) | `ca278e847cd17cdb` |
+| [dev/agent/test/smart-client-edit.test.ts](../dev/agent/test/smart-client-edit.test.ts) | `7a9e1154ff3236af` |
 | [dev/agent/test/solution-overview.test.ts](../dev/agent/test/solution-overview.test.ts) | `07834da0616a0371` |
-| [dev/agent/test/solution-script.test.ts](../dev/agent/test/solution-script.test.ts) | `7c9bec9b689c6101` |
-| [dev/agent/test/solution-start.test.ts](../dev/agent/test/solution-start.test.ts) | `3427f8a46456c96f` |
-| [dev/agent/test/system-authoring.test.ts](../dev/agent/test/system-authoring.test.ts) | `c94d01aa548cfd90` |
-| [dev/agent/test/task-memory.test.ts](../dev/agent/test/task-memory.test.ts) | `367f41d440bb995e` |
-| [dev/agent/test/tool-budget.test.ts](../dev/agent/test/tool-budget.test.ts) | `867456de4c6fcdde` |
+| [dev/agent/test/solution-script.test.ts](../dev/agent/test/solution-script.test.ts) | `c4d0adcc5346546e` |
+| [dev/agent/test/solution-start.test.ts](../dev/agent/test/solution-start.test.ts) | `71fc4f4511bb16c5` |
+| [dev/agent/test/system-authoring.test.ts](../dev/agent/test/system-authoring.test.ts) | `3236efe4d2adaa4c` |
+| [dev/agent/test/task-memory.test.ts](../dev/agent/test/task-memory.test.ts) | `25e710ea997b0175` |
+| [dev/agent/test/tool-budget.test.ts](../dev/agent/test/tool-budget.test.ts) | `b440a846dd88a7bb` |
+| [dev/agent/test/turn-quality.test.ts](../dev/agent/test/turn-quality.test.ts) | `0911725e507fbe16` |
 
 检查范围包括静态路由、菜单键、Vue 文件名、具名请求封装、所列服务的接口登记、原生功能目录内文件名及助手代码内容。现有产品文件内同名属性的语义、动态拼接的 API、插件现场安装状态、协议驱动的外部点表和未接入服务的内部变化仍需单独审阅。源码快照不能证明现场正在运行的版本。
 <!-- end -->

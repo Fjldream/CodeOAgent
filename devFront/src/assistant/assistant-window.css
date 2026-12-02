@@ -157,11 +157,9 @@
   letter-spacing: -0.07em;
 }
 .window-controls,
-.send-tools,
 .actions,
 .quick-actions,
 .section-heading,
-.composer-toolbar,
 .planbar,
 .reply-author,
 .context,
@@ -387,38 +385,8 @@
 .turn + .turn {
   margin-top: 21px;
 }
-.question {
-  max-width: 87%;
-  width: fit-content;
-  margin: 0 0 15px auto;
-  padding: 8px 13px;
-  border-radius: 13px 13px 4px 13px;
-  /* modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 */
-  background: #eaf0ff;
-  /* end */
-  font-size: 14px;
-  line-height: 1.6;
-}
-.reply-author {
-  gap: 7px;
-  margin-bottom: 7px;
-}
-.reply-author strong {
-  font-size: 12px;
-  font-weight: 640;
-}
-.reply-author small {
-  padding-left: 7px;
-  border-left: 1px solid #dce1e5;
-  line-height: 1;
-}
-/* modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 */
-.reply-mark {
-  width: 21px;
-  height: 21px;
-  border-radius: 5px;
-  font-size: 10px;
-}
+/* modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 */
+/* Message layout is shared with the smart client. */
 /* end */
 .answer,
 .proposal p,
@@ -490,45 +458,6 @@
   width: 13px;
   height: 13px;
 }
-.composer {
-  /* modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 */
-  position: relative;
-  border: 1px solid #c5d3ed;
-  /* end */
-  border-radius: 13px;
-  padding: 9px 10px 8px;
-  background: #fcfcfd;
-  box-shadow: 0 1px 3px #21303c0a;
-}
-.composer:focus-within {
-  border-color: #80a1c2;
-  box-shadow: 0 0 0 2px #367bc21a;
-}
-.composer textarea {
-  display: block;
-  width: 100%;
-  height: 45px;
-  min-height: 0;
-  border: 0;
-  background: none;
-  outline: 0 !important;
-  resize: none;
-  box-shadow: none;
-  padding: 1px 2px;
-  color: var(--ink);
-  font-size: 13px;
-  line-height: 1.55;
-}
-.composer textarea::placeholder {
-  color: #78848d;
-}
-.composer-toolbar {
-  /* modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 */
-  justify-content: flex-start;
-  gap: 10px;
-  min-width: 0;
-  /* end */
-}
 .context {
   min-width: 0;
   gap: 5px;
@@ -543,32 +472,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.send-tools {
-  /* modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 */
-  margin-left: auto;
-  /* end */
-  gap: 8px;
-  flex-shrink: 0;
-}
-.send-tools small {
-  font-size: 11px;
-}
-.send {
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  background: var(--blue);
-  color: white;
-}
-.send:disabled {
-  opacity: 1;
-  background: #e6e9ec;
-  color: #8b969f;
-}
-.send svg {
-  width: 16px;
-  height: 16px;
 }
 .unsaved {
   display: block;
@@ -660,7 +563,9 @@
   border-bottom: 1px solid var(--soft);
 }
 .item > svg {
-  color: #44714e;
+  /* modified by jinlong.feng at 2026-11-24 KF方案清单视觉重排 */
+  color: var(--blue);
+  /* end */
   margin-top: 5px;
 }
 .item small,
@@ -727,10 +632,39 @@
   font-size: 11px;
   border-radius: 6px;
 }
-.restore-arrow {
-  color: #526e81;
-  font-size: 15px;
+/* modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口 */
+.assistant-plan-widgets { display: contents; }
+/* modified by jinlong.feng at 2026-11-27 KF助手小窗尺寸记忆 */
+.is-mini .resize-edge[data-edge='nw'] {
+  width: 17px;
+  height: 17px;
 }
+.is-mini .resize-edge[data-edge='nw']::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 6px;
+  height: 6px;
+  border: solid #8c9ab0;
+  border-width: 1.5px 0 0 1.5px;
+  border-top-left-radius: 3px;
+}
+/* end */
+.is-mini .window-handle { cursor: default; touch-action: auto; }
+.is-mini .quick-actions { display: none; }
+.assistant-dock { position: relative; border-radius: 50%; }
+.assistant-dock .dock-running {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--blue);
+}
+/* end */
 /* modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 */
 @container assistant (max-height: 460px) {
   .window-bar {
@@ -745,9 +679,6 @@
   .composer-area {
     padding: 3px 10px 8px;
   }
-  .composer textarea {
-    height: 28px;
-  }
 }
 @container assistant (max-width: 430px) {
   .window-bar {
@@ -755,12 +686,6 @@
   }
   .thread-heading {
     padding-inline: 6px;
-  }
-  .composer-toolbar {
-    gap: 4px;
-  }
-  .send-tools small {
-    display: none;
   }
 }
 /* end */

@@ -16,7 +16,9 @@ function scalar(value: unknown): value is string | number {
     ? value.length > 0 && value.length <= 160 && !/[\x00-\x1f]/.test(value)
     : typeof value === 'number' && Number.isFinite(value);
 }
-function sourceMillis(time: string, offset: string) {
+// modified by jinlong.feng at 2026-11-25 目标报警实例事件查询
+export function sourceMillis(time: string, offset: string) {
+// end
   const stamp = time.replace(' ', 'T');
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)?$/.test(stamp)) return NaN;
   if (/(?:Z|[+-]\d\d:\d\d)$/.test(stamp)) return Date.parse(stamp);

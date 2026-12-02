@@ -472,6 +472,9 @@ async function inspect() {
       }
       const target = await assistantJson(token, 'tools/monitor_point', {
         ...payload,
+        // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+        chatId: props.chatId,
+        // end
         appId: instanceId.value,
         tag: term.value.trim(),
       });
@@ -491,6 +494,9 @@ async function inspect() {
       if (ticket !== generation) return;
       const latest = await assistantJson(token, 'tools/monitor_point', {
         ...payload,
+        // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+        ...(target.monitorTicket && {chatId:props.chatId,monitorTicket:target.monitorTicket,sample}),
+        // end
         appId: target.appId,
         tag: target.tag,
       });

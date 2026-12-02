@@ -17,6 +17,15 @@ const asyncRoutes = [
     userType: ['02', '03', '05'],
     meta: { title: 'title.client' },
   },
+  // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+  ...(import.meta.env.VITE_KF_AI_CLIENT_ENABLED === 'true' ? [{
+    path: 'client-ai-workbench',
+    name: 'client-ai-workbench',
+    component: () => import('@/ai-client/SmartClientWorkbench.vue'),
+    userType: ['02', '03', '05'],
+    meta: { title: 'title.client' },
+  }] : []),
+  // end
   {
     path: 'client-engineer-config',
     name: 'client-engineer-config',

@@ -1,0 +1,72 @@
+// modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { editSmartClient } from '../src/smart-client-edit.ts';
+import { applyFragmentChanges } from '../../ai-client/src/chat.mjs';
+import type { Center } from '../src/center.ts';
+
+test('复用已有模型时只发送选区，写回草稿前再次核对 3.32 权限和版本', async () => {
+  const fragment='<h2>进水</h2>', source='<main>'+fragment+'</main>';
+  const request={file:'src/App.vue', source, selection:'card', revision:'a'.repeat(32),message:'改标题',history:[],range:{start:6,end:6+fragment.length}};
+  const project={name:'供水站', projectId:'station',revision:request.revision, files:{'src/App.vue':source}};
+  let checks=0;
+  const center={call:async (token:string,path:string)=>{assert.equal(token,'user-session');assert.equal(path,'/ai-client/projects/station');checks++;return project;}} as Center;
+  const result=await editSmartClient(center,'user-session','actor','station',request,'test-model',async input=>{
+    assert.equal(input.source,fragment);assert.equal(input.fragment,true);assert(!('token' in input));
+    return {message:'已改',file:request.file,source:'<h2>出水</h2>'};
+  });
+  assert.equal(checks,2);assert.equal(result.source,'<main><h2>出水</h2></main>');assert.equal(result.model,'test-model');assert(result.requestId);
+  await assert.rejects(editSmartClient(center,'user-session','actor','station',request,'test-model',async()=>{
+    project.revision='b'.repeat(32);return {message:'改稿',file:request.file,source:fragment};
+  }),{status:409});
+  project.revision=request.revision;
+  await assert.rejects(editSmartClient(center,'user-session','actor','station',{...request,file:'other'},'test-model',async()=>{throw Error('不得调用');}),{status:404});
+  await assert.rejects(editSmartClient(center,'user-session','actor','station',{...request,range:{start:1,end:1000}},'test-model'),{status:400});
+});
+test('选区替换要求原文唯一且范围不交叠，保留其余绑定和格式',()=>{
+  const input='<div data-kf-edit-id="rate">流量 {{point.value}}</div>';
+  assert.equal(applyFragmentChanges(input,[{before:'流量',after:'瞬时流量'}]),input.replace('流量','瞬时流量'));
+  assert.throws(()=>applyFragmentChanges('abcabc',[{before:'abc',after:'x'}]),/唯一/);
+  assert.throws(()=>applyFragmentChanges('abc',[{before:'abc',after:'x'},{before:'bc',after:'z'}]),/重叠/);
+  assert.equal(applyFragmentChanges(input,[]),input);
+});
+// end
+// modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+test('空工程可以讨论、生成新组件或点选未保存组件，模型不能覆盖客户的其他文件', async () => {
+  const file = 'src/App.vue', child = 'src/components/Metric.vue';
+  const request = {file,source:'<template><main/></template>',revision:'a'.repeat(32),message:'生成页面',selection:'',history:[],paths:[file]};
+  const project = {template:2,name:'测试工程',projectId:'blank',revision:request.revision,files:{[file]:request.source}};
+  const center = {call:async ()=>project} as unknown as Center;
+  const invoke = (generate:Parameters<typeof editSmartClient>[6],input=request)=>editSmartClient(center,'session','owner','blank',input,'model',generate);
+  const guidance = await invoke(async input=>{assert.equal(input.projectMode,true);return {message:'讨论'};});
+  assert(!('source' in guidance));
+  const component = '<template><h2>读数</h2></template>';
+  const generated = await invoke(async ()=>({message:'生成',file,source:request.source,files:{[child]:component}}));
+  assert.deepEqual(generated.files,{[child]:component});
+  await assert.rejects(invoke(async ()=>({message:'覆盖',file,source:request.source,files:{[child]:component}}),{...request,paths:[file,child]}),{status:422});
+  const scoped = await invoke(async input=>{
+    assert.equal(input.projectMode,false); assert.equal(input.source,'<h2>读数</h2>'); return {message:'改稿',file:child,source:'<h2>数值</h2>'};
+  },{...request,file:child,paths:[file,child],source:component,selection:'vue.0',range:{start:10,end:21}} as typeof request);
+  assert.equal(scoped.source,component.replace('读数','数值'));
+});
+// end
+// modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+test('旧空白模板按本次生成的引用补入通用表单，保留现存文件，普通改标题不会添加依赖', async () => {
+  const file = 'src/App.vue', source = '<template><main/></template>', revision = 'a'.repeat(32);
+  const project = {template:2,name:'旧工程',projectId:'previous',revision,files:{[file]:source}};
+  const center = {call:async () => project} as unknown as Center;
+  const request = {file,source,revision,message:'生成本地配置',selection:'',history:[],paths:[file]};
+  const generatedSource = '<script setup>import KfLocalForm from "./KfLocalForm.vue"</script><template><KfLocalForm :fields="[]"/></template>';
+  const invoke = (paths:string[],body:string) => editSmartClient(center,'session','actor','previous',{...request,paths},'model',async input => {
+    assert((input.paths as string[]).includes('src/KfLocalForm.vue'));
+    return {message:'已完成',file,source:body};
+  });
+  const added = await invoke([file],generatedSource);
+  assert.match(added.files?.['src/KfLocalForm.vue'] || '', /function commit\(/);
+  assert.match(added.files?.['src/local-form.js'] || '', /function useLocalForm\(/);
+  const partial = await invoke([file,'src/local-form.js'],generatedSource);
+  assert.deepEqual(Object.keys(partial.files || {}),['src/KfLocalForm.vue']);
+  const title = await invoke([file],'<template><h1>标题</h1></template>');
+  assert(!('files' in title));
+});
+// end

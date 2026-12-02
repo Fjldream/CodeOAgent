@@ -239,6 +239,12 @@ export function captureResult(route: CaptureRoute, raw: any, start: number, end:
     title: route.title,
     appName: route.appName,
     at: new Date(end).toISOString(),
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+    routeSignature: route.signature,
+    ...(route.entry.kind==='request' && raw.input!==undefined && {
+      observedBusiness:{input:businessJSON(raw.input),response:businessJSON(raw.output)}
+    }),
+// end
     digest: route.digest,
     lines,
     qualified,

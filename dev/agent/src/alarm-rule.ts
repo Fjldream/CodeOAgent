@@ -88,7 +88,12 @@ export async function windowAlarmSource(reader: Reader, token: string, entry: Co
   await reader.require(token, alarmCtx);
   return { control, alias, definitions, eventSource, alarmCtx };
 }
-export async function findRule(reader: Reader, token: string, context: Context, tag?: string) {
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+// modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+export async function alarmTags(reader: Reader, token: string, context: Context, tag?: string,
+  onGroup?: (id:string,name:string)=>void) {
+// end
+// end
   await reader.require(token, context);
   const guid = context.projectId;
   const groups = new Set<string>();
@@ -96,6 +101,9 @@ export async function findRule(reader: Reader, token: string, context: Context, 
     if (typeof n?.groupId !== 'string' || groups.has(n.groupId) || groups.size >= 24)
       throw new HttpError(409, '词典分组超出本次读取范围，请在词典中单选目标词条。');
     groups.add(n.groupId);
+    // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+    if (typeof n.groupName === 'string' && n.groupName) onGroup?.(n.groupId,n.groupName);
+    // end
     for (const child of n.children || []) visit(child);
   }
   if (context.group) groups.add(context.group);
@@ -116,6 +124,12 @@ export async function findRule(reader: Reader, token: string, context: Context, 
       ),
     );
   }
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  return matches;
+}
+export async function findRule(reader: Reader, token: string, context: Context, tag?: string) {
+  const matches = await alarmTags(reader, token, context, tag);
+// end
   if (matches.length !== 1)
     throw new HttpError(
       409,
@@ -206,7 +220,9 @@ function formula(rule: Snapshot) {
     boundary = high ? level.limit - rule.dead : level.limit + rule.dead;
   return { level, high, boundary };
 }
-function savedLines(rule: Snapshot) {
+// modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
+export function savedLines(rule: Snapshot) {
+// end
   const yes = (n: unknown) => (n === true ? '启用' : n === false ? '关闭' : '未取得');
   const lines = [
     '已保存报警词条 · ' + rule.name + ' · 词典连接 ' + rule.alias,

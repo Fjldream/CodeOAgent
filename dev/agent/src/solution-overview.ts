@@ -26,6 +26,9 @@ type Link = {
   guid?: string;
   type?: string;
   maps: string[];
+  // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  mappedPoints?: {tag:string; name:string; id:string}[];
+  // end
 };
 type Edge = {
   from: string;
@@ -56,10 +59,15 @@ function rows(value: unknown): Row[] {
     throw new HttpError(502, "工程引用列表格式待核实。");
   return value;
 }
-async function connections(
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+export async function connections(
+// end
   reader: Reader,
   token: string,
   consumer: Project,
+  // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  inspectIncomplete = false,
+  // end
 ): Promise<Link[]> {
   const { kind, projectId } = consumer.context;
   const read = (route: string, params = {}) =>
@@ -103,25 +111,19 @@ async function connections(
     return aliases.items
       .filter(
         (a) =>
-          a.connectName &&
-          a.type &&
-          aliases.items.filter((b) => b.name === a.name).length === 1,
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+          inspectIncomplete || (a.connectName && a.type && aliases.items.filter((b) => b.name === a.name).length === 1),
+          // end
       )
-      .map((a) => ({
-        consumer,
-        alias: a.name,
-        target: a.connectName,
-        type: a.type,
-        maps: vars.items
-          .filter(
-            (v) =>
-              ["IO_Number", "IO_String", "IO_Boolean"].includes(v.type) &&
-              v.dataSourceName === a.name &&
-              v.dataSourceType === a.type &&
-              v.TagName,
-          )
-          .map((v) => v.TagName + " → " + v.name),
-      }));
+      // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+      .map(a => {
+        const mappedPoints = vars.items.filter(v =>
+          ["IO_Number","IO_String","IO_Boolean"].includes(String(v.type)) && v.dataSourceName === a.name &&
+          v.dataSourceType === a.type && v.TagName).map(v => ({tag:String(v.TagName),name:String(v.name),id:String(v.id ?? '')}));
+        return {consumer,alias:String(a.name ?? ''),target:String(a.connectName ?? ''),type:String(a.type ?? ''),mappedPoints,
+          maps:mappedPoints.map(v => v.tag + " → " + v.name)};
+      });
+      // end
   }
   if (kind === "alarm") {
     const list = await reader.call(token, "/alarm/dataSource", {
@@ -130,7 +132,9 @@ async function connections(
     if (!list || typeof list !== "object")
       throw new HttpError(502, "报警连接格式待核实。");
     return (Object.values(list) as Row[])
-      .filter((a) => a.name && a.dm_guid && a.dm_name)
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+      .filter(a => a && (inspectIncomplete || (a.name && a.dm_guid && a.dm_name)))
+      // end
       .map((a) => ({
         consumer,
         alias: a.name,
@@ -141,6 +145,13 @@ async function connections(
   }
   return [];
 }
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+export function matchesDefinition(link: Link, definition: Row, directory: Row[]) {
+  if (!link.alias || (link.consumer.context.kind === 'calculation' && !link.type) || (link.consumer.context.kind === 'alarm' && !link.guid)) return false;
+  return link.target === definition.name && (!link.type || link.type === definition.type) &&
+    (link.guid ? link.guid === definition.guid : directory.filter(row => row.name === definition.name).length === 1);
+}
+// end
 export function connectedEdges(seed: string, edges: Edge[]) {
   const members = new Set([seed]);
   for (let size = -1; size !== members.size; ) {
@@ -224,6 +235,9 @@ export async function solutionOverview(
   entry: Context,
   permitted: (row: Row) => Promise<boolean>,
   track: Track = direct,
+  // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  membership?: Project[],
+  // end
 ) {
   const thread = store.chat(owner, chat),
     plan = store.plan(owner, String(thread.plan));
@@ -231,12 +245,14 @@ export async function solutionOverview(
   if (!seed)
     throw new HttpError(400, "请从方案内任一工程入口查看已保存的引用。");
   await reader.require(token, seed);
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
   const history = store.db
     .prepare(
       `SELECT r.id,r.context,r.dependencies,r.question,r.created,c.title FROM runs r
-    JOIN chats c ON c.id=r.chat WHERE c.plan=? AND r.status='done' AND r.intent='ask' ORDER BY r.rowid DESC LIMIT 160`,
+    JOIN visible_chats c ON c.id=r.chat WHERE c.plan=? AND r.status='done' AND r.intent='ask' ORDER BY r.rowid DESC LIMIT 160`,
     )
     .all(plan.id);
+// end
   const nodes = new Map<string, Project>(),
     deps = new Map<string, Context>();
   const depend = (ctx: Context) => deps.set(JSON.stringify(ctx), ctx);
@@ -260,6 +276,12 @@ export async function solutionOverview(
   await track(
     "查找当前账号可读的关联工程",
     async () => {
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+      if (membership) {
+        for (const p of membership) if (await reader.allowed(token,p.context)) add(p.context,p.name);
+        return nodes.size;
+      }
+      // end
       const kinds = Object.keys(roles) as Kind[];
       const lists = await Promise.all(
         kinds.map((k) => optional(() => visibleProjects(reader, token, k), [])),
@@ -306,14 +328,10 @@ export async function solutionOverview(
       for (const def of definitions) {
         if (typeof def.guid !== "string" || !def.name) continue;
         const source = make("datasource", def.guid);
-        const matched = links.filter(
-          (l) =>
-            l.target === def.name &&
-            (!l.type || l.type === def.type) &&
-            (l.guid
-              ? l.guid === def.guid
-              : definitions.filter((d) => d.name === def.name).length === 1),
-        );
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+        if (membership && !nodes.has(key(source))) continue;
+        const matched = links.filter(link => matchesDefinition(link, def, definitions));
+// end
         if (
           !matched.length &&
           !nodes.has(key(source)) &&
@@ -361,7 +379,9 @@ export async function solutionOverview(
           if (items.length === 1 && items[0].guid)
             producer = make("alarm", items[0].guid);
         }
-        if (producer && (await reader.allowed(token, producer))) {
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+        if (producer && (!membership || nodes.has(key(producer))) && await reader.allowed(token,producer)) {
+        // end
           if (!nodes.has(key(producer)))
             add(
               producer,
@@ -378,6 +398,9 @@ export async function solutionOverview(
           });
         }
       }
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+      if (membership) return {members:new Set(nodes.keys()),edges};
+      // end
       return connectedEdges(key(seed), edges);
     },
     (g) =>
@@ -535,6 +558,9 @@ export async function solutionOverview(
   // modified by jinlong.feng at 2026-11-23 KF方案级业务总览
   // Follow upstream from attributable business anchors. Other consumers of the
   // same source are visible as technical neighbours without claiming membership.
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  if (membership) for (const loc of nodes.keys()) businessProjects.add(loc);
+  // end
   if (!businessProjects.size) businessProjects.add(key(seed));
   for (let size = -1; size !== businessProjects.size; ) {
     size = businessProjects.size;
@@ -600,7 +626,9 @@ export async function solutionOverview(
       ? items.map((s) => "- " + s)
       : ["第 " + plan.revision + " 版，当前账号可读的已确认项为 0。"]),
     "### 核对范围",
-    "从当前入口追踪可读引用，目录每类最多 8 个候选，并补查同一方案近期访问的工程。" +
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+    (membership ? "本次按个人方案已确认、当前可读的工程标识核对。" : "从当前入口追踪可读引用，目录每类最多 8 个候选，并补查同一方案近期访问的工程。") +
+    // end
       (incomplete ? "部分目录、工程配置或历史入口未能完整核实。" : ""),
     "本轮未读取目标 App 的运行回执。",
   ].join("\n");

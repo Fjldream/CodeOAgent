@@ -98,6 +98,9 @@ export type Context = {
   projectId: string;
   object: string;
   dirty: boolean;
+  // modified by jinlong.feng at 2026-11-30 工程清单范围续用
+  dirtyReported?: boolean;
+  // end
 };
 export function textField(value: unknown, max: number, label: string) {
   if (typeof value !== 'string' || !value.trim() || value.length > max)
@@ -139,6 +142,9 @@ export function readContext(value: any): Context {
   // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据
   if (['period', 'request', 'report'].includes(value.kind)) object = identifier(value.object);
   const context: Context = { kind: value.kind, projectId, object, dirty: value.dirty === true };
+  // modified by jinlong.feng at 2026-11-30 工程清单范围续用
+  if (typeof value.dirty === 'boolean') context.dirtyReported = true;
+  // end
   // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
   if (value.kind === 'calculation' && value.calcMenu !== undefined) {
     if (typeof value.calcMenu !== 'string' || !sectionForMenu(value.calcMenu))
@@ -207,7 +213,12 @@ export type Evidence = {
 // modified by jinlong.feng at 2026-11-23 KF方案计算脚本衔接
   solutionScript?: import('./solution-script.ts').Checkpoint;
 // end
-  scope?: "solution";
+// modified by jinlong.feng at 2026-11-24 KF半成品方案接手
+  handoffKey?: string;
+// end
+  // modified by jinlong.feng at 2026-11-24 计算专项答复与总览分流
+  scope?: "solution" | "calculation-dictionary";
+  // end
   // end
   // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
   calcConfig?: Awaited<ReturnType<typeof calcConfig>>['summary'];

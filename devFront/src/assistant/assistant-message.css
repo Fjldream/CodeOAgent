@@ -1,0 +1,13 @@
+/* modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 */
+.question {
+  box-sizing:border-box; max-width:87%; width:fit-content; margin:0 0 15px auto; padding:8px 13px;
+  border-radius:12px 12px 4px 12px; background:#f0f2f5; font-size:14px; line-height:1.6; overflow-wrap:anywhere;
+}
+.reply-author { display:flex; align-items:center; gap:7px; margin-bottom:7px; }
+.reply-author strong { font-size:14px; font-weight:640; }
+.reply-author small { padding-left:7px; border-left:1px solid #dce1e5; line-height:1; }
+.reply-author .reply-mark {
+  display:inline-grid; place-items:center; flex:none; width:21px; height:21px; border-radius:5px;
+  color:var(--blue,#315ed6); background:transparent; font:italic 800 16px/1 system-ui,sans-serif; letter-spacing:-.09em;
+}
+/* end */

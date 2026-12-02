@@ -43,16 +43,21 @@ const emits = defineEmits(['toggle']);
         </div>
       </el-col>
       <el-col :span="4" class="guide-rigth" @click="emits('toggle')">
-        <el-link type="info" underline="never">
+        <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
+        <el-link type="info" underline="never" role="button" tabindex="0" aria-expanded="true"
+          @keydown.enter.prevent="emits('toggle')" @keydown.space.prevent="emits('toggle')">
           <el-icon class="mr-5"><IEpHide /></el-icon>
           {{ t('hide') }}
         </el-link>
+        <!-- end -->
       </el-col>
     </el-row>
     <el-row :gutter="10" align="middle" class="step-container" justify="start">
       <template v-for="(step, index) in steps" :key="index">
         <el-col :span="4" class="step-card">
-          <CustomCard :iconName="step.iconName" :label="step.label" />
+          <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
+          <CustomCard :iconName="step.iconName" :label="step.label" :detail="step.detail" />
+          <!-- end -->
           <CustomIcon v-if="index < steps.length - 1" class="ml-10" name="arrow" svgClass="arrow-icon" />
         </el-col>
       </template>

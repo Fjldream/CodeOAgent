@@ -70,6 +70,9 @@ type Contract = {
   family: string;
   signature: string;
   usage: string;
+  // modified by jinlong.feng at 2026-11-26 接口问答按项取证
+  parameterNotes?: Record<string,string>;
+  // end
   // modified by jinlong.feng at 2026-11-24 KF计算函数目录补全
   detail?: string;
   // end
@@ -93,7 +96,9 @@ function contractSummary(contract: Contract) {
 // end
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
 export const systemLifecycleNotice =
-  '仓库含两种系统宿主实现。Node 快照在启动时误调关闭正文；工程模板保存关闭回调供退出时调用。两者均未等待异步收尾。目标 App 的实际停止路径须用跨重启的回执核对；未取证前，不能保证何时执行关闭正文或完成关键写入。';
+  // modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+  '部分版本会在计算 App 启动时提前执行关闭事件。请在测试实例分别启动、停止一次，核对关闭动作的执行时机；关闭时的异步写入还需核对是否完成。';
+  // end
 
 const contracts: Record<string, Contract> = {
   // modified by jinlong.feng at 2026-11-24 KF计算函数目录补全
@@ -175,7 +180,14 @@ const contracts: Record<string, Contract> = {
   },
   SQLQuery: {
     family: 'sql',
-    signature: 'await SQLQuery(alias, sql, rows, timeoutMs)',
+    // modified by jinlong.feng at 2026-11-26 接口问答按项取证
+    signature: 'await SQLQuery(alias, sql, rows, timeoutMs = 3000)',
+    parameterNotes: {
+      sql:'要执行的查询，通常填 SQL 字符串，例如 `"SELECT 1 AS sample"`。对象形式取决于适配器。',
+      rows:'传入一个新数组，例如先写 `const rows = []`，再把 `rows` 传到这里。成功后从数组中读取结果行。',
+    },
+    result:'`await SQLQuery(...)` 返回数值状态码。查询成功时，数据行写进第三个参数 `rows`。',
+    // end
     usage:
       '查询关系库。超时参数可省略，包装函数默认 3000 毫秒。第三个参数每次传入新数组，成功时运行接口按下标写入结果行。',
     detail: 'const rows = [];\nconst code = await SQLQuery(alias, "SELECT 1 AS sample", rows, 3000);',
@@ -193,7 +205,10 @@ const contracts: Record<string, Contract> = {
     signature: 'await redisGet(alias, key)',
     usage:
       '连接名和键均为字符串。查询成功返回数据源响应的 data，连接或查询失败可以返回错误码。核对适配器和期望值类型。',
-    detail: 'const result = await redisGet(alias, key);',
+    // modified by jinlong.feng at 2026-11-26 接口问答按项取证
+    result:'`await redisGet(...)` 成功时直接返回该键的查询数据。连接或查询失败时可返回错误码。',
+    detail: 'const key = "line:temperature";\nconst result = await redisGet(alias, key);',
+    // end
     source: 'service/interface/redis_interface.js',
   },
   Average: {
@@ -223,7 +238,9 @@ const contracts: Record<string, Contract> = {
     signature: '系统脚本（应用程序启动时／关闭时）',
     usage:
 // modified by jinlong.feng at 2026-11-23 KF系统事件脚本生成与生命周期验收
-      '在一个 system 草稿中提交 code（启动）和 shutdown（关闭）两段完整无参 JS 函数体。词典、KC 已登记，已等待数据源初始化，自定义函数先加载；HTTP 服务稍后开始监听。可查 math、file、kio、sql 等登记与适配器签名，有连接并不保证点值已就绪。重启重新走初始化。' + systemLifecycleNotice,
+      // modified by jinlong.feng at 2026-11-24 KC脚本续写与事件交付
+      '系统脚本的「应用程序启动时」用于初始化，「应用程序关闭时」用于退出处理。只填写业务需要的事件。启动时词典和 KC 函数已加载，数据点的实际值需读取确认。' + systemLifecycleNotice,
+      // end
 // end
     detail: '在系统脚本列表选择所需事件，双击打开对应正文。',
     source: 'service/globalScriptMng/systemScript/systemScript.js',
@@ -308,7 +325,95 @@ export function readRuntimeQuery(raw: unknown): RuntimeQuery {
   }
   return query;
 }
-export function runtimeReference(kind: string, query: RuntimeQuery) {
+// modified by jinlong.feng at 2026-11-25 脚本示例工程内连接名
+export type ExampleConnection = {name: string; origin: 'user' | 'saved'};
+export const exampleConnectionNames: Record<string, string> = {
+  sql: 'PlantDB', mongo: 'PlantMongo', redis: 'PlantCache', kio: 'PlantIO', kh: 'PlantHistory', ks: 'PlantSCADA',
+};
+
+export function exampleFamily(symbol?: string) {
+  const contract = symbol && Object.hasOwn(contracts, symbol) ? contracts[symbol] : undefined;
+  if (contract && Object.hasOwn(exampleConnectionNames, contract.family)) return contract.family;
+  if (symbol === 'period') return 'kio'; // The periodic host card illustrates a KIO read.
+}
+
+export type ExampleOptions = {connection?: ExampleConnection; provider?: string};
+// modified by jinlong.feng at 2026-11-26 接口问答按项取证
+export type InterfaceQuestion = {
+  aspect:'parameters'|'parameter'|'returns'|'demo';
+  position?:number;
+  parameterName?:string;
+};
+
+const registeredSymbols=Object.values(globalFamilies).flat() as string[];
+export function canonicalSymbol(symbol:string) {
+  return registeredSymbols.find(name=>name.toLowerCase()===symbol.toLowerCase()) ?? symbol;
+}
+
+function signatureParameters(signature:string,symbol:string) {
+  const body=signature.replace(/^await\s+/,'');
+  if (!body.startsWith(symbol+'(') || !body.endsWith(')')) return;
+  const parameters:{name:string;optional:boolean;defaultValue?:string}[]=[];
+  let optional=false;
+  for (const match of body.slice(symbol.length+1,-1).matchAll(/(\[)|(\])|([A-Za-z_$][\w$]*)(?:\s*=\s*([^,\]\s]+))?/g)) {
+    if (match[1]) optional=true;
+    else if (match[2]) optional=false;
+    else parameters.push({name:match[3],optional:optional || !!match[4],defaultValue:match[4]});
+  }
+  return parameters;
+}
+
+export function interfaceAnswer(symbol:string, question:InterfaceQuestion, display:ExampleOptions) {
+  const reference=runtimeReference('calculation',{symbol},display);
+  if (reference.state!=='contract' || !Object.hasOwn(contracts,symbol))
+    return {title:symbol,steps:reference.lines.slice(0,2)};
+  const contract=contracts[symbol];
+  const {aspect}=question;
+  if (aspect==='returns') return {title:symbol+' 的返回值',
+    steps:[contract.result ?? ('已核实的调用说明：'+contract.usage+' 本版资料尚未单独列出返回值约定。')]};
+  if (aspect==='demo') {
+    const example=reference.example;
+    const steps=example && example.includes(symbol+'(') ? ['```js\n'+example+'\n```'] :
+      ['已核实的签名是 `'+contract.signature+'`。本版接口资料尚缺可核对的调用示例。'];
+    if (example && reference.connectionGuide) {
+      const family=exampleFamily(symbol)!;
+      const label=display.connection?.name??exampleConnectionNames[family];
+      steps.push((display.connection?'连接名':'示例连接名')+' `'+label+'` 对应计算工程「数据源管理」里的「名称」。');
+    }
+    return {title:symbol+' 调用示例',steps};
+  }
+  const args=signatureParameters(contract.signature,symbol);
+  if (!args) return {title:symbol,steps:[contract.signature,contract.usage]};
+  const notes:Record<string,string>={};
+  if (exampleFamily(symbol)) notes.alias='字符串，填写计算工程「数据源管理」中保存的连接名称。';
+  if (contract.family==='redis') Object.assign(notes,{
+    key:'字符串，填写要操作的 Redis 键名。',field:'字符串，填写哈希键内的字段名。',value:'要写入的字符串值。',
+  });
+  if (contract.family==='sql') Object.assign(notes,{
+    timeoutMs:'数值，单位为毫秒。',sql:'要执行的 SQL 语句。',callback:contract.result,
+  });
+  if (contract.family==='math') Object.assign(notes,{
+    base:'底数。',exponent:'指数。',degrees:'以度为单位的角度。',decimals:'需要保留的小数位数。',numbers:'参与计算的数值数组。',
+  });
+  Object.assign(notes,contract.parameterNotes);
+  const describe=(index:number)=>{
+    const arg=args[index];
+    const status=arg.optional ? '可省略'+(arg.defaultValue?'，默认 '+arg.defaultValue:'') : '必填';
+    return '第 '+(index+1)+' 个参数 `'+arg.name+'`（'+status+'）。'+(notes[arg.name]??'');
+  };
+  if (aspect==='parameter') {
+    const index=question.position!==undefined ? question.position-1 : args.findIndex(arg=>arg.name===question.parameterName);
+    if (index<0 || index>=args.length) return {title:symbol,steps:[
+      '接口签名为 `'+contract.signature+'`，共 '+args.length+' 个参数。请核对所问的参数名称或位置。']};
+    return {title:symbol,steps:[describe(index),...(!notes[args[index].name]?[contract.usage]:[])]};
+  }
+  return {title:symbol+' 的参数',steps:['`'+contract.signature+'`',...args.map((_,i)=>describe(i)),
+    ...(!args.length?['此接口无需传参。']:args.some(arg=>!notes[arg.name])?[contract.usage]:[])]};
+}
+// end
+
+export function runtimeReference(kind: string, query: RuntimeQuery, display?: ExampleOptions) {
+// end
   if (!['period', 'request', 'calculation'].includes(kind))
     throw new HttpError(400, '请从计算工程查询它的运行接口');
   const layer = 'KF 3.6 计算运行态源码';
@@ -340,22 +445,45 @@ export function runtimeReference(kind: string, query: RuntimeQuery) {
         family,
         lines: ['当前选中的脚本宿主与该用法不符。请在对应的周期性或请求式脚本中核对。'],
       };
+    // modified by jinlong.feng at 2026-11-25 脚本示例工程内连接名
+    const exampleType = display && exampleFamily(query.symbol);
+    let signature = contract.signature, usage = contract.usage, example = contract.detail;
+    let connectionGuide: string | undefined;
+    if (exampleType) {
+      const connection = display?.connection;
+      const provider = display?.provider;
+      const label = connection?.name ?? exampleConnectionNames[exampleType];
+      const quoted = JSON.stringify(label);
+      const source = provider ? provider + ' 平台数据源' : '要使用的平台数据源';
+      connectionGuide = connection?.origin === 'saved'
+        ? '在计算工程的「数据源管理」中，这条连接已保存的「名称」是 `' + label + '`。'
+        : '在计算工程打开「数据源管理 → 新建」，在「数据源」中选择' + source + '。' +
+          (connection ? '按你指定的连接名，在「名称」填 ' : '例如，在「名称」填 ') + '`' + label + '`，保存。';
+      connectionGuide += ' 脚本第一个参数填写同一个名称 `' + quoted + '`。' +
+        (connection ? '' : '如果已有连接，用列表「名称」列里的实际值替换示例名。');
+      signature = signature.replace('(alias,', '(工程内连接名,');
+      usage = usage.replace(/\balias\b/g, '工程内连接名');
+      example = example?.replace(/\(alias(?=,)/g, () => '(' + quoted);
+    }
+    // end
     return {
       layer,
       state: 'contract',
       family,
       // modified by jinlong.feng at 2026-11-24 KF计算函数目录补全
       ...contractSummary(contract),
-      example: contract.detail,
+      // modified by jinlong.feng at 2026-11-25 脚本示例工程内连接名
+      signature, usage, example, connectionGuide,
       lines: [
         layer + ' · ' + contract.source,
-        contract.signature,
-        contract.usage,
+        ...(connectionGuide ? [connectionGuide] : []),
+        signature, usage,
         ...(contract.verification ? [
           '结果交付 · ' + contract.result,
           '操作影响 · ' + contract.effect,
           '验证状态 · 已核对源码，目标环境行为待验证。' + contract.verification.method + ' · ' + contract.verification.check,
-        ] : [contract.detail!, '示例中的工程参数需按当前方案填写，目标实例的实际结果另行核对。']),
+        ] : [example!, '示例中的工程参数需按当前方案填写，目标实例的实际结果另行核对。']),
+      // end
       ],
       // end
     };

@@ -2,18 +2,22 @@
 <script setup>
 import { ChatLineRound, Clock, EditPen, FolderOpened, Plus, ArrowRight, Fold } from '@element-plus/icons-vue';
 defineProps({ plans: Array, planId: String, chatId: String, busy: Boolean });
-const emit = defineEmits(['choose', 'create', 'history', 'collapse']);
+// modified by jinlong.feng at 2026-11-26 KF方案与对话管理
+const emit = defineEmits(['choose', 'create', 'history', 'collapse', 'manage']);
+// end
 </script>
 <template>
   <aside class="session-sidebar" aria-label="会话栏">
+<!-- modified by jinlong.feng at 2026-11-26 KF方案与对话管理 -->
     <button
       type="button"
       class="new-thread"
       :disabled="busy"
-      @click="emit('create', planId ? 'chat' : 'plan')"
+      @click="emit('create', 'chat')"
     >
       <EditPen />新建对话
     </button>
+<!-- end -->
     <div class="sidebar-heading">
       <span>个人方案</span
       ><button
@@ -28,7 +32,9 @@ const emit = defineEmits(['choose', 'create', 'history', 'collapse']);
     </div>
     <nav class="session-list" aria-label="个人方案和对话">
       <details v-for="plan in plans" :key="plan.id" :open="plan.id === planId">
-        <summary :title="plan.title">
+<!-- modified by jinlong.feng at 2026-11-26 KF方案与对话管理 -->
+        <summary :title="plan.title" @contextmenu.prevent.stop="emit('manage', $event, 'plans', plan)"
+          @click="!plan.chats.length && emit('choose', plan.id, '')">
           <ArrowRight class="chevron" /><FolderOpened /><span>{{ plan.title }}</span>
         </summary>
         <button
@@ -39,7 +45,9 @@ const emit = defineEmits(['choose', 'create', 'history', 'collapse']);
           :aria-current="chat.id === chatId ? 'page' : undefined"
           :title="chat.title"
           @click="emit('choose', plan.id, chat.id)"
+          @contextmenu.prevent.stop="emit('manage', $event, 'chats', chat)"
         >
+<!-- end -->
           <ChatLineRound /><span>{{ chat.title }}</span>
         </button>
       </details>

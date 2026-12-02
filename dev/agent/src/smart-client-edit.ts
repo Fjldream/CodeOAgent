@@ -1,0 +1,166 @@
+// modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
+// modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+import { generatePointEdit } from '../../ai-client/src/point-edit.mjs';
+// end
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { HttpError } from './shared.ts';
+// modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+import type { Center } from './center.ts';
+// modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+import { ClientError } from '../../ai-client/src/project-store.mjs';
+// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+import {validSourcePath as sourcePath} from '../../ai-client/src/project-assets.mjs';
+// end
+// end
+// end
+// modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+import { readFile } from 'node:fs/promises';
+const localFormFiles = ['src/KfLocalForm.vue','src/local-form.js'];
+// end
+
+type EditRequest = {
+// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+  file:string; source:string; selection:string; revision:string; message:string; workspace?:unknown;
+// end
+  // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+  history:{ role:string; text:string }[]; range?:{ start:number; end:number }; paths?:string[];
+  // end
+};
+// modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+type ModelEdit = (input:Record<string,unknown>) => Promise<{message:string; file?:string; source?:string; files?:Record<string,string>}>;
+// end
+const inProgress = new Set<string>();
+
+// modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+export async function editSmartClient(center:Center, token:string, owner:string, projectId:string, input:EditRequest,
+  // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+  model:string|undefined, generate?:ModelEdit, onDelta?:(text:string)=>void, signal?:AbortSignal) {
+  // end
+// end
+  if (!model) throw new HttpError(503,'此开发助手尚未启用模型。');
+  if (!input || typeof input.file !== 'string' || typeof input.source !== 'string' || Buffer.byteLength(input.source)>128000 ||
+      typeof input.message !== 'string' || !input.message.trim() || input.message.length>8000 ||
+      typeof input.revision !== 'string' || !/^[a-f0-9]{32}$/.test(input.revision) ||
+      typeof input.selection !== 'string' || input.selection.length>80 ||
+      !Array.isArray(input.history) || input.history.length>6 ||
+      input.history.some(t=>!['user','assistant'].includes(t?.role)||typeof t.text!=='string'||t.text.length>4000)) {
+    throw new HttpError(400,'改稿文件、消息或版本无效。');
+  }
+  // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+  const { range }=input;
+  if (input.paths !== undefined && (!Array.isArray(input.paths) || input.paths.length>48 || input.paths.some(p=>!sourcePath(p)))) {
+    throw new HttpError(400,'工程文件清单无效。');
+  }
+  // end
+  if (range !== undefined && (!range || !input.selection || !Number.isSafeInteger(range.start) ||
+      !Number.isSafeInteger(range.end) || range.start<0 || range.end<=range.start || range.end>input.source.length)) {
+    throw new HttpError(400,'改稿选区无效。');
+  }
+  async function verify() {
+    const project = await center.call(token,'/ai-client/projects/'+encodeURIComponent(projectId));
+    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+    const pendingFile = project?.template === 2 && sourcePath(input.file) && input.paths?.includes(input.file);
+    if (project?.projectId!==projectId || !project.files || !(Object.hasOwn(project.files,input.file) || pendingFile)) {
+    // end
+      throw new HttpError(404,'当前账号无可改稿的目标文件。');
+    }
+    if (project.revision!==input.revision) throw new HttpError(409,'草稿版本已更新，请重新打开工程。');
+    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+    return project;
+    // end
+  }
+  // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+  const project = await verify();
+  // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+  signal?.throwIfAborted();
+  // end
+  // end
+  if (inProgress.has(owner) || inProgress.size>=4) throw new HttpError(429,'智能客户端改稿正在进行，请稍后重试。');
+  inProgress.add(owner);
+  try {
+    if (!generate) {
+      const { configuredChat } = await import('../../ai-client/src/chat.mjs');
+      generate = configuredChat({
+        PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, KF_AI_ENABLE_CHAT:'true',
+        KF_MODEL_BASE_URL:process.env.KF_MODEL_BASE_URL, KF_MODEL_ID:model, KF_MODEL_API_KEY:process.env.KF_MODEL_API_KEY,
+        KF_OPENCODE_BINARY:process.env.KF_OPENCODE_BINARY || fileURLToPath(new URL('../node_modules/opencode-ai/bin/opencode.exe',import.meta.url)),
+      });
+    }
+    if (!generate) throw new HttpError(503,'智能客户端改稿未启用。');
+// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+    if (input.workspace !== undefined) {
+      const { generateWorkspaceEdit } = await import('../../ai-client/src/workspace-edit.mjs');
+      const edit = await generateWorkspaceEdit(generate,input,project,onDelta,signal);
+      await verify();
+      signal?.throwIfAborted();
+      return {...edit,projectId,revision:input.revision,model,requestId:randomUUID()};
+    }
+    const source = range ? input.source.slice(range.start,range.end) : input.source;
+// end
+    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+    const projectMode = project.template === 2 && input.file === 'src/App.vue' && !input.selection;
+    const paths = [...new Set([...Object.keys(project.files), ...(input.paths || [])])];
+    // modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+    const missingFormFiles = localFormFiles.filter(path => !paths.includes(path));
+    const canAddForm = projectMode && missingFormFiles.length > 0 && missingFormFiles.every(missing =>
+      !paths.some(existing => existing.toLowerCase() === missing.toLowerCase()));
+    const availablePaths = canAddForm ? [...paths,...missingFormFiles] : paths;
+    // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+    // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+    // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+    const edit = await generatePointEdit(generate, {name:project.name,message:input.message,file:input.file,source,selection:input.selection,history:input.history,fragment:!!range,projectMode,paths:availablePaths,...(onDelta && {onDelta}),signal}, project, input.source, range);
+    signal?.throwIfAborted();
+    // end
+    // end
+    // end
+    // end
+    // end
+    await verify();
+    const receipt = {projectId,revision:input.revision,model,requestId:randomUUID(),message:edit.message};
+    if (edit.source===undefined) return receipt;
+    if (edit.file!==input.file || typeof edit.source!=='string' || !edit.source.trim()) throw new HttpError(502,'模型未返回所选文件的有效源码。');
+    const updated = range ? input.source.slice(0,range.start)+edit.source+input.source.slice(range.end) : edit.source;
+    if (Buffer.byteLength(updated)>128000) throw new HttpError(422,'模型改稿超过单个文件大小限制。');
+    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+    // modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+    const generatedSources = [updated,...Object.values(edit.files || {})];
+    const usesProvidedForm = canAddForm && generatedSources.some(content =>
+      typeof content === 'string' && /\bfrom\s*['"](?:\.{1,2}\/|@\/)(?:\.\.\/)*KfLocalForm\.vue['"]/.test(content));
+    if (edit.files !== undefined || usesProvidedForm) {
+      if (usesProvidedForm && edit.files === undefined) edit.files = {};
+      // end
+      if (!projectMode || !edit.files || typeof edit.files !== 'object' || Array.isArray(edit.files)) throw new HttpError(422,'改稿文件清单无效。');
+      const additions = Object.entries(edit.files);
+      const existing = new Set(paths.map(p=>p.normalize('NFC').toLowerCase()));
+      for (const [path, content] of additions) {
+        const key = path.normalize('NFC').toLowerCase();
+        if (!sourcePath(path) || !/^src\/(components|pages)\/.+\.vue$/.test(path) || existing.has(key) ||
+            typeof content !== 'string' || !content.trim() || Buffer.byteLength(content)>128000) {
+          throw new HttpError(422,'生成结果包含重名或无效的组件文件。');
+        }
+        existing.add(key);
+      }
+      // modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
+      if (usesProvidedForm) {
+        edit.files = { ...edit.files };
+        for (const path of missingFormFiles) {
+          edit.files[path] = await readFile(new URL('../../ai-client/blank/'+path,import.meta.url),'utf8');
+          existing.add(path.toLowerCase());
+        }
+      }
+      if (existing.size > 48 || Buffer.byteLength(JSON.stringify(edit.files))+Buffer.byteLength(updated)>420000) throw new HttpError(422,'生成结果超出工程大小。');
+      // end
+      return {...receipt,file:input.file,source:updated,files:edit.files};
+    }
+    return {...receipt,file:input.file,source:updated};
+    // end
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+    if (error instanceof ClientError) throw new HttpError(error.status,error.message);
+    // end
+    throw new HttpError(502,'OpenCode 未能完成智能客户端改稿，请重试。');
+  } finally { inProgress.delete(owner); }
+}
+// end

@@ -1,0 +1,121 @@
+// modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
+// Read only displayable string fields. An unfinished document is never an edit receipt.
+export function editPreview(raw, file) {
+  const blocks = [];
+  let message = '';
+  const frames = [];
+  const tokens = /"(?:[^"\\]|\\[\s\S])*(?:"|\\?$)|[\[\]{}:,]/g;
+  function pathFor(frame) {
+    return frame ? [...frame.path, frame.array ? frame.index : frame.key] : [];
+  }
+  for (const token of raw.matchAll(tokens)) {
+    const value = token[0], frame = frames.at(-1);
+    if (value === '{' || value === '[') {
+      frames.push({path:pathFor(frame), array:value === '[', index:0, key:null, readingKey:value === '{'});
+    } else if (!frame) continue;
+    else if (value === '}' || value === ']') frames.pop();
+    else if (value === ',') { frame.index++; frame.readingKey = !frame.array; }
+    else if (value === ':') frame.readingKey = false;
+    else {
+      let decoded;
+      try { decoded = JSON.parse(value); }
+      catch {
+        // Drop an unfinished escape (including a partial Unicode escape) at the chunk boundary.
+        let end = value.length;
+        while (end > 1 && end >= value.length - 6) {
+          try { decoded = JSON.parse(value.slice(0,end) + '"'); break; } catch { end--; }
+        }
+      }
+      if (typeof decoded !== 'string') continue;
+      if (frame.readingKey) { frame.key = decoded; continue; }
+      const path = pathFor(frame);
+      if (path.length === 1 && path[0] === 'message') message = decoded;
+      else if (path.length === 1 && path[0] === 'source') blocks.push({file,code:decoded});
+      else if (path.length === 2 && path[0] === 'files' && typeof path[1] === 'string' && path[1]) blocks.push({file:path[1],code:decoded});
+      else if (path.length === 3 && path[0] === 'changes' && path[2] === 'after') blocks.push({file,code:decoded});
+    }
+  }
+  return {message,blocks};
+}
+
+export async function requestStreamedEdit(url, token, data, signal, onDelta) {
+  // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+  signal?.throwIfAborted();
+  const editId = Array.from(crypto.getRandomValues(new Uint8Array(16)),n => n.toString(16).padStart(2,'0')).join('');
+  let cancellation;
+  function stop() {
+    cancellation = fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',
+      headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
+      body:JSON.stringify({stopEdit:editId}),signal:AbortSignal.timeout(8000)})
+      .then(response => response.body?.cancel()).catch(() => {});
+  }
+  signal?.addEventListener('abort',stop,{once:true});
+  try {
+    return await readEditStream(url,token,{...data,editId},signal,onDelta);
+  } finally {
+    signal?.removeEventListener('abort',stop);
+    await cancellation;
+    signal?.throwIfAborted();
+  }
+}
+
+async function readEditStream(url, token, data, signal, onDelta) {
+  // end
+  const response = await fetch(url, {method:'POST', credentials:'same-origin', cache:'no-store', signal,
+    headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json', Accept:'application/x-ndjson'},
+    body:JSON.stringify(data)});
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result || (result.errorCode !== undefined && result.errorCode !== 0)) {
+      throw Error(result?.message || result?.error || '改稿请求失败（HTTP ' + response.status + '）。');
+    }
+    return result.errorCode === 0 ? result.data : result;
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+  let pending = '', raw = '', timer, result, previewFile = data.file;
+// end
+  function receive(line) {
+    const event = JSON.parse(line);
+    if (result) throw Error('改稿回执后收到额外数据。');
+    // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+    if (event.type === 'error') {
+      const error = Error(event.message || '模型请求失败。');
+      if (event.status === 504) error.name = 'TimeoutError';
+      throw error;
+    }
+    // end
+    if (event.type === 'result') {
+      if (typeof event.result?.message !== 'string') throw Error('改稿回执缺少回复正文。');
+      result = event.result;
+      return;
+    }
+    if (event.type === 'stage' && typeof event.file === 'string') {
+      clearTimeout(timer); timer = undefined; raw = ''; previewFile = event.file;
+      onDelta?.({message:'',blocks:[],file:previewFile});
+      return;
+    }
+    if (event.type !== 'delta' || typeof event.delta !== 'string') throw Error('模型增量格式无效。');
+    raw += event.delta;
+    if (raw.length > 260000) throw Error('模型回复超出大小限制。');
+    if (!timer) timer = setTimeout(() => { timer = undefined; onDelta?.(editPreview(raw,previewFile)); }, 60);
+  }
+  try {
+    for (;;) {
+      const {value,done} = await reader.read();
+      if (done) break;
+      const lines = (pending + value).split('\n');
+      pending = lines.pop();
+      if (pending.length > 3000000) throw Error('改稿回执过大。');
+      for (const line of lines) if (line.trim()) receive(line);
+    }
+    if (pending.trim()) receive(pending);
+    if (!result || typeof result.message !== 'string') throw Error('模型回复中断，未收到完整改稿。');
+    return result;
+  } finally {
+    clearTimeout(timer);
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+// end

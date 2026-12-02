@@ -1,6 +1,5 @@
 <script setup>
 import { useI18n } from 'vue-i18n';
-import { Search } from '@element-plus/icons-vue';
 import { ElMessage, genFileId } from 'element-plus';
 import { useConfirm } from '@/composables/useConfirm.js';
 import { batchZIPDownloadHandle } from '@/utils/importExportUtils.js';
@@ -36,6 +35,9 @@ import SetProjectDialog from '@/views/Main/ClientView/ClientDialogView/SetProjec
 import ShareEngineerDialog from '@/views/Main/MainDialogView/ShareEngineerDialog.vue';
 
 const { t } = useI18n();
+// modified by jinlong.feng at 2026-12-01 KF AI客户端开发态入口
+const aiClientEnabled = import.meta.env.VITE_KF_AI_CLIENT_ENABLED === 'true';
+// end
 const mainLeftMenusStore = useMainLeftMenusStore();
 const clientMenuStore = useClientMenuStore();
 const userListStore = useUserListStore();
@@ -402,14 +404,18 @@ const shareConfirm = async (editInfo) => {
 </script>
 
 <template>
-  <header class="toolbar">
-    <div class="button">
+  <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
+  <ProjectListToolbar v-model="searchKeyword" @refresh="refreshData">
       <el-button type="primary" @click="createDialog">
         <el-icon class="mr-5">
           <IEpCirclePlus />
         </el-icon>
         {{ t('buildProject') }}
       </el-button>
+      <!-- modified by jinlong.feng at 2026-12-01 KF AI客户端开发态入口 -->
+      <el-button v-if="aiClientEnabled && router.hasRoute('client-ai-workbench')"
+        @click="router.push({ name: 'client-ai-workbench' })">AI 客户端</el-button>
+      <!-- end -->
       <el-button :disabled="!selectRows.length" type="danger" @click="deleteClient(selectRows)">
         <el-icon class="mr-5">
           <IEpDelete />
@@ -475,27 +481,13 @@ const shareConfirm = async (editInfo) => {
         </el-icon>
         {{ t('unpublish') }}
       </el-button>
-    </div>
-    <div class="search-box">
-      <el-input
-        v-model="searchKeyword"
-        :placeholder="t('plsInputKeywordSearch')"
-        :suffix-icon="Search"
-        class="search-input"
-        clearable
-        size="default"
-      />
-      <el-button style="width: 36px" @click="refreshData">
-        <el-icon class="mr-5">
-          <IEpRefresh />
-        </el-icon>
-      </el-button>
-    </div>
-  </header>
+  </ProjectListToolbar>
+  <!-- end -->
+  <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
   <CustomStyleTable
     :max-height="maxHeight"
     :tableData="filterData"
-    class="layout-card table-custom"
+    class="layout-card table-custom project-list-table"
     @selectionChange="handleSelectionChange"
     @tableRowDBClick="tableRowDBClick"
   >
@@ -591,6 +583,7 @@ const shareConfirm = async (editInfo) => {
       </template>
     </el-table-column>
   </CustomStyleTable>
+  <!-- end -->
   <component
     :is="activeDialogComponent"
     v-if="dialogVisible"
@@ -611,24 +604,6 @@ const shareConfirm = async (editInfo) => {
   height: 2em;
 }
 
-.toolbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap; // 小屏自动换行
-  margin-bottom: 20px;
-  gap: 12px;
-
-  .button {
-    display: flex;
-    flex-wrap: wrap; // 按钮自动换行
-    gap: 0px; // 按钮之间的间距
-    .el-button {
-      border-radius: 4px;
-    }
-  }
-}
-
 .operate-button {
   .el-button {
     width: 48px;
@@ -643,15 +618,4 @@ const shareConfirm = async (editInfo) => {
   }
 }
 
-.search-box {
-  min-width: 260px;
-  margin-top: 8px;
-  @media screen and (min-width: 768px) {
-    margin-top: 0;
-  }
-
-  .search-input {
-    width: 260px;
-  }
-}
 </style>

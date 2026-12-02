@@ -1,0 +1,28 @@
+{
+  "name": "kf-client-workbench",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@codingame/monaco-vscode-api": "41.0.0",
+    "@codingame/monaco-vscode-configuration-service-override": "41.0.0",
+    "@codingame/monaco-vscode-css-default-extension": "41.0.0",
+    "@codingame/monaco-vscode-explorer-service-override": "41.0.0",
+    "@codingame/monaco-vscode-files-service-override": "41.0.0",
+    "@codingame/monaco-vscode-html-default-extension": "41.0.0",
+    "@codingame/monaco-vscode-javascript-default-extension": "41.0.0",
+    "@codingame/monaco-vscode-language-pack-zh-hans": "41.0.0",
+    "@codingame/monaco-vscode-languages-service-override": "41.0.0",
+    "@codingame/monaco-vscode-markers-service-override": "41.0.0",
+    "@codingame/monaco-vscode-textmate-service-override": "41.0.0",
+    "@codingame/monaco-vscode-theme-defaults-default-extension": "41.0.0",
+    "@codingame/monaco-vscode-theme-service-override": "41.0.0",
+    "@codingame/monaco-vscode-workbench-service-override": "41.0.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.3"
+  }
+}

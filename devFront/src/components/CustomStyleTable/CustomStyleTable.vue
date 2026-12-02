@@ -4,6 +4,9 @@ import { useI18n } from 'vue-i18n';
 
 const { t } = useI18n();
 const props = defineProps({
+  // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
+  emptyText: String,
+  // end
   tableData: {
     type: Array,
     default: () => [],
@@ -271,11 +274,13 @@ defineExpose({
 
 <template>
   <div :style="cssVar" class="table-container">
+    <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
     <el-table
       ref="tableRef"
       v-loading="loading"
       :class="tableClass"
       :data="displayTableData"
+      :empty-text="emptyText"
       :span-method="handleSpanMethod"
       :element-loading-text="t('tableLoading')"
       :highlight-current-row="showHighlight"
@@ -299,6 +304,7 @@ defineExpose({
     >
       <slot name="default"></slot>
     </el-table>
+    <!-- end -->
     <el-pagination
       v-if="showPagination"
       :background="false"
@@ -315,6 +321,11 @@ defineExpose({
 </template>
 
 <style lang="scss" scoped>
+/* modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 */
+.project-list-table :deep(.el-table__body .el-table__row) { height: 60px; }
+.project-list-table :deep(.el-table__cell .name-class),
+.project-list-table :deep(.el-table__cell .time-class) { white-space: nowrap; }
+/* end */
 .table-container {
   display: flex;
   height: var(--table-content__height);

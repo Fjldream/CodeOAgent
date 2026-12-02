@@ -163,44 +163,35 @@ test('完成口径后直接交付，禁止重复查配置且不消耗新模型�
 });
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算需求确认校验
-import {reviewConstraints, reviewDiagnostics} from '../src/review-constraints.ts';
-import {invokeQueryTool} from '../src/opencode.ts';
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
 const dictionary = new Map(['Volume','Volume2','余量','A.B','$Year'].map((name,i)=>['@variable:'+i,{kind:'variable',name}]));
 const requestReview={hosts:['request'],inputs:[],outputs:['@variable:1'],functions:['@function:ab'],missing:'',policy:'口径'};
-test('按完整对象名跟踪写回目标，用户补口径后保留，明确改口后切换',()=>{
-  const first=reviewConstraints('请求式脚本读取 Volume，写回变量 Volume2，复用已有函数。',dictionary);
-  assert.deepEqual(first.outputs,['@variable:1']);assert.deepEqual(first.hosts,['request']);
-  assert.deepEqual(reviewDiagnostics(requestReview,first),[]);
-  const next=reviewConstraints('最低值取零。',dictionary,first);
-  assert.deepEqual(next,first);
-  assert.ok(reviewDiagnostics({...requestReview,outputs:['@variable:4'],missing:'单位？'},next).length);
-  const changed=reviewConstraints('改成保存在「余量」。',dictionary,next);
-  assert.deepEqual(changed.outputs,['@variable:2']);
-  assert.ok(reviewDiagnostics(requestReview,changed).length);
-  assert.deepEqual(reviewConstraints('保存在 A.B。',dictionary).outputs,['@variable:3']);
-  assert.deepEqual(reviewConstraints('同时写回 Volume、Volume2',dictionary).outputs,['@variable:0','@variable:1']);
+import {decisionDiagnostics,reviewGate} from '../src/review-constraints.ts';
+test('模型可依据原话选择复用、明确排除或自行决定，新轮允许撤销旧决定',()=>{
+  const previous={use:'required' as const,quote:'交给已登记的转换函数'};
+  assert.deepEqual(decisionDiagnostics(previous,previous.quote,undefined,['@function:ab'],''),[]);
+  const decision={use:'excluded' as const,quote:'这次直接算，别调用工程函数'};
+  assert.deepEqual(decisionDiagnostics(decision,decision.quote,previous,[],''),[]);
+  assert.deepEqual(decisionDiagnostics(decision,'只改秒数，其余沿用',decision,[],''),[]);
+  assert.ok(decisionDiagnostics({...decision,quote:'编造的原话'},'只改秒数',previous,[],'').length);
+  assert.deepEqual(decisionDiagnostics({use:'unspecified',quote:''},'计算有效值',undefined,[],''),[]);
 });
-test('复用已有函数不新增宿主，可以明确要求同时新建函数和调用脚本',()=>{
-  const c=reviewConstraints('生成请求式计算脚本，复用已启用的函数，参考已有周期性脚本。',dictionary);
-  assert.deepEqual(c.hosts,['request']);assert.ok(c.reuseOnly);
-  assert.ok(reviewDiagnostics({...requestReview,hosts:['request','customFunction']},c).length);
-  const create=reviewConstraints('新建自定义函数，生成周期性脚本和请求式脚本。',dictionary);
-  assert.deepEqual(new Set(create.hosts),new Set(['period','request','customFunction']));
-  assert.deepEqual(reviewDiagnostics({...requestReview,hosts:create.hosts,functions:[]},create),[]);
+test('工具诊断重复或与原话冲突时停止，同一轮允许一次有效纠正',()=>{
+  const first=reviewGate();
+  assert.equal(first(['函数引用不可读'],'原话')?.status,'revise');
+  assert.equal(first([], '原话'),undefined);
+  const gate=reviewGate();
+  gate(['第一个事实','第二个事实'],'按表达式计算');
+  const stop=gate(['第二个事实','第一个事实'],'按表达式计算');
+  assert.equal(stop?.status,'conflict');assert.match(stop!.reason!,/按表达式计算.*第一个事实/s);
+  const disagreement=reviewGate();disagreement(['引用不可用'],'保留变量');
+  assert.match(disagreement([], '保留变量','需求明确要求保留该对象')!.reason!,/引用不可用.*明确要求/);
 });
-test('错误返回匿名诊断，只在模型重新选对后完成清单',async()=>{
-  const c=reviewConstraints('生成请求式脚本，写入 Volume2，调用已有函数。',dictionary);
-  const run:any={tools:1,observations:{prepare_solution_script:{status:'needs-review'}},inspect:async(_n,r)=>{
-    const diagnostics=reviewDiagnostics(r,c);
-    return diagnostics.length?{status:'revise',diagnostics}:{status:'awaiting-confirmation'};
-  }};
-  const wrong=await invokeQueryTool(run,'review_solution_script',{...requestReview,outputs:['@variable:4'],hosts:['request','customFunction']} as any);
-  assert.equal(wrong.status,'revise');assert.match(wrong.diagnostics.join(' '),/@variable:1/);
-  assert.doesNotMatch(JSON.stringify(wrong),/Volume|\$Year/);
-  assert.equal(canUseTool(run,'check_script_drafts'),false);
-  const corrected=await invokeQueryTool(run,'review_solution_script',requestReview as any);
-  assert.equal(corrected.status,'awaiting-confirmation');assert.equal(canUseTool(run,'review_solution_script'),false);
+test('选区引用与模型提交的函数决定不一致时给出可定位的诊断',()=>{
+  const d={use:'excluded' as const,quote:'由周期正文独立完成'};
+  assert.match(decisionDiagnostics(d,d.quote,undefined,['@function:a'],'')[0],/functions/);
 });
+// end
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算需求确认校验
 test('源码仅提及目标或函数不算写回和调用',async()=>{
@@ -210,11 +201,10 @@ test('源码仅提及目标或函数不算写回和调用',async()=>{
 });
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算需求确认校验
-test('点名的目标不存在时允许追问，禁止任意替换后确认',()=>{
-  const unknown=reviewConstraints('结果写回 MissingBuffer',dictionary);
-  assert.ok(reviewDiagnostics(requestReview,unknown).length);
-  assert.deepEqual(reviewDiagnostics({...requestReview,outputs:[],missing:'请核对缓存变量。'},unknown),[]);
-  assert.deepEqual(reviewDiagnostics(requestReview,reviewConstraints('改为写回 Volume2',dictionary,unknown)),[]);
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+test('历史清单仍可读取，当前工具提交需要模型说明函数决定',()=>{
+  assert.ok(decisionDiagnostics(undefined,'',undefined,[],'').length);
+  assert.deepEqual(decisionDiagnostics({use:'required',quote:'用已有方法'},'用已有方法',undefined,[],'引用未登记，需核对'),[]);
 });
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算需求确认校验
@@ -236,7 +226,10 @@ test('已交付任务可从关联入口改口；旧确认不能授权修订版',
   const before={...requestReview,outputs:['@variable:0'],policy:'上限取整'};
   const prior={phase:'delivered',review:before,fingerprint:'old',anchor:'a',target:'p'};
   const revised={...requestReview,retained:'沿用输入与回包',retired:'旧的取整规则',policy:'新规则'};
-  assert.ok(isAmendment('改一下计算口径'));
+  // modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+  assert.ok(isAmendment('按刚说的新要求', 'amend'));
+  assert.equal(isAmendment('我的项目名是改动统计', 'new'),false);
+  // end
   assert.equal(selectTarget(flow,ctx('collection','x'),prior as any,true),'p');
   assert.equal(confirmed('确认生成',prior as any,prior as any),false);
   const info={base:before,baseRun:'one'};
@@ -244,7 +237,6 @@ test('已交付任务可从关联入口改口；旧确认不能授权修订版',
   assert.deepEqual(amendmentDiagnostics(revised,info),[]);
   const text=reviewText(revised,{bindings:new Map([...dictionary,['@function:ab',{name:'计算函数'}]])} as any,info);
   for(const expected of ['沿用输入与回包','旧的取整规则','停止写入：Volume','改为写入：Volume2','当前有效口径'])assert.ok(text.includes(expected));
-  assert.deepEqual(reviewConstraints('写回目标从 Volume 改为 Volume2，其他沿用。',dictionary,reviewConstraints('写回 Volume',dictionary)).outputs,['@variable:1']);
 });
 test('修订版禁止额外写回未确认的旧变量，包括直接实名和全局对象别名',async()=>{
   const {missingReviewRefs}=await import('../src/solution-script.ts');
@@ -441,5 +433,16 @@ test('确认、追问与变更的自然语言字段均展开有权名称，未�
   assert.ok(!rendered.includes('@variable:'));
   assert.equal(reviewNameDiagnostics(review,new Set(current.bindings.keys())).length,0);
   assert.equal(reviewNameDiagnostics(review,new Set(['@variable:b'])).length,1);
+});
+// end
+
+// modified by jinlong.feng at 2026-11-24 KF函数依赖语义核对
+test('重复诊断关闭当前工具并结束模型轮次',async()=>{
+  const {relay}=await import('../src/opencode.ts');
+  const run:any={tools:3,requests:2,observations:{prepare_solution_script:{status:'needs-review'},review_solution_script:{status:'conflict'}}};
+  assert.equal(canUseTool(run,'review_solution_script'),false);
+  let text='';
+  await relay(run,{}, {writeHead(){},end(chunk:string){text=chunk;}},{url:'https://unused.invalid',model:'test',key:''});
+  assert.match(text,/\[\[review_solution_script\]\]/);assert.equal(run.requests,2);
 });
 // end

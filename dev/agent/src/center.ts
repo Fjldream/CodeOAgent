@@ -12,6 +12,9 @@ import { controlKind, selectedControls } from './page-trace.ts';
 // end
 import { controlInputs } from './page-trace.ts';
 // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
+// modified by jinlong.feng at 2026-12-01 对象核对与交付验收
+import {matchApp,type AppTarget} from './runtime.ts';
+// end
 import { appObservations, permittedInstances } from './runtime.ts';
 // end
 const projectTypes = {
@@ -198,7 +201,7 @@ export class Center {
     await this.require(token, context);
     return screenTargets(data, context, user.userName);
   }
-  async runtime(token: string, context: Context, browserObservation?: unknown, editorObservation?: unknown) {
+  async runtime(token: string, context: Context, browserObservation?: unknown, editorObservation?: unknown, target?:AppTarget) {
     // end
     await this.require(token, context);
     if (context.kind === 'general') throw new HttpError(400, '请先选择工程');
@@ -210,7 +213,11 @@ export class Center {
             app.projectId === context.projectId && app.projectType === type && app.canOperate === true,
         )
       : [];
-    const appIds = matches.slice(0, 24).map((app: any) => app.appId);
+// modified by jinlong.feng at 2026-12-01 对象核对与交付验收
+    const resolved=target && matchApp(target,permittedInstances(data,context,type));
+    const appIds=resolved ? (resolved.selected?[resolved.selected.appId]:[]) : matches.slice(0,24).map((app:any)=>app.appId);
+// end
+
     const status = appIds.length
       ? await this.call(token, '/opscenter/api/v1/displayAppListStatus', {}, { appIds })
       : [];
@@ -220,6 +227,9 @@ export class Center {
     });
     // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
     const publications = new Set<string>();
+    // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+    let publishedResourceVisible = false;
+    // end
     // end
     const versions = new Set<string>();
     walk(files?.projectResource, (row) => {
@@ -230,6 +240,9 @@ export class Center {
         const version = row.projectVersion || row.version;
         // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
         if (row.canOperate === false) return;
+        // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+        publishedResourceVisible = true;
+        // end
         if (typeof version === 'string') {
           versions.add(version);
           publications.add(
@@ -241,7 +254,11 @@ export class Center {
     });
     // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
     let apps = appObservations(data, status, context, type);
+// modified by jinlong.feng at 2026-12-01 对象核对与交付验收
+    if(resolved)apps=apps.filter(a=>a.appId===resolved.selected?.appId && a.nodeId===resolved.selected.nodeId);
     let screen, sample;
+// end
+
     if (context.kind === 'page' && context.control) {
       const file = await this.call(token, '/client/batchGetPageFile', {
         projectId: context.projectId,
@@ -268,13 +285,29 @@ export class Center {
       );
     }
     // end
+// modified by jinlong.feng at 2026-12-01 对象核对与交付验收
+    let targetIssue:string|undefined;
+    let candidates:ReturnType<typeof permittedInstances>=[];
+    if(target){
+      const fresh=matchApp(target,await this.runtimeAccess(token,context));
+      if(!fresh.selected || !resolved?.selected || fresh.selected.appId!==resolved.selected.appId || fresh.selected.nodeId!==resolved.selected.nodeId){
+        apps=[];screen=undefined;targetIssue=fresh.message;candidates=fresh.matches;
+      } else if(!apps.length){screen=undefined;targetIssue='已定位 App「'+target.app+'」（节点 '+fresh.selected.nodeId+'），尚无该实例的部署与进程回执。';candidates=[fresh.selected];}
+    }
+// end
     const result = {
+// modified by jinlong.feng at 2026-12-01 对象核对与交付验收
+      targetIssue,candidates,verifiedTarget:target && !targetIssue ? resolved?.selected : undefined,
+// end
       id: randomUUID(),
       at: new Date().toISOString(),
       source: 'fileResourceData / opsResourceData / displayAppListStatus',
       publishedVersions: [...versions],
       // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
       publications: [...publications],
+      // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+      publishedResourceVisible,
+      // end
       apps,
       screen,
       gaps: [

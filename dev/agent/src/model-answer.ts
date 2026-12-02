@@ -2,17 +2,74 @@
 import { HttpError } from './shared.ts';
 import { guideBasis, knownBasis, parseGuidance, renderGuidance, type Guidance } from './next-step.ts';
 import type { QueryTool } from './query-tools.ts';
+// modified by jinlong.feng at 2026-11-26 方案分支续问复核
+import {planningExcerpt} from './authoring-intent.ts';
+// end
 
 export type AnswerSource = {
+  // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
+  workset?: import('./engineering-view.ts').Workset;
+  engineeringRead?: true;
+  // end
+// modified by jinlong.feng at 2026-11-27 通用对话续问与完整交付
+  dialogueNote?:import('./dialogue-answer.ts').DialogueNote;
+  queryState?:{tool:string;status:string;at:string};
+// end
+
+// modified by jinlong.feng at 2026-11-27 统一出口逐项交付复核
+// modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
+  collectionFact?: import('./collection-facts.ts').CollectionFact;
+// end
+  finalChecks?:{quote:string;format:string;status:string}[];
+// end
   kind: 'model-text' | 'model-guide' | 'model-facts' | 'local' | 'system' | 'legacy' | 'legacy-composed';
+// modified by jinlong.feng at 2026-11-25 方案层逐轮意图与取证
+// modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
   model?: string;
+  planningContext?:string;
+  workspaceAction?:import('./plan-background.ts').WorkspaceAction;
+// end
+  delivery?: import('./authoring-intent.ts').Delivery;
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+  question?:string;
+  projectId?:string;
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+  answerEntry?:import('./shared.ts').Context['kind'];
+  guide?:import('./skills.ts').GuideTopic;
+// end
+  object?:string;
+  parts?:AnswerSource[];
+  trace?:{tool:string;outcome:string}[];
+  // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
+  deliveryReview?:{items:string[];host:string;complete:boolean;corrections:string[][]};
+  // end
+  evidenceId?:string;
+  contextTurns?:number[];
+// end
+  receipt?: import('./authoring-intent.ts').Receipt;
+// end
+  // modified by jinlong.feng at 2026-12-01 二维控件样式操作指导
+  // modified by jinlong.feng at 2026-12-01 二维控件通用配置指导
+  editorFields?: string[];
+  // end
+  editorStyle?: import('./editor-style-guide.ts').StyleTopic;
+  // end
   tools?: string[];
   basis?: string[];
 // modified by jinlong.feng at 2026-11-23 KF跨轮任务记忆
   pendingClarification?: boolean;
 // end
   continuity?: string;
+  // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+  planningHistory?: string[];
+  // end
+// modified by jinlong.feng at 2026-11-27 工程变量脚本按需交付
+  variableSamples?:{value:unknown;response:unknown}[];
+// end
   check?: 'model-review' | 'verified-reference' | 'review-correction' | 'retrospective';
+  // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+  roadmapReview?: 'approved' | 'incomplete' | 'unavailable';
+  // end
 };
 // modified by jinlong.feng at 2026-11-23 KF跨轮任务记忆
 type FactKey = QueryTool | `history:${QueryTool}` | 'task_memory';
@@ -33,8 +90,20 @@ export function sourceTitle(source: AnswerSource) {
       if (source.basis?.includes('check_script_drafts')) return model + ' · 模型编写 · KF 静态校验';
       // end
       return model + ' · 引用 KF 查询';
+// modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
     case 'local':
+      // modified by jinlong.feng at 2026-12-01 二维选区属性问答
+      // modified by jinlong.feng at 2026-12-01 二维控件样式操作指导
+      // modified by jinlong.feng at 2026-12-01 二维控件通用配置指导
+      if (source.tools?.includes('guide_editor_config')) return 'KF 二维编辑器 · 控件配置';
+      // end
+      if (source.tools?.includes('guide_editor_style')) return 'KF 二维编辑器 · 样式配置';
+      // end
+      if (source.tools?.includes('read_editor_properties')) return 'KF 二维编辑器 · 当前属性面板';
+      // end
+      if (source.workspaceAction && !['alarm-status','alarm-inventory','collection-guide'].includes(source.workspaceAction)) return 'KF 个人方案';
       return 'KF 本机 · 只读查询';
+// end
     case 'system':
       return model ? 'KF 服务提示 · ' + model + ' 未交付答复' : 'KF 助手服务 · 状态提示';
     case 'legacy-composed':
@@ -66,6 +135,10 @@ export function clarificationQuestion(draft: string): string | undefined {
   return question;
 }
 // end
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+import {allowsTool,primaryEvidence,primaryTool} from './turn-policy.ts';
+import type {Delivery} from './authoring-intent.ts';
+// end
 export async function resolveModelAnswer(
   draft: string,
   facts: ToolText,
@@ -77,13 +150,115 @@ export async function resolveModelAnswer(
   requiredFact?: FactKey,
 // end
 
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+  // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+  // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+  contract?: {kind:Delivery;entry:string;referenceOnly?:boolean;systemRoadmap?:boolean;planContinuation?:boolean},
+  // end
+  // end
+// end
 ): Promise<Result> {
+  // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
+  // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+  if (contract?.kind === 'plan-design' && (contract.systemRoadmap || contract.planContinuation)) {
+  // end
+    const material = facts.plan_solution;
+    if (!tools.includes('plan_solution') || !material)
+      throw new HttpError(422, '本轮尚未取得有权使用的 KF 方案规划资料。');
+    // The chat already renders the verified tool attribution alongside the answer.
+    // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+    const customerText = (text:string) => text.replace(
+      /^(?:[ \t]*(?:#{1,6}[ \t]+|\*\*)?(?:资料来源|依据来源|参考资料)(?:\*\*)?[：:]?[ \t]*\r?\n(?:[ \t]*\r?\n)*)?[ \t]*\[\[(?:kf_)?plan_solution\]\][ \t]*\r?$/gm, ''
+    ).trim();
+    // end
+    let candidate = customerText(draft);
+    let fallbackReason: 'incomplete' | 'unavailable' = 'incomplete';
+    for (const repair of [false, true]) {
+      let verdict;
+      try {
+        verdict = decode(await review(candidate, ['plan_solution'], repair));
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.status !== 502) throw error;
+        fallbackReason = 'unavailable';
+        break;
+      }
+      const paragraphCount = candidate.split(/\n\s*\n/).length;
+      // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+      const coverage = contract.planContinuation ? ['choice','input','goal','next'] : ['purpose','input','implementation','acceptance'];
+      const references = coverage.map(key => verdict?.coverage?.[key]);
+      // end
+      if (verdict?.kind === 'approve' && candidate.length <= 14000 && !/^\s*[\[{]/.test(candidate) &&
+          !/\[\[|\]\]|<\||<｜|\b(?:step|ask):[a-z]/i.test(candidate) &&
+          candidate.length > 0 && references.every(index => Number.isInteger(index) && index >= 0 && index < paragraphCount)) {
+        // modified by jinlong.feng at 2026-11-26 方案分支续问复核
+        return {answer:candidate, source:{kind:'model-text', model, tools, basis:contract.planContinuation && hasHistory ? ['user','history','plan_solution'] : ['user','plan_solution'],
+          check:repair ? 'review-correction' : 'model-review', roadmapReview:'approved', continuity:planningExcerpt(candidate,1600)}};
+        // end
+      }
+      if (repair || verdict?.kind !== 'revise_plan' || typeof verdict.text !== 'string' ||
+          !verdict.text.trim() || verdict.text.length > 14000) break;
+      candidate = customerText(verdict.text);
+    }
+    return {answer:material, source:{kind:'local', tools, basis:['plan_solution'],roadmapReview:fallbackReason}};
+  }
+  // end
+  if (contract) {
+    const main=primaryTool(contract.kind,contract.entry);
+    if (main) {
+      if (!tools.includes(main) || !facts[main]) throw new HttpError(422,'本轮未取得目标对象的授权查询结果。');
+      return {answer:facts[main]!,source:{kind:'model-facts',model,tools,basis:[main],check:'verified-reference'}};
+    }
+    facts=Object.fromEntries(Object.entries(facts).filter(([key])=>
+      key==='task_memory' || (!key.startsWith('history:') || contract.kind==='focused') &&
+      allowsTool(contract.kind,contract.entry,key.replace(/^history:/,'') as QueryTool)));
+  }
+// end
+
+// modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
+  if (contract && ['saved-config','runtime'].includes(contract.kind)) {
+    const candidates=tools.filter((tool):tool is QueryTool=>
+      primaryEvidence(contract.kind,tool as QueryTool) && Boolean(facts[tool as QueryTool]));
+    if (!candidates.length) {
+      const missing=contract.kind==='runtime' ? '目标 App 对应对象的运行回执' : '目标工程对应对象的已保存配置';
+      return {answer:'本轮没有读到'+missing+'。请核对目标工程、对象及当前账号的读取权限。',source:{kind:'local',tools,basis:[]}};
+    }
+    // Choose only among current authorized observations. An auxiliary prompt or unsupported assertion
+    // must never replace or contradict a verified answer.
+    let selected=candidates;
+    if (candidates.length>1) {
+      const verdict=decode(await review(draft,candidates,true));
+      const choice=verdict?.select;
+      if (!Array.isArray(choice) || !choice.length || choice.some(k=>!candidates.includes(k)))
+        throw new HttpError(422,'本轮回读涉及多个对象，尚未核实哪一项对应当前问题。');
+      selected=[...new Set<QueryTool>(choice)];
+    }
+    return {answer:selected.map(tool=>facts[tool]).join('\n\n'),source:{kind:'model-facts',model,tools,basis:selected,check:'verified-reference'}};
+  }
+// end
+  // modified by jinlong.feng at 2026-11-24 计算专项答复与总览分流
+  if (draft.trim() === '[[clarify_calculation_contract]]' && tools.includes('clarify_calculation_contract') && facts.clarify_calculation_contract) {
+    const question = facts.clarify_calculation_contract;
+    return {answer: question, source: {kind: 'model-guide', model, tools, basis: ['clarify_calculation_contract'],
+      check: 'verified-reference', pendingClarification: true, continuity: question}};
+  }
+  // end
   // modified by jinlong.feng at 2026-11-23 KF通用JS宿主开发
   // Only the current run's successful check creates this material. Historical materials
   // have distinct keys. Keep the model-authored deliverable intact through answer review.
 // modified by jinlong.feng at 2026-11-23 KF方案计算脚本衔接
   if (facts.review_solution_script && tools.includes('review_solution_script') && draft.trim()==='[[review_solution_script]]') {
     return {answer:facts.review_solution_script,source:{kind:'model-facts',model,tools,basis:['review_solution_script'],check:'verified-reference',continuity:'已核对本轮计算需求，待开发人员补充或确认口径。'}};
+  }
+// end
+// modified by jinlong.feng at 2026-11-24 KF自定义报警脚本与对话收尾
+  if (facts.clarify_script_purpose && tools.includes('clarify_script_purpose')) {
+    return {answer:facts.clarify_script_purpose,source:{kind:'model-guide',model,tools,basis:['clarify_script_purpose'],
+      check:'verified-reference',pendingClarification:true,continuity:facts.clarify_script_purpose}};
+  }
+  if (facts.prepare_custom_alarm && tools.includes('prepare_custom_alarm')) {
+    return {answer:facts.prepare_custom_alarm,source:{kind:'model-facts',model,tools,basis:['prepare_custom_alarm'],
+      check:'verified-reference',continuity:'此轮已在本机核对自定义报警。沿用用户已说明的点位和业务条件。'}};
   }
 // end
   const checkedScript = facts.check_script_drafts;
@@ -100,7 +275,9 @@ export async function resolveModelAnswer(
   // to paste into the conversation when the model cannot deliver a grounded answer.
   const references = (Object.keys(facts) as FactKey[]).filter(key => key !== 'task_memory');
   // end
-  const options = [...guideBasis, ...references];
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+  const options = contract?.referenceOnly ? references : [...guideBasis, ...references];
+// end
   function decision(value: any, corrected: boolean): Result | undefined {
     const check = corrected ? 'review-correction' : 'verified-reference';
     // modified by jinlong.feng at 2026-11-21 KF助手模型统一答复
@@ -136,6 +313,9 @@ export async function resolveModelAnswer(
     }
     const guidance = parseGuidance(value);
     if (guidance) {
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+      if (contract?.referenceOnly) return;
+// end
       const basis =
         guidance.kind === 'step' ? ['step:' + guidance.step] : guidance.fields.map((f) => 'ask:' + f);
       return {
@@ -214,7 +394,9 @@ export async function resolveModelAnswer(
           typeof key === 'string' &&
           (key === 'user' ||
             (key === 'history' && hasHistory) ||
-            knownBasis(key) ||
+// modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
+            (!contract?.referenceOnly && knownBasis(key)) ||
+// end
             Object.hasOwn(facts, key)),
       )
     )

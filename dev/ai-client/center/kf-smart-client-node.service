@@ -1,0 +1,24 @@
+# modified by jinlong.feng at 2026-12-02 智能客户端运维调度
+[Unit]
+Description=KF Smart Client node command worker
+After=network.target
+
+[Service]
+User=kf-smart-client
+DynamicUser=yes
+StateDirectory=kf-smart-client
+StateDirectoryMode=0700
+RuntimeDirectory=kf-smart-client-node
+RuntimeDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/opt/KingFusion3.6_Center/smart-client/current
+ExecStart=/opt/KingFusion3.6_Center/env/linux_x64/node center/node-worker.mjs /etc/kf-smart-client/center.json
+Restart=on-failure
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
+# end

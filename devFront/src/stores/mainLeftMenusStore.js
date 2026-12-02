@@ -3,6 +3,9 @@ import { getProjectGroupServer } from '@/api/allRequest/mainAPI.js';
 import { useLoginUserStore } from '@/stores/loginUserStore.js';
 import { useLangStore } from '@/stores/langStore.js';
 import { useSystemConfigStore } from '@/stores/systemConfigStore.js';
+// modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+import { AI_CLIENT_GROUP, AI_CLIENT_ROUTE, aiClientEnabled, aiClientGroup } from '@/ai-client/client-api.js';
+// end
 
 export const useMainLeftMenusStore = defineStore(
   'mainLeftMenus',
@@ -41,6 +44,18 @@ export const useMainLeftMenusStore = defineStore(
           children: [],
           userType: ['02', '03', '05'],
         },
+        // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+        ...(aiClientEnabled ? [{
+          id: 'ai-client',
+          name: '智能客户端',
+          icon: 'clientEngineer',
+          showPath: 'client',
+          path: AI_CLIENT_ROUTE,
+          aiClient: true,
+          children: [aiClientMenuGroup(AI_CLIENT_GROUP, i18nReactive('defaultProgroupName'))],
+          userType: ['02', '03', '05'],
+        }] : []),
+        // end
         {
           id: 'dataSourceEngineer',
           name: i18nReactive('leftMenus.dataSourceEngineer'),
@@ -149,6 +164,37 @@ export const useMainLeftMenusStore = defineStore(
       return mainLeftMenus.value.find((menu) => menu.projectType === projectType);
     };
 
+    // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+    function aiClientMenuGroup(groupId, name, project) {
+      const item = { id: 'ai-client:group:' + groupId, name, groupId, aiClient: true, path: AI_CLIENT_ROUTE };
+      if (project) {
+        item.children = [{
+          id: 'ai-client:project:' + project.projectId,
+          name: project.name,
+          groupId,
+          projectId: project.projectId,
+          example: project.example,
+          aiClient: true,
+          path: AI_CLIENT_ROUTE,
+        }];
+      }
+      return item;
+    }
+
+    function setAiClientLocation(projects, groupId, project) {
+      const branch = mainLeftMenus.value.find((item) => item.id === 'ai-client');
+      if (!branch) return;
+      const groups = new Map([[AI_CLIENT_GROUP, i18nReactive('defaultProgroupName')]]);
+      for (const entry of projects) {
+        const id = aiClientGroup(entry);
+        if (!groups.has(id)) groups.set(id, entry.groupName || id);
+      }
+      branch.children = [...groups].map(([id, name]) => aiClientMenuGroup(id, name, id === groupId ? project : null));
+      const group = branch.children.find((item) => item.groupId === groupId);
+      if (group) setLeftRowSelect(group.children?.[0] ?? group);
+    }
+    // end
+
     const resetMenus = () => {
       mainLeftMenus.value = resetMainLeftMenus();
       leftRowSelect.value = {};
@@ -167,6 +213,9 @@ export const useMainLeftMenusStore = defineStore(
       getLeftMenuByProjectType,
       getLeftMenu,
       setLeftMenus,
+      // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
+      setAiClientLocation,
+      // end
       resetMenus,
       handleToggle,
     };
