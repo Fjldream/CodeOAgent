@@ -1,5 +1,10 @@
 <script setup>
+// modified by jinlong.feng at 2026-11-09 运维中心权限改造
+
 // modified by jinlong.feng at 2026-12-02 智能客户端运维调度
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+import AiClientAppActions from './AiClientAppActions.vue';
+// end
 import SmartClientApps from './SmartClientApps.vue';
 // end
 import { useI18n } from 'vue-i18n';
@@ -18,6 +23,7 @@ import AppOverviewDialog from '@/views/Main/RunningNodesManagerView/RunningNodes
 const { t } = useI18n();
 const opsResourceStore = useOpsResourceStore();
 const {
+  canAddProject, selectedPermissionDenied,
   deployMode,
   tableColumns,
   dialogVisible,
@@ -66,8 +72,11 @@ const {
   handleTableRowClick,
   handleSelectAll,
 } = useRunningNodesManagerList({ t, opsResourceStore });
+
+// end
 </script>
 <template>
+<!-- modified by jinlong.feng at 2026-11-09 运维中心权限改造 -->
   <div class="running-nodes-title" v-if="!isOpen">
     <el-row :gutter="18">
       <el-col :span="6">
@@ -334,8 +343,8 @@ const {
           :style="isOpen ? { height: 'calc(100vh) !important' } : { height: 'calc(100vh - 380px) !important' }"
         >
           <header class="toolbar">
-            <div class="button">
-              <el-button type="primary" @click="() => openDialog('create')">
+            <div class="button" :title="selectedPermissionDenied ? t('projectPermissionDenied') : ''">
+              <el-button :disabled="!canAddProject" type="primary" @click="() => openDialog('create')">
                 <el-icon class="mr-6">
                   <IEpCirclePlus />
                 </el-icon>
@@ -471,12 +480,19 @@ const {
                 </div>
               </template>
             </el-table-column>
+            <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+            <el-table-column v-if="tableData.some(row => row.projectType === 7)" :label="t('aiClientProject')" align="center" min-width="145">
+              <template #default="{ row }">
+                <AiClientAppActions v-if="row.projectType === 7" :app="row" />
+              </template>
+            </el-table-column>
+            <!-- end -->
             <el-table-column :label="t('loadOrProxy')" align="center" min-width="8%" show-overflow-tooltip>
               <template #default="{ row }">
                 <div v-if="row.projectId">
                   <el-button
                     size="small"
-                    :disabled="!row.isProxyed || row.projectType === 2"
+                    :disabled="row.canOperate !== true || !row.isProxyed || row.projectType === 2"
                     link
                     :type="row.isProxyed ? 'primary' : 'info'"
                     @click="handleClick(row)"
@@ -501,7 +517,7 @@ const {
                 <div v-if="row.projectId">
                   <el-button
                     size="small"
-                    :disabled="row.projectType !== 2 || row.appStatus !== 'running'"
+                    :disabled="row.canOperate !== true || row.projectType !== 2 || row.appStatus !== 'running'"
                     link
                     type="primary"
                     @click="handleMonitorCollectProject(row)"
@@ -535,6 +551,7 @@ const {
     :projectInfo="selectedCollect"
   ></collect-monitor>
   <AppOverviewDialog v-model="appOverviewDialog" :overview="overview" :loading="loading"></AppOverviewDialog>
+<!-- end -->
 </template>
 
 <style lang="scss" scoped>

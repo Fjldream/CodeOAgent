@@ -1,4 +1,8 @@
 <script setup>
+// modified by jinlong.feng at 2026-11-09 运维中心权限改造
+
+import { useUserStore } from '@/stores/userStore.js';
+const userStore = useUserStore();
 import { ElMessage } from 'element-plus';
 import { nextTick, reactive } from 'vue';
 import { Search } from '@element-plus/icons-vue';
@@ -110,6 +114,9 @@ const counters = ref({});
 const publishProjects = ref([]); //发布工程列表
 const groupTypeMap = {
   0: { text: t('calculationProject'), showPath: 'calculationProject' },
+  // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+  7: { text: t('aiClientProject'), showPath: 'clientProject' },
+  // end
   2: { text: t('collectProject'), showPath: 'collectProject' },
   1: { text: t('clientProject'), showPath: 'clientProject' },
   3: { text: t('dataSourceProject'), showPath: 'dataSourceProject' },
@@ -140,6 +147,9 @@ const treeMenuData = computed(() => {
   for (const group of cpData) {
     const type = group.groupType;
     const groupType = groupTypeMap[type];
+    // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    if (!groupType) continue;
+    // end
     const typeName = groupType.text || 'unknown';
     if (systemConfigStore.mainRoutesConfig.every((row) => groupType.showPath.search(row) === -1)) {
       continue;
@@ -150,6 +160,9 @@ const treeMenuData = computed(() => {
         case 0:
           icon = 'calculationEngineer';
           break;
+        // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+        case 7:
+        // end
         case 1:
           icon = 'clientEngineer';
           break;
@@ -203,8 +216,13 @@ const projectTreeData = computed(() => {
     (group) => group.groupName === groupName && groupTypeMap[group.groupType].text === appTypeName,
   );
   if (match) {
-    return match.projectList.map((item) => ({
-      label: item.projectName,
+    return match.projectList.filter(item => item.canOperate === true).map((item) => ({
+      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      releaseKey: JSON.stringify([item.projectId, item.projectVersion]),
+      // end
+      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      label: Number(item.projectType) === 7 ? item.projectName + ' · ' + item.projectVersion : item.projectName,
+      // end
       projectId: item.projectId,
       ...item,
     }));
@@ -229,7 +247,7 @@ const addProxyDisabled = computed(() => {
   const { loadBalancerId, appName, project } = form;
   const isEdit = props.rowData.dialogType === 'edit';
   const restrictedTypes = [1, 2, 4];
-  return !enabled.value || !loadBalancerId || !appName || isEdit || restrictedTypes.includes(project?.projectType);
+  return !userStore.canManageLoadBalancer || !enabled.value || !loadBalancerId || !appName || isEdit || restrictedTypes.includes(project?.projectType);
 });
 const emit = defineEmits(['update:dialogVisible', 'confirm']);
 const chooseCollectOs = ref('');
@@ -364,9 +382,12 @@ watch(
     }
   },
 );
+
+// end
 </script>
 
 <template>
+<!-- modified by jinlong.feng at 2026-11-09 运维中心权限改造 -->
   <CustomDialog
     :dialogVisible="dialogVisible"
     :title="props.rowData.dialogType === 'edit' ? t('editApp') : t('addApp')"
@@ -422,7 +443,7 @@ watch(
           <el-col :span="12" v-if="props.rowData.dialogType !== 'edit'">
             <el-form-item :label="t('start')">
               <el-switch
-                :disabled="props.rowData.dialogType === 'edit' || form.project?.projectType === 2"
+                :disabled="!userStore.canManageLoadBalancer || props.rowData.dialogType === 'edit' || form.project?.projectType === 2"
                 v-model="enabled"
               />
             </el-form-item>
@@ -430,7 +451,7 @@ watch(
           <el-col :span="12" v-if="props.rowData.dialogType !== 'edit'">
             <el-form-item :label="t('proxyOrLoad')">
               <el-select
-                :disabled="!enabled || props.rowData.dialogType === 'edit'"
+                :disabled="!userStore.canManageLoadBalancer || !enabled || props.rowData.dialogType === 'edit'"
                 v-model="form.loadBalancerId"
                 :placeholder="t('pleaseSelect')"
                 @change="selectedChange"
@@ -555,21 +576,24 @@ watch(
               class="search-input"
               size="default"
             />
+            <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
             <el-tree
               :data="filteredProjectTreeData"
               :props="{ label: 'label', children: 'children' }"
               default-expand-all
               highlight-current
-              node-key="projectId"
+              node-key="releaseKey"
               @node-click="handleProjectSelect"
               ref="projectTreeRef"
             >
             </el-tree>
+            <!-- end -->
           </div>
         </el-col>
       </el-row>
     </div>
   </CustomDialog>
+<!-- end -->
 </template>
 <style lang="scss" scoped>
 .el-divider--vertical {

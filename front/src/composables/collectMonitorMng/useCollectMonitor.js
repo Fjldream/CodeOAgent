@@ -96,6 +96,19 @@ export const useCollectMonitor = () => {
   const wsClient = ref(null);
   const loadingFlag = ref(true);
   const tableLoading = ref(false);
+  // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+  let monitorSessionReady = false;
+  let latestGroupRequest = 0;
+  // end
+  // modified by jinlong.feng at 2026-11-25 采集监视快速切组订阅修复
+  const subscriptionAckTimeoutMs = 30000;
+  let subscriptionAckTimer = null;
+  let subscriptionChanged = false;
+  function clearSubscriptionWait() {
+    clearTimeout(subscriptionAckTimer);
+    subscriptionAckTimer = null;
+  }
+  // end
   /**
    * @function handleCurrentPage
    * @description 分页切换事件
@@ -103,6 +116,21 @@ export const useCollectMonitor = () => {
    */
   function handleCurrentPage(val) {
     currentPage.value = val;
+    // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+    if (!monitorSessionReady || tableLoading.value) return;
+    // end
+    // modified by jinlong.feng at 2026-11-25 采集监视快速切组订阅修复
+    if (subscriptionAckTimer !== null) {
+      subscriptionChanged = true;
+      return;
+    }
+    const socket = wsClient.value.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    // 网关的订阅回执没有请求编号。同一连接只允许一条订阅等待回执。
+    subscriptionAckTimer = setTimeout(() => {
+      if (socket.readyState === WebSocket.OPEN) socket.close();
+    }, subscriptionAckTimeoutMs);
+    // end
     const subTags = tableFilterData.value.map((item) => item.variableName);
     updateSubVariablesList(subTags);
   }
@@ -135,7 +163,9 @@ export const useCollectMonitor = () => {
     }
     const osTypeRes = await handleProjectInfoServer({ projectId: projectId.value });
     if (osTypeRes.errorCode === 0) currProOsType.value = osTypeRes.data.osType;
-    await handleNodeClick({ id: 'tagRoot' }, true);
+    // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+    await handleNodeClick({ id: 'tagRoot' });
+    // end
     loadingFlag.value = false;
     startMonitorValue();
   }
@@ -157,6 +187,25 @@ export const useCollectMonitor = () => {
             message.type === 'collect_variable_monitor'
           ) {
             switch (message.operation) {
+              // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+              case 'connect_monitor':
+                if (message.errorCode === 0 && !monitorSessionReady) {
+                  monitorSessionReady = true;
+                  handleCurrentPage(currentPage.value);
+                }
+                break;
+              // end
+              // modified by jinlong.feng at 2026-11-25 采集监视快速切组订阅修复
+              case 'update_variables':
+                if (message.errorCode === 0 && subscriptionAckTimer !== null) {
+                  clearSubscriptionWait();
+                  if (subscriptionChanged) {
+                    subscriptionChanged = false;
+                    handleCurrentPage(currentPage.value);
+                  }
+                }
+                break;
+              // end
               case 'realtime_monitor':
                 updateRealtimeDataToTable(message.data);
                 break;
@@ -215,6 +264,13 @@ export const useCollectMonitor = () => {
    * @param {*} reconnect
    */
   function connectMonitor(reconnect) {
+    // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+    monitorSessionReady = false;
+    // end
+    // modified by jinlong.feng at 2026-11-25 采集监视快速切组订阅修复
+    clearSubscriptionWait();
+    subscriptionChanged = false;
+    // end
     wsClient.value.send(
       JSON.stringify({
         // modified by jinlong.feng at 2026-11-09 运维中心权限改造
@@ -239,20 +295,22 @@ export const useCollectMonitor = () => {
    * @description 树节点点击事件
    * @param {*} data
    */
-  async function handleNodeClick(data, isFirst = false) {
+  // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+  async function handleNodeClick(data) {
+    const groupRequest = ++latestGroupRequest;
+    // end
     tableLoading.value = true;
     const variablesRes = await handleVariablesListServer({ projectId: projectId.value, groupId: data.id });
+    // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+    if (groupRequest !== latestGroupRequest) return;
+    // end
     if (variablesRes.errorCode == 0) {
       tableData.value = variablesRes.data;
     }
     tableLoading.value = false;
-    if (isFirst) {
-      setTimeout(() => {
-        handleCurrentPage(1);
-      }, 200);
-    } else {
-      handleCurrentPage(1);
-    }
+    // modified by jinlong.feng at 2026-11-25 采集监视首次订阅修复
+    handleCurrentPage(1);
+    // end
   }
   function calRowClassName(row) {
     if (row.row.quality == '--') return 'warning-row';
