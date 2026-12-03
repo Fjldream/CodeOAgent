@@ -9,6 +9,9 @@ const props = defineProps({
   title: { type: String, default: '' },
   selectableExample: Boolean,
   reading: Boolean,
+  // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+  tailLines: { type: Number, default: 0 },
+  // end
 });
 const viewer = inject('kfAssistantCodeReader');
 const feedback = ref('');
@@ -17,7 +20,16 @@ const isJavaScript = computed(() => /^(?:js|javascript|jsx|ts|typescript|json)$/
 const languageLabel = computed(() =>
   /^(?:javascript|js)$/i.test(props.language) ? 'JavaScript' : props.language,
 );
-const rows = computed(() => props.code.split(/\r\n|\r|\n/));
+// modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+const visibleCode = computed(() => {
+  const lines = props.code.split(/\r\n|\r|\n/);
+  if (!props.tailLines) return {first:0, lines};
+  // A newline at the stream boundary opens the next line before any code arrives.
+  if (lines.length > 1 && lines.at(-1) === '') lines.pop();
+  const first = Math.max(0, lines.length - props.tailLines);
+  return {first, lines:lines.slice(first)};
+});
+// end
 const tokenPattern =
   /(\/\/.*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:async|await|break|case|catch|const|continue|else|false|finally|for|function|if|let|new|null|return|throw|true|try|var|while)\b)/g;
 function tokens(line) {
@@ -92,8 +104,10 @@ onBeforeUnmount(() => {
     />
     <div v-else class="code-scroll" tabindex="0" aria-label="代码正文">
       <div class="code-lines">
-        <div v-for="(line, index) in rows" :key="index" class="code-row">
-          <span class="line-number" aria-hidden="true">{{ index + 1 }}</span>
+        <!-- modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随 -->
+        <div v-for="(line, index) in visibleCode.lines" :key="visibleCode.first + index" class="code-row">
+          <span class="line-number" aria-hidden="true">{{ visibleCode.first + index + 1 }}</span>
+          <!-- end -->
           <code class="source-line"
             ><span
               v-for="(token, part) in tokens(line)"

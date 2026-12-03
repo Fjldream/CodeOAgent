@@ -9,6 +9,42 @@ import {createDevelopment} from '../src/services.mjs';
 import {listen} from '../src/http.mjs';
 import {createVariableDirectory} from '../center/project-variables.mjs';
 
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+test('工程变量按同机节点的唯一实际部署归属解析，迁移节点使旧引用失效',async () => {
+  const settings = {nodeId:'primary',nodeAddress:'station'};
+  const apps = ['primary-source','peer-source','remote-source','duplicate','revoked'].map(name => ({
+    appId:name,appName:name,projectId:name,projectType:3,httpPort:8100,canOperate:true,
+  }));
+  const nodes = [
+    {nodeId:'primary',address:'station'},
+    {nodeId:'peer',address:'station'},
+    {nodeId:'remote',address:'other'},
+  ];
+  const owners = [
+    {nodeId:'primary',appPros:[apps[0],apps[3]]},
+    {nodeId:'peer',appPros:[apps[1],apps[3],apps[4]]},
+    {nodeId:'remote',appPros:[apps[2]]},
+  ];
+  const directory = createVariableDirectory(settings,async (_token,path,body) => {
+    if (path.includes('opsResourceData')) return {appResource:apps,nodeResource:nodes,nodeProApp:owners};
+    if (path.includes('getAllDataSource')) return apps.map(app => ({guid:app.projectId,name:app.appName,config:{dataType:['实时']}}));
+    if (path.includes('permissions')) return {items:body.projects.map(project => ({...project,hasProjectPermission:project.projectId !== 'revoked'}))};
+    throw Error(path);
+  });
+  const actor = {token:'ordinary'};
+  const before = await directory.directory(actor);
+  assert.deepEqual(before.map(source => source.name),['primary-source','peer-source']);
+  owners[1].appPros = owners[1].appPros.filter(app => app !== apps[1]);
+  owners[0].appPros.push(apps[1]);
+  const after = await directory.directory(actor);
+  assert.equal(after[0].id,before[0].id);
+  assert.notEqual(after[1].id,before[1].id);
+  await assert.rejects(directory.directory(actor,before[1].id),{status:403});
+  nodes[0].address = 'other';
+  assert.deepEqual(await directory.directory(actor),[]);
+});
+// end
+
 test('工程变量按来源、分组批量解析，同名须更名，运行回读按来源合并并复核授权',async () => {
   const actor={token:'ordinary'}, nodeId='node', nodeAddress='field';
   const apps=['A','B'].map((name,i)=>({appName:name,appId:'app'+name,projectId:name,projectType:3,httpPort:8001+i,canOperate:true}));

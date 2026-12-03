@@ -41,8 +41,12 @@ export async function serveEdit(req, res, input, scope, json, generate) {
   if (id) activeEdits.set(key,{controller,done});
   res.once('close',close);
   try {
-    if (req.headers.accept === 'application/x-ndjson')
-      return await sendEditStream(res,delta => generate(delta,controller.signal));
+    // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+    if (req.headers.accept === 'application/x-ndjson') {
+      const includeActivity = input?.activityEvents === true;
+      return await sendEditStream(res, delta => generate(delta, controller.signal), includeActivity);
+    }
+    // end
     return json(res,await generate(undefined,controller.signal));
   } finally {
     res.off('close',close);
@@ -51,7 +55,9 @@ export async function serveEdit(req, res, input, scope, json, generate) {
   }
 }
 // end
-export async function sendEditStream(res, generate) {
+// modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+export async function sendEditStream(res, generate, includeActivity = false) {
+// end
   function send(record) {
     if (res.destroyed || res.writableEnded) return;
     res.write(JSON.stringify(record) + '\n');
@@ -66,7 +72,18 @@ export async function sendEditStream(res, generate) {
   // end
   try {
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
-    const result = await generate((delta, stage) => send(stage ? {type:'stage',file:stage.file} : {type:'delta',delta}));
+    // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+    const result = await generate((delta, stage) => {
+      if (stage?.activity === 'processing') {
+        if (includeActivity) {
+          const operation = ['plan','answer','create','patch'].includes(stage.operation) ? stage.operation : undefined;
+          send({type:'activity', state:'processing', operation});
+        }
+        return;
+      }
+      send(stage ? {type:'stage', file:stage.file} : {type:'delta', delta});
+    });
+    // end
 // end
     send({type:'result', result});
   } catch (error) {

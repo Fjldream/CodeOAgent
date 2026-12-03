@@ -63,7 +63,9 @@ async function readEditStream(url, token, data, signal, onDelta) {
   // end
   const response = await fetch(url, {method:'POST', credentials:'same-origin', cache:'no-store', signal,
     headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json', Accept:'application/x-ndjson'},
-    body:JSON.stringify(data)});
+    // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+    body:JSON.stringify({...data, activityEvents:true})});
+    // end
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
     const result = await response.json().catch(() => null);
     if (!response.ok || !result || (result.errorCode !== undefined && result.errorCode !== 0)) {
@@ -75,6 +77,14 @@ async function readEditStream(url, token, data, signal, onDelta) {
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
   let pending = '', raw = '', timer, result, previewFile = data.file;
 // end
+  // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+  function flushPreview() {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    onDelta?.(editPreview(raw, previewFile));
+  }
+  // end
   function receive(line) {
     const event = JSON.parse(line);
     if (result) throw Error('改稿回执后收到额外数据。');
@@ -85,20 +95,34 @@ async function readEditStream(url, token, data, signal, onDelta) {
       throw error;
     }
     // end
+    // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+    if (event.type === 'activity' && event.state === 'processing') {
+      onDelta?.({activity:'processing', ...(event.operation && {operation:event.operation})});
+      return;
+    }
+    // end
     if (event.type === 'result') {
       if (typeof event.result?.message !== 'string') throw Error('改稿回执缺少回复正文。');
+      // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+      flushPreview();
+      // end
       result = event.result;
       return;
     }
     if (event.type === 'stage' && typeof event.file === 'string') {
-      clearTimeout(timer); timer = undefined; raw = ''; previewFile = event.file;
+      // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+      flushPreview();
+      raw = ''; previewFile = event.file;
+      // end
       onDelta?.({message:'',blocks:[],file:previewFile});
       return;
     }
     if (event.type !== 'delta' || typeof event.delta !== 'string') throw Error('模型增量格式无效。');
     raw += event.delta;
     if (raw.length > 260000) throw Error('模型回复超出大小限制。');
-    if (!timer) timer = setTimeout(() => { timer = undefined; onDelta?.(editPreview(raw,previewFile)); }, 60);
+    // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+    if (timer === undefined) timer = setTimeout(flushPreview, 60);
+    // end
   }
   try {
     for (;;) {

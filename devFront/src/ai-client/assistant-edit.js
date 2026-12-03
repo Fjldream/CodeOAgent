@@ -12,20 +12,29 @@ import { elementRange as selectedRange } from './element-locations.js';
 
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
-export async function editWithAssistant({ token, projectId, file, source, selection, revision, message, history, signal, paths, onDelta, workspace }) {
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+export async function editWithAssistant({ token, projectId, file, source, selection, revision, message, history, signal, paths, onDelta, workspace, referenceId }) {
+// end
 // end
 // end
   const range = selectedRange(file,source,selection);
   // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
   const result = await requestStreamedEdit('/api/assistant/smart-client/'+encodeURIComponent(projectId)+'/edit',token,
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-    { file,source,selection,range,revision,message,history,paths,workspace },signal,onDelta);
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+    { file,source,selection,range,revision,message,history,paths,workspace,referenceId },signal,onDelta);
+// end
     // end
   // end
   if (result.projectId !== projectId || result.revision !== revision || !result.model || !result.requestId) {
     throw Error('模型改稿回执与当前工程或版本不一致。');
   }
-  if (range && typeof result.source === 'string') {
+  // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+  if (result.selectedDataEdit) {
+    const {checkSelectedDataReceipt} = await import('./selected-edit-receipt.js');
+    checkSelectedDataReceipt({file,source,selection,workspace},result);
+  } else if (range && typeof result.source === 'string') {
+  // end
     const next = selectedRange(file,result.source,selection);
     if (source.slice(0,range.start) !== result.source.slice(0,next.start) ||
         source.slice(range.end) !== result.source.slice(next.end)) {

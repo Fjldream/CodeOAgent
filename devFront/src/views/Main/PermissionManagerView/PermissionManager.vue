@@ -36,6 +36,11 @@ const treeData = computed(() => {
   return mainLeftMenusStore.mainLeftMenus
     .filter((item) => mainLeftMenusStore.projectTypeArr.includes(item.projectType))
     .map((item) => {
+      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      if (item.projectType === 7) return {...item,children:item.children.map(row => ({
+        ...row,children:[],roleIds:row.roleIds || [],disabled:mainLeftMenusStore.defaultIds.includes(row.id) || row.legacy,
+      }))};
+      // end
       item.children = item.children.map((row) => {
         if (mainLeftMenusStore.defaultIds.includes(row.id)) {
           return {

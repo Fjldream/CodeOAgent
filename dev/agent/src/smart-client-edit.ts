@@ -2,7 +2,10 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
 import { generatePointEdit } from '../../ai-client/src/point-edit.mjs';
 // end
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
 import { randomUUID } from 'node:crypto';
+import {referenceKey} from '../../ai-client/src/reference-image.mjs';
+// end
 import { fileURLToPath } from 'node:url';
 import { HttpError } from './shared.ts';
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
@@ -24,7 +27,9 @@ type EditRequest = {
   file:string; source:string; selection:string; revision:string; message:string; workspace?:unknown;
 // end
   // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-  history:{ role:string; text:string }[]; range?:{ start:number; end:number }; paths?:string[];
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  history:{ role:string; text:string }[]; range?:{ start:number; end:number }; paths?:string[]; referenceId?:string;
+// end
   // end
 };
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
@@ -89,7 +94,17 @@ export async function editSmartClient(center:Center, token:string, owner:string,
     }
     if (!generate) throw new HttpError(503,'智能客户端改稿未启用。');
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+    if (input.referenceId !== undefined) {
+      const id = referenceKey(input.referenceId);
+      const image = await center.call(token, '/ai-client/projects/'+encodeURIComponent(projectId)+'/reference-image', {id});
+      if (typeof image?.encoded !== 'string') throw new HttpError(502,'未能读取本轮参考图。');
+      signal?.throwIfAborted();
+      const editModel = generate;
+      generate = args => editModel({...args, referenceImage:image.encoded});
+    }
     if (input.workspace !== undefined) {
+// end
       const { generateWorkspaceEdit } = await import('../../ai-client/src/workspace-edit.mjs');
       const edit = await generateWorkspaceEdit(generate,input,project,onDelta,signal);
       await verify();

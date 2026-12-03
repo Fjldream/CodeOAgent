@@ -120,7 +120,12 @@ function acceptSavedVariables(variables) {
   const bindings = {...JSON.parse(previous.bindings), variables};
   submittedDraft = {...previous, bindings:JSON.stringify(bindings)};
 }
-defineExpose({saveDraft, unsavedPaths, folders, mutate, pickAssets, acceptSavedVariables});
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+function acceptSavedBindings(bindings) {
+  submittedDraft = {...savedDraft.value, bindings: JSON.stringify(bindings)};
+}
+defineExpose({saveDraft, unsavedPaths, folders, mutate, pickAssets, acceptSavedVariables, acceptSavedBindings});
+// end
 // end
 // end
 </script>

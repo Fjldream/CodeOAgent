@@ -6,6 +6,12 @@ let token, version, latest, timer;
 // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
 import {receiveHistory} from './history-bridge.js';
 window.addEventListener('message',receiveHistory(() => token && !frame.hidden && ({
+  // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+  invoke:params => query('/operation','POST',params),
+// end
+  readAlarms:params => query('/alarm-history','POST',params),
+  // end
   frame,appId:projectId,revision:version,read:params => query('/history','POST',params),
 })));
 async function query(path, method, body) {

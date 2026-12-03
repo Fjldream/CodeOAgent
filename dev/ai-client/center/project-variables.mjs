@@ -1,6 +1,12 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
 import {createHash} from 'node:crypto';
 import {ClientError} from '../src/project-store.mjs';
+// modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+import {publicKfReason} from './kf-request.mjs';
+// end
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+import {pointHistorySource,readAlarmArchives} from '../src/multi-source-data.mjs';
+// end
 // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
 import {readVariableSamples} from '../src/native-data.mjs';
 import {fetchHistory,historyDriver,historyRange} from './history.mjs';
@@ -9,36 +15,82 @@ import {fetchHistory,historyDriver,historyRange} from './history.mjs';
 const identity = parts => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const conflict = message => new ClientError(409,message);
 
+// modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+import { supportsAlarmArchive, fetchAlarmHistory } from './alarm-history.mjs';
+// end
+
 export function createVariableDirectory(settings,call,request = fetch) {
-  async function sources(actor) {
+  // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+  async function sources(actor, archiveOnly = false) {
+  // end
     const [resources,definitions] = await Promise.all([
       call(actor.token,'/opscenter/api/v1/opsResourceData'),
       call(actor.token,'/api/dataSource/getAllDataSource'),
     ]);
-    const node = resources.nodeResource?.find(item => item.nodeId === settings.nodeId && item.address === settings.nodeAddress);
-    if (!node) return [];
+    // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    const siteNodes = (resources.nodeResource || []).filter(item => item.address === settings.nodeAddress);
+    if (!siteNodes.some(item => item.nodeId === settings.nodeId)) return [];
+    const siteNodeIds = new Set(siteNodes.map(item => item.nodeId));
+    // end
     const definitionsById = new Map(definitions.filter(row =>
       // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
-      historyDriver(row) || /工业数据源|KingIOServer|KingSCADA/i.test(row.type) &&
+      // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+      archiveOnly === 'liveAlarm' ? supportsAlarmArchive(row) || row.type === 'AlarmEngineering' :
+      archiveOnly ? supportsAlarmArchive(row) : historyDriver(row) ||
+// end
+      // end /工业数据源|KingIOServer|KingSCADA/i.test(row.type) &&
       // end
       (Array.isArray(row.config?.dataType) && row.config.dataType.some(type => ['1','实时'].includes(String(type))) ||
         !row.config?.dataType && /KingIO/i.test(row.config?.newWorkDateType || row.type))
     ).map(row => [row.guid,row]));
-    const eligible = resources.appResource.filter(app => {
-      const owners = resources.nodeProApp.filter(item => item.appPros?.some(a => a.appId === app.appId));
-      return app.canOperate === true && Number(app.projectType) === 3 && definitionsById.has(app.projectId) &&
-        owners.length === 1 && owners[0].nodeId === node.nodeId;
-    });
+    // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    const eligible = [];
+    for (const app of resources.appResource) {
+      if (app.canOperate !== true || Number(app.projectType) !== 3 || !definitionsById.has(app.projectId)) continue;
+      const owners = resources.nodeProApp.filter(node => node.appPros?.some(item => item.appId === app.appId));
+      if (owners.length === 1 && siteNodeIds.has(owners[0].nodeId)) eligible.push({app, nodeId:owners[0].nodeId});
+    }
+    // end
     if (!eligible.length) return [];
-    const projects = [...new Set(eligible.map(a => a.projectId))].map(projectId => ({projectId,projectType:3}));
+    // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    const projects = [...new Set(eligible.map(({app}) => app.projectId))].map(projectId => ({projectId,projectType:3}));
+    // end
     const permissions = await call(actor.token,'/api/project/permissions',{projects});
     const allowed = new Set(permissions.items.filter(p => p.hasProjectPermission === true && Number(p.projectType) === 3).map(p => p.projectId));
-    return eligible.filter(a => allowed.has(a.projectId)).flatMap(app => {
+    // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+    const accessible = eligible.filter(({app}) => allowed.has(app.projectId));
+    const eventDefinitions = accessible.map(({app})=>definitionsById.get(app.projectId))
+      .filter(def=>archiveOnly === 'liveAlarm' && def.type === 'AlarmEngineering');
+    const alarmProjects = eventDefinitions.length ? await call(actor.token,'/api/alarm/allProjects') : [];
+    const alarmIds = new Set(alarmProjects.filter(project=>eventDefinitions.some(def=>def.config?.alarmProject===project.name)).map(project=>project.guid));
+    const alarmPermissions = alarmIds.size ? await call(actor.token,'/api/project/permissions',{
+      projects:[...alarmIds].map(projectId=>({projectId,projectType:4}))
+    }) : {items:[]};
+    return accessible.flatMap(({app,nodeId}) => {
+// end
+    // end
       const port = Number(app.httpPort ?? app.port);
       if (!Number.isInteger(port) || port <= 0 || port > 65535 || !app.appName) return [];
       const definition = definitionsById.get(app.projectId);
       const upstream = definition.config?.engineeringId;
-      const id = identity([app.projectId,app.appId,node.nodeId,app.appName,port,upstream || '']);
+      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+      const id = identity([app.projectId,app.appId,nodeId,app.appName,port,upstream || '']);
+      if (archiveOnly === 'liveAlarm' && definition.type === 'AlarmEngineering') {
+        const matches = alarmProjects.filter(project=>project.name===definition.config?.alarmProject);
+        if (matches.length !== 1 || !alarmPermissions.items.some(p=>p.projectId===matches[0].guid && Number(p.projectType)===4 && p.hasProjectPermission===true)) return [];
+        const alarmApps = resources.appResource.filter(row=>row.projectId===matches[0].guid && Number(row.projectType)===4 &&
+          resources.nodeProApp.some(node=>node.nodeId===nodeId && node.appPros.some(item=>item.appId===row.appId)));
+        if (alarmApps.length !== 1 || alarmApps[0].canOperate !== true) return [];
+        const alarm=alarmApps[0], alarmPort=Number(alarm.httpPort ?? alarm.port);
+        if (!alarm.appName || !Number.isInteger(alarmPort) || alarmPort<=0 || alarmPort>65535) return [];
+        return [{id:identity([id,alarm.projectId,alarm.appId,alarm.appName,alarmPort]),name:app.appName,projectName:definition.name,
+          appId:app.appId,projectId:app.projectId,port,driver:'events',alarmTarget:{name:alarm.appName,projectId:alarm.projectId,appId:alarm.appId,port:alarmPort}}];
+      }
+// end
+      // end
       // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
       const driver = historyDriver(definition);
       const realtime = !definition.config?.dataType || definition.config.dataType.some(type => ['1','实时'].includes(String(type)));
@@ -48,26 +100,51 @@ export function createVariableDirectory(settings,call,request = fetch) {
     });
   }
   async function points(actor,source) {
+    // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+    // The caller has already matched this instance to the actor's allowed sources.
+    try {
+      return await readPoints(actor,source);
+    } catch (error) {
+      if (!(error instanceof ClientError) || error.status === 401 || error.status === 403) throw error;
+      throw new ClientError(error.status,source.name+' 点表读取失败：'+error.message);
+    }
+  }
+  async function readPoints(actor,source) {
+    // end
     const response = await call(actor.token,'/api/dataSource/getTagList?guid='+encodeURIComponent(source.projectId));
     let rows = response?.objectList ?? response;
     let directoryKind = '来源点表';
     if (!Array.isArray(rows) && source.upstream) {
       const projects = [{projectId:source.upstream,projectType:2}];
       const access = await call(actor.token,'/api/project/permissions',{projects});
-      if (!access.items?.some(p => p.projectId === source.upstream && Number(p.projectType) === 2 && p.hasProjectPermission === true)) {
-        throw conflict('来源未返回在线点表，当前账号也没有关联数采工程的目录权限。');
+      // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+      const permission = access?.items?.find(p => p.projectId === source.upstream && Number(p.projectType) === 2);
+      if (permission?.hasProjectPermission !== true) {
+        if (permission?.hasProjectPermission === false) throw new ClientError(403,'当前账号无权读取关联数采工程的点表。');
+        throw new ClientError(502,'KF 未返回关联数采工程的权限确认。');
       }
+      // end
       const saved = await call(actor.token,'/api/collect/variables?'+new URLSearchParams({projectId:source.upstream,groupId:'-1'}));
       if (Array.isArray(saved)) {
         directoryKind = '数采工程已保存点表';
-        rows = saved.map(p => ({TagName:p.tagName,Group:p.tagGroupName || '默认组',DataType:p.TagDataType || p.tagDataType,
+        // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+        rows = saved.map(p => p && ({TagName:p.tagName,Group:p.tagGroupName || '默认组',DataType:p.TagDataType || p.tagDataType,
           TagDescription:p.description,Unit:p.unit,identity:[p.tagId,p.deviceId,p.regAddress]}));
+        // end
+      } else {
+        // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+        throw conflict(publicKfReason(saved,actor.token) || '关联数采工程未返回有效的点表。');
+        // end
       }
     }
-    if (!Array.isArray(rows)) throw conflict('KF 暂未返回该数据源的点表，请核对上游实例和变量目录。');
+    // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+    if (!Array.isArray(rows)) throw conflict(publicKfReason(rows,actor.token) || 'KF 暂未返回有效的点表，请核对上游实例和变量目录。');
+    // end
     const list = new Map(), tagCounts = new Map();
     for (const row of rows) {
-      if (typeof row.TagName !== 'string' || !row.TagName.trim()) continue;
+      // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+      if (typeof row?.TagName !== 'string' || !row.TagName.trim()) continue;
+      // end
       const tag = row.TagName, group = String(row.Group || '未分组');
       const ref = identity([source.id,tag,group]);
       tagCounts.set(tag,(tagCounts.get(tag) || 0)+1);
@@ -77,6 +154,9 @@ export function createVariableDirectory(settings,call,request = fetch) {
         group,tag,directoryKind,...(source.history && {history:true}),label:String(row.TagDescription || tag),type:String(row.DataType ?? ''),unit:String(row.Unit ?? '')});
         // end
     }
+    // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+    if (rows.length && !list.size) throw conflict('KF 返回的点表记录缺少有效点名。');
+    // end
     return [...list.values()].map(point => tagCounts.get(point.tag) > 1 ? {...point,ambiguous:true} : point);
   }
   async function directory(actor,id) {
@@ -85,7 +165,9 @@ export function createVariableDirectory(settings,call,request = fetch) {
     if (!id) return list.map(({port,upstream,historyDriver,...meta}) => meta);
     // end
     const source = list.find(item => item.id === id);
-    if (!source) throw new ClientError(403,'当前账号无权读取该数据源或实例已变化。');
+    // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
+    if (!source) throw new ClientError(403,'该数据源当前不可用，请刷新工程数据源清单。');
+    // end
     return points(actor,source);
   }
   async function resolve(actor,variables,previous = []) {
@@ -115,13 +197,21 @@ export function createVariableDirectory(settings,call,request = fetch) {
     }
     return resolved;
   }
-  async function read(actor,variables) {
+  // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+  async function read(actor,variables,isolateUnavailable = false) {
+  // end
     const values = Object.create(null);
     if (!variables.length) return values;
     const allowed = new Map((await sources(actor)).map(row => [row.id,row]));
     const groups = new Map();
     for (const point of variables) {
-      if (!allowed.has(point.sourceId)) throw new ClientError(403,'工程变量来源已撤权或实例已变化。');
+      // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+      if (!allowed.has(point.sourceId)) {
+        if (!isolateUnavailable) throw new ClientError(403,'工程变量来源已撤权或实例已变化。');
+        values[point.alias] = {value:null,error:'工程变量来源已撤权或实例已变化。'};
+        continue;
+      }
+      // end
       if (!groups.has(point.sourceId)) groups.set(point.sourceId,[]);
       groups.get(point.sourceId).push(point);
     }
@@ -159,16 +249,86 @@ export function createVariableDirectory(settings,call,request = fetch) {
     return values;
   }
   // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
-  async function history(actor, bindings, {alias,start,end}) {
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+  // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+  async function history(actor, bindings, {alias,start,end,sourceId}) {
+  // end
+// end
     const range = historyRange(start,end);
     const point = bindings.variables?.find(entry => entry.alias === alias);
     if (!point) throw new ClientError(404,'当前工程版本未绑定此变量。');
-    const source = (await sources(actor)).find(entry => entry.id === point.sourceId);
+    // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+    if (Array.isArray(bindings.dataSources)) {
+      const registered = pointHistorySource(bindings.dataSources,point,sourceId);
+      const source = (await sources(actor)).find(entry => entry.id === registered.history.ref &&
+        entry.appId === registered.appId && entry.projectId === registered.projectId && entry.history);
+      if (!source) throw new ClientError(403,'历史数据源已撤权或实例已变化。');
+      const points = await fetchHistory(request,actor,source,point,range);
+      return {alias,unit:point.unit || '',...range,points,source:registered.source,sourceId:registered.appId};
+    }
+    // end
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+    const explicit = Object.hasOwn(bindings,'historySource');
+    if (explicit && !bindings.historySource) throw new ClientError(409,'请在「数据源管理」指定历史数据来源。');
+    const source = (await sources(actor)).find(entry => entry.id === (explicit ? bindings.historySource.ref : point.sourceId));
+    // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+    if (sourceId !== undefined && sourceId !== source?.appId) throw new ClientError(403,'此历史数据源未登记到工程。');
+    // end
+// end
     if (!source) throw new ClientError(403,'历史变量来源已撤权或实例已变化。');
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
     const points = await fetchHistory(request,actor,source,point,range);
+// end
     return {alias,unit:point.unit || '',...range,points};
   }
-  return {directory,resolve,read,history};
+  // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+  const archiveBinding = source => ({ref:source.id,source:source.name,projectId:source.projectId,appId:source.appId});
+  async function alarmArchiveSources(actor) {
+    return (await sources(actor,true)).map(archiveBinding);
+  }
+  async function archiveSource(actor, ref) {
+    const source = (await sources(actor,true)).find(item => item.id === ref);
+    if (!source) throw new ClientError(403,'历史报警来源不可见、已撤权或实例已变化。');
+    return source;
+  }
+  async function resolveArchive(actor, ref) {
+    return archiveBinding(await archiveSource(actor,ref));
+  }
+  async function alarmHistory(actor, bindings, query) {
+    // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+    if (Array.isArray(bindings.dataSources)) {
+      const range = historyRange(query.start,query.end);
+      let directory;
+      return readAlarmArchives(bindings.dataSources,query.sourceId,range,async (row,signal) => {
+        directory ??= sources(actor,true);
+        const source = (await directory).find(item => item.id === row.alarmArchive.ref &&
+          item.appId === row.appId && item.projectId === row.projectId);
+        if (!source) throw new ClientError(403,'历史报警来源不可见、已撤权或实例已变化。');
+        return fetchAlarmHistory(request,actor,source,range,signal);
+      });
+    }
+    if (query.sourceId !== undefined && query.sourceId !== bindings.alarmArchive?.appId)
+      throw new ClientError(403,'此历史报警源未登记到工程。');
+    // end
+    if (!bindings.alarmArchive?.ref) throw new ClientError(409,'本工程尚未配置历史报警来源。');
+    const range = historyRange(query.start,query.end);
+    const source = await archiveSource(actor,bindings.alarmArchive.ref);
+    return fetchAlarmHistory(request,actor,source,range);
+  }
+  // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+  async function historySources(actor) {
+    return (await sources(actor)).filter(source => source.history).map(archiveBinding);
+  }
+  async function resolveHistory(actor, ref) {
+    const found = (await historySources(actor)).find(source => source.ref === ref);
+    if (!found) throw new ClientError(403,'历史数据来源未获授权、实例已变化或不支持历史查询。');
+    return found;
+  }
+  return {directory,resolve,read,history,historySources,resolveHistory,alarmArchiveSources,resolveArchive,alarmHistory,sources};
+// end
+  // end
+  // end
   // end
 }
 // end

@@ -3,7 +3,10 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 
 // modified by jinlong.feng at 2026-12-02 预览原位最大化
-const props = defineProps({maximized:Boolean});
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+const props = defineProps({maximized:Boolean, project:String});
+const emit = defineEmits(['dismiss']);
+// end
 // end
 const grip = ref();
 let panel;
@@ -33,18 +36,27 @@ function fit() {
   // modified by jinlong.feng at 2026-12-02 预览原位最大化
   if (props.maximized || !panel.matches(':popover-open')) return;
   // end
-  const bounds = panel.getBoundingClientRect();
-  place(bounds.left, bounds.top);
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  const left = parseFloat(panel.style.getPropertyValue('--preview-left'));
+  const top = parseFloat(panel.style.getPropertyValue('--preview-top'));
+  if (Number.isFinite(left) && Number.isFinite(top)) place(left, top);
+// end
 }
 function dismiss(event) {
   // modified by jinlong.feng at 2026-12-02 预览原位最大化
-  if (!props.maximized && event.key === 'Escape' && !event.defaultPrevented && panel.matches(':popover-open')) {
+  // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  if (!panel.inert && !props.maximized && event.key === 'Escape' && !event.defaultPrevented && panel.matches(':popover-open')) {
   // end
-    panel.hidePopover();
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+    emit('dismiss');
+// end
   }
+  // end
 }
 function yieldToDialog(event) {
-  if (event.target.closest?.('[aria-modal="true"]') && panel.matches(':popover-open')) panel.hidePopover();
+  // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  if (!panel.inert && event.target.closest?.('[aria-modal="true"]') && panel.matches(':popover-open')) emit('dismiss');
+  // end
 }
 onMounted(() => {
   panel = grip.value.closest('.preview');
@@ -62,10 +74,19 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
+  <!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
   <span ref="grip" class="preview-grip" @pointerdown="startDrag" @pointermove="move"
-    @lostpointercapture="drag = null">运行预览</span>
+    @lostpointercapture="drag = null"><i-ep-monitor aria-hidden="true"/><strong>构建预览</strong><small>{{ project }}</small></span>
+<!-- end -->
 </template>
 <style scoped>
 .preview-grip { flex: 1; align-self: stretch; display: flex; align-items: center; cursor: move; touch-action: none; user-select: none; }
+/* modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 */
+.preview-grip { gap:9px; min-width:0; }
+.preview-grip strong { white-space:nowrap; font-size:14px; }
+.preview-grip svg { flex:none; color:#315fbc; }
+.preview-grip small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-left:10px; border-left:1px solid #d5dce6; color:#64748b; font-weight:400; }
+@media(max-width:640px) { .preview-grip small { display:none; } }
+/* end */
 </style>
 <!-- end -->

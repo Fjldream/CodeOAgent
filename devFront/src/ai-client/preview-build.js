@@ -6,13 +6,37 @@ import elementPlus from 'element-plus/dist/index.full.min.mjs?raw';
 import elementPlusStyles from 'element-plus/dist/index.css?raw';
 import elementPlusChinese from 'element-plus/dist/locale/zh-cn.min.mjs?raw';
 import elementPlusLicense from 'element-plus/LICENSE?raw';
+// modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
+import echartsModule from 'echarts/dist/echarts.esm.min?raw';
+import echartsNotice from 'echarts/NOTICE?raw';
+import echartsLicense from 'echarts/LICENSE?raw';
+import responsiveECharts from '../../../dev/ai-client/src/responsive-echarts.js?raw';
+const chartCore = '/*!\n' + echartsNotice + '\n' + echartsLicense + '\n*/\n' + echartsModule;
+// end
 
 // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+import documentSdk from '../../../dev/ai-client/src/document-sdk.js?raw';
+import zipBrowser from 'jszip/dist/jszip.min.js?raw';
+import zipLicense from 'jszip/LICENSE.markdown?raw';
+const zipModule = '/*!\n'+zipLicense.replaceAll('*/','* /')+'\n*/\nconst module={exports:{}};const exports=module.exports;\n'+zipBrowser+'\nexport default module.exports;';
+import reportSdk from '../../../dev/ai-client/src/report-sdk.js?raw';
+import excelBrowser from 'exceljs/dist/exceljs.min.js?raw';
+import excelLicense from 'exceljs/LICENSE?raw';
+const excelModule = '/*!\n'+excelLicense+'\n*/\nconst module={exports:{}};const exports=module.exports;\n'+excelBrowser+'\nexport default module.exports;';
+// end
 import variableSdk from '../../../dev/ai-client/src/variable-sdk.js?raw';
 const themeModule = 'element-plus/dist/index.css';
 // end
 const libraryModules = {
+  // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
+  echarts: responsiveECharts,
+  // end
   // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+  '@kf/documents': documentSdk,
+  '@kf/reports': reportSdk,
+// end
   '@kf/client': variableSdk,
   'element-plus': '/*!\n' + elementPlusLicense + '\n*/\n' + elementPlus,
   // end
@@ -23,6 +47,9 @@ const libraryModules = {
 
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 import { instrumentElements } from './element-locations.js';
+// modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+import previewSelection from './preview-selection.js?raw';
+// end
 
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
 import { imageType } from '../../../dev/ai-client/src/project-assets.mjs';
@@ -102,6 +129,13 @@ function linkImports(code, filename, files, modules, original) {
     // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
     if (Object.hasOwn(libraryModules, specifier)) {
       modules[specifier] = libraryModules[specifier];
+      // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+      if (specifier === '@kf/documents') modules['@kf-internal/zip'] = zipModule;
+      if (specifier === '@kf/reports') modules['@kf-internal/excel'] = excelModule;
+// end
+      if (specifier === 'echarts') modules['@kf-internal/echarts-core'] = chartCore;
+      // end
       continue;
     }
     // end
@@ -193,7 +227,10 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
     if (snapshot.mode === 'kf') window.addEventListener('message', event => {
       const next = event.data;
       if (event.source === parent && next?.channel === 'kf-live-snapshot' && next.buildId === buildId &&
-          next.snapshot?.mode === 'kf' && next.snapshot.appId === snapshot.appId && next.snapshot.releaseId === snapshot.releaseId) {
+          // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+          next.snapshot?.mode === 'kf' && next.snapshot.appId === snapshot.appId &&
+          (next.snapshot.releaseId === snapshot.releaseId || (next.draftRevision && next.draftRevision === next.snapshot.releaseId))) {
+          // end
         // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
         window.__KF_STUDIO_PREVIEW__.snapshot = next.snapshot;
         window.dispatchEvent(new Event('kf-snapshot-change'));
@@ -252,18 +289,49 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
     }
     document.head.append(map);
     const style = document.createElement('style'); style.dataset.kfComponents=''; style.textContent = styles.join('\\n'); document.head.append(style);
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+    let pickEnabled = null;
+    window.addEventListener('message', event => {
+      const data = event.data;
+      if (event.source !== parent || data?.channel !== 'kf-preview-inspect') return;
+      if (data.action === 'pick') { pickEnabled = data.enabled == null ? null : data.enabled === true; return; }
+      if (data.action !== 'locate' || typeof data.file !== 'string') return;
+      const selector = '[data-kf-studio-file],[data-kf-file],[data-kf-edit-id]';
+      const candidates = [...document.querySelectorAll(selector)];
+      const fileOf = el => el?.dataset.kfStudioFile || el?.dataset.kfFile || (el?.hasAttribute('data-kf-edit-id') ? 'src/App.vue' : undefined);
+      const roots = candidates.filter(el => fileOf(el) === data.file &&
+        fileOf(el.parentElement?.closest(selector)) !== data.file && el.getClientRects().length);
+      const target = roots[data.index ?? 0];
+      if (!target || (roots.length > 1 && data.index == null)) {
+        notify('locations',{file:data.file,labels:roots.map(el => (el.dataset.kfLabel || el.getAttribute('aria-label') || el.innerText || el.tagName).trim().slice(0,32))});
+        return;
+      }
+      target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+      target.animate([{outline:'3px solid #3478f6',outlineOffset:'-3px'},{outline:'3px solid transparent',outlineOffset:'-3px'}],{duration:1000});
+    });
+
+// end
+    // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+    ${previewSelection}
+    // end
     document.addEventListener('click', e => {
       // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+      if (pickEnabled === false) return;
+      if (pickEnabled === true) { e.preventDefault(); e.stopImmediatePropagation(); }
       const target = e.target.closest('[data-kf-studio-id]');
+// end
       if (target) {
-        notify('select', { file:target.dataset.kfStudioFile, id:target.dataset.kfStudioId,
-          label:target.dataset.kfLabel || target.getAttribute('aria-label') || target.textContent.trim().slice(0,38) || target.tagName });
+        // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+        const selectedInstance = selectedPreviewInstance(target);
+        notify('select', {file:selectedInstance.file,id:selectedInstance.elementId,label:selectedInstance.label,selectedInstance});
+        // end
         return;
       }
       const element = e.target.closest('[data-kf-file],[data-kf-edit-id]');
       // end
       if (element) notify('select', { file: element.dataset.kfFile || 'src/App.vue', label: element.dataset.kfLabel || element.dataset.kfEditId });
-    });
+    }, true);
     import('kf/src/main.js').then(() => notify('ready')).catch(error => notify('error', runtimeIssue(error)));`;
   return { issues, html: '<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; form-action \'none\'; base-uri \'none\'"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app"></div><script>' + boot + '<' + '/script></html>' };
 }

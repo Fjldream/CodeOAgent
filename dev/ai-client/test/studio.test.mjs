@@ -86,6 +86,11 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   await page.goto((frontend || fixtureUrl) + '/#/main/client-ai-workbench?example=water');
   await expect(page.getByRole('row').filter({hasText:station.name})).toBeVisible();
   await expect(page.getByRole('button',{name:'打开供水站示例'})).toHaveCount(0);
+  // modified by jinlong.feng at 2026-12-03 智能客户端工程组导航
+  const projectGroups = page.locator('.main-custom-tree [data-key="ai-client"]');
+  const selectedGroup = projectGroups.locator('[data-key="ai-client:group:default"].is-current');
+  await expect(selectedGroup).toBeVisible();
+  // end
   await page.getByRole('row').filter({hasText:station.name}).dblclick();
   // end
   const preview = page.frameLocator('iframe[title="Vue 工程模拟预览"]:not(.staged)');
@@ -94,6 +99,10 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   const divider = page.getByRole('separator',{name:'调整对话和预览宽度'});
   const chatWidth = () => page.locator('.chat').evaluate(element => element.offsetWidth);
   const initialWidth = await chatWidth();
+  // modified by jinlong.feng at 2026-12-03 智能客户端工程组导航
+  await expect(selectedGroup).toBeVisible();
+  await expect(projectGroups.getByText(station.name, {exact:true})).toHaveCount(0);
+  // end
   const grip = await divider.boundingBox();
   await page.mouse.move(grip.x + grip.width/2, grip.y + 80);
   await page.mouse.down();
@@ -109,7 +118,10 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   await divider.focus();
   await page.keyboard.press('ArrowLeft');
   await expect.poll(chatWidth).toBe(initialWidth + 94);
+  // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+  await page.getByRole('button',{name:'选取组件',exact:true}).click();
   await card.click();
+  // end
   const context = page.getByRole('group',{name:'当前选中的预览组件'});
   await expect(context).toContainText('出口压力');
   await expect(context.getByRole('button',{name:'PressureCard.vue'})).toHaveAttribute('title','src/components/PressureCard.vue');
@@ -118,10 +130,16 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   await context.getByRole('button',{name:'取消选区'}).click();
   await expect(context).toHaveCount(0);
   await expect(prompt).toHaveValue('保留输入草稿');
+  // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+  await page.getByRole('button',{name:'选取组件',exact:true}).click();
   await preview.locator('[data-kf-label="报警事件"]').click();
+  // end
   await expect(context).toContainText('报警事件');
   await expect(context.getByRole('button',{name:'AlarmTable.vue'})).toBeVisible();
+  // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+  await page.getByRole('button',{name:'选取组件',exact:true}).click();
   await card.click();
+  // end
   // end
   assert.match(await card.innerText(), /580\s*kPa/);
   // modified by jinlong.feng at 2026-12-02 智能客户端工作台布局
@@ -189,6 +207,13 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   // modified by jinlong.feng at 2026-12-02 预览原位最大化
   // Exercise a resized, moved popup rather than its default rectangle.
   await previewPanel.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  const centered = await previewPanel.boundingBox();
+  const viewport = page.viewportSize();
+  assert.ok(centered.width > viewport.width * .8 && centered.height > viewport.height * .8);
+  assert.ok(Math.abs(centered.x * 2 + centered.width - viewport.width) < 2);
+  assert.ok(Math.abs(centered.y * 2 + centered.height - viewport.height) < 2);
+  // end
   const popupGrip = previewPanel.locator('.preview-grip');
   const gripBounds = await popupGrip.boundingBox();
   await page.mouse.move(gripBounds.x+6,gripBounds.y+8);
@@ -200,7 +225,19 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   await page.getByRole('button',{name:'还原预览'}).click();
   await expect.poll(() => previewPanel.boundingBox()).toEqual(popupRect);
   // end
-  await page.getByRole('button',{name:'收起预览'}).click();
+  // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  const restore = page.getByRole('button',{name:'恢复预览'});
+  await previewPanel.getByRole('button',{name:'最小化预览'}).click();
+  await restore.click();
+  await expect.poll(() => previewPanel.boundingBox()).toEqual(popupRect);
+  await previewPanel.getByRole('button',{name:'最大化预览'}).click();
+  await previewPanel.getByRole('button',{name:'最小化预览'}).click();
+  await restore.click();
+  await expect.poll(() => previewPanel.boundingBox()).toEqual({x:0,y:0,...page.viewportSize()});
+  await previewPanel.getByRole('button',{name:'还原预览'}).click();
+  await expect.poll(() => previewPanel.boundingBox()).toEqual(popupRect);
+  await previewPanel.getByRole('button',{name:'关闭预览'}).click();
+  // end
   await nameNode('components','新建文件[.]','format.js');
   await expect(tab('format.js')).toBeVisible();
   const savedFile = 'export const unit = "kPa";';
@@ -381,10 +418,16 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
     }
     await route.fulfill({json:result});
   });
+  // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  await previewPanel.getByRole('button',{name:'关闭预览'}).click();
+  // end
   await page.getByRole('button', {name:'智能客户端', exact:true}).click();
   await page.getByRole('row').filter({hasText:fixture.name}).dblclick();
   const runtimeTemplate = page.frameLocator('iframe[title="Vue 工程模拟预览"]:not(.staged)');
+  // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+  await page.getByRole('button',{name:'选取组件',exact:true}).click();
   await runtimeTemplate.locator('[data-kf-edit-id="alarm-list"]').click();
+  // end
   await page.getByRole('textbox',{name:'页面修改要求'}).fill('将这里的标题改为当班压力报警');
   await page.getByRole('button',{name:'发送'}).click();
   await runtimeTemplate.getByRole('heading',{name:'当班压力报警'}).waitFor();
@@ -427,9 +470,19 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   // end
   await page.getByText('代码编辑', {exact:true}).click();
   assert.equal(await page.locator('.preview').isVisible(), false);
+  // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
   await previewTrigger.click();
   await livePage.getByText('576 kPa', {exact:true}).waitFor();
+  const windowScroll = await livePage.locator('body').evaluate(() => {window.scrollTo(0,350); return window.scrollY;});
+  await previewPanel.getByRole('button',{name:'最小化预览'}).click();
+  await restore.click();
+  assert.ok(await connectedFrame.evaluate(body => body === document.body && body.isConnected));
+  await expect(livePage.getByLabel('验收草稿')).toHaveValue('切换前的值');
+  await expect(livePage.getByRole('tab',{name:'状态页'})).toHaveAttribute('aria-selected','true');
+  await expect.poll(() => livePage.locator('body').evaluate(() => window.scrollY)).toBe(windowScroll);
+  await previewPanel.getByRole('button',{name:'最小化预览'}).click();
   await page.getByText('AI 开发', {exact:true}).click();
+  // end
   await page.getByRole('region', {name:'运行预览'}).waitFor();
   assert.ok(await connectedFrame.evaluate(body => body === document.body && body.isConnected));
   // end

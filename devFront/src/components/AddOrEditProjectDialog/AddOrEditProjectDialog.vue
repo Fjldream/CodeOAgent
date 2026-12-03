@@ -15,6 +15,9 @@ const props = defineProps({
   descriptionLimit: Number,
   pending: Boolean,
   // end
+  // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+  confirmOnEnter: Boolean,
+  // end
 });
 const emit = defineEmits(['update:dialogVisible', 'confirm']);
 // 表单控件
@@ -30,16 +33,33 @@ const formRules = ref({
 const defaultForm = { name: '', description: '' };
 const form = reactive({ ...defaultForm, ...props.rowData });
 
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+let validating = false;
+const dialogRef = ref(null);
+function onNameEnter(event) {
+  if (!props.confirmOnEnter || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat && !props.pending) dialogRef.value?.confirm();
+}
+function onSubmit(event) {
+  if (props.confirmOnEnter) event.preventDefault();
+}
 const emitConfirm = () => {
+  if (props.confirmOnEnter && (validating || props.pending)) return;
+  validating = true;
   formRef.value.validate((valid, errorFields) => {
+    validating = false;
     if (valid) {
       emit('confirm', form);
     }
   });
 };
+// end
 </script>
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
 <template>
   <CustomDialog
+    ref="dialogRef"
     :dialogVisible="dialogVisible"
     :title="title"
     :width="420"
@@ -47,13 +67,15 @@ const emitConfirm = () => {
     @confirm="emitConfirm"
     @update:dialogVisible="emit('update:dialogVisible', $event)"
   >
-    <el-form ref="formRef" :model="form" :rules="formRules" label-width="auto">
+    <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+    <el-form ref="formRef" :model="form" :rules="formRules" label-width="auto" @submit="onSubmit">
       <el-form-item :label="t('name')" prop="name">
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
         <el-input v-model="form.name" :maxlength="nameLimit" :disabled="props.disableProjectName || pending"
-          @keyup.enter="nameRules && !pending && emitConfirm()" />
+          @keydown.enter="onNameEnter" />
         <!-- end -->
       </el-form-item>
+      <!-- end -->
       <el-form-item :label="t('description')" prop="description">
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
         <el-input v-model="form.description" :maxlength="descriptionLimit" :disabled="pending" :rows="2" type="textarea" />
@@ -62,3 +84,4 @@ const emitConfirm = () => {
     </el-form>
   </CustomDialog>
 </template>
+<!-- end -->

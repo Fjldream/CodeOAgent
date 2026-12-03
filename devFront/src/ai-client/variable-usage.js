@@ -1,5 +1,23 @@
+// modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+export {unexpectedSelectedReads} from './data-read-diff.js';
+// end
 // modified by jinlong.feng at 2026-12-02 工程变量维护
 import { babelParse, parse, walkIdentifiers } from '@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js';
+
+// modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+export {elementRange as selectedRegionRange} from './element-locations.js';
+
+export function selectedSetupContext(file, source) {
+  const { descriptor, errors } = parse(source, {filename:file});
+  if (errors.length) throw Error('选中组件解析失败，请先构建预览。');
+  if (descriptor.scriptSetup?.src || descriptor.script?.src) throw Error('选中组件使用外部脚本，请先在代码编辑器处理该脚本。');
+  return {
+    setupEnd:descriptor.scriptSetup?.loc.end.offset ?? -1,
+    setup:descriptor.scriptSetup?.content ?? '',
+    script:descriptor.script?.content ?? '',
+  };
+}
+// end
 
 const moduleOptions = {sourceType: 'module', plugins: ['typescript', 'jsx']};
 const isCall = node => node && ['CallExpression', 'OptionalCallExpression'].includes(node.type);
@@ -19,9 +37,32 @@ function dependency(from, spec, files) {
 
 // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
 // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
-function inspectFile(file, files, alias, method) {
+// modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+export function hasSelectedAlarmRead(file, source, method, aggregate) {
+  if (!['useAlarms', 'queryAlarmHistory'].includes(method)) return false;
+  return inspectFile(file, {[file]:source}, undefined, method, Boolean(aggregate)).lines.length > 0;
+}
+
+function mayOmitSource(node) {
+  if (!node || node.type === 'Identifier' && node.name === 'undefined') return true;
+  if (node.type === 'LogicalExpression' && ['||','??'].includes(node.operator)) return mayOmitSource(node.right);
+  if (node.type === 'ConditionalExpression') return mayOmitSource(node.consequent) || mayOmitSource(node.alternate);
+  return false;
+}
+
+function inspectFile(file, files, alias, method, aggregate) {
+// end
+  // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+  const archive = method === 'queryAlarmHistory';
+  const history = archive || method === 'queryHistory';
+  // end
   const realtime = Boolean(method);
-  const methods = method ? [method] : ['usePoint','queryHistory'];
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+  const aliasArgument = {usePoint:0,queryHistory:0,usePoints:0,readFields:1,queryRawHistory:1,
+    querySampledHistory:1,appendHistory:1,queryHistoryByCount:1,historyAtTimes:1,writePoint:1,writeField:1,acknowledgePointAlarm:1};
+  const methods = method ? [method] : Object.keys(aliasArgument);
+  const importedNames = new Map();
+// end
   const literalAliases = new Set();
   let chart = false;
 // end
@@ -37,7 +78,12 @@ function inspectFile(file, files, alias, method) {
           if (binding.type === 'ImportNamespaceSpecifier') namespaces.add(binding.local.name);
           // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
           // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
-          else if (binding.type === 'ImportSpecifier' && methods.includes(binding.imported.name)) imports.add(binding.local.name);
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+          else if (binding.type === 'ImportSpecifier' && methods.includes(binding.imported.name)) {
+            imports.add(binding.local.name);
+            importedNames.set(binding.local.name,binding.imported.name);
+          }
+// end
           // end
           // end
           else if (statement.type.startsWith('Export')) warnings.add('转导出 SDK，需要核对调用方');
@@ -56,7 +102,9 @@ function inspectFile(file, files, alias, method) {
     walkIdentifiers(tree.program, (id, parent, stack, isReference, isLocal) => {
       if (!isReference) return;
       if (isLocal) {
-        if (method === 'queryHistory') referenced.add(id.name);
+        // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+        if (history) referenced.add(id.name);
+        // end
         return;
       }
       // end
@@ -80,14 +128,46 @@ function inspectFile(file, files, alias, method) {
       if (!isCall(call) || call.callee !== callee) {
         warnings.add('点位函数被传递，需要核对调用方'); return;
       }
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+      if (!method) {
+        const called = callee === id ? importedNames.get(id.name) :
+          (callee.computed ? staticText(callee.property) : callee.property.name);
+        const argument = call.arguments[aliasArgument[called]];
+        const values = argument?.type === 'ArrayExpression' ? argument.elements : [argument];
+        for (const value of values) {
+          const key = staticText(value);
+          if (key === undefined) warnings.add('变量名运行时确定');
+          else {
+            literalAliases.add(key);
+            if (key === alias) lines.add(offset + id.loc.start.line);
+          }
+        }
+        return;
+      }
       const name = staticText(call.arguments[0]);
+// end
       // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
       if (name !== undefined) literalAliases.add(name);
-      if (method === 'queryHistory' && (call.arguments.length !== 3 ||
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+      if (method === 'queryHistory' && (![3, 4].includes(call.arguments.length) ||
           call.arguments.slice(1).some(arg => arg.type === 'NullLiteral' || arg.name === 'undefined' || staticText(arg) === ''))) return;
+// end
       // end
       // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
-      if (name === alias) {
+      // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+      // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+      if (archive && (![2, 3].includes(call.arguments.length) || call.arguments.slice(0, 2).some(arg => arg.type === 'NullLiteral' || arg.name === 'undefined' || staticText(arg) === ''))) return;
+      if (archive && call.arguments[2] && (call.arguments[2].type === 'NullLiteral' || staticText(call.arguments[2]) === '' ||
+          aggregate === undefined && call.arguments[2].name === 'undefined')) return;
+      if (method === 'useAlarms' && call.arguments.length > 1) return;
+      if (aggregate && !mayOmitSource(call.arguments[archive ? 2 : 0])) return;
+      // end
+// end
+      // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+      if (archive || method === 'useAlarms' || name === alias) {
+      // end
+      // end
         const line = offset + id.loc.start.line;
         // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
         let parentIndex = stack.lastIndexOf(call) - 1;
@@ -101,7 +181,9 @@ function inspectFile(file, files, alias, method) {
       // end
       if (name === undefined) warnings.add('变量名运行时确定');
     // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
-    }, method === 'queryHistory');
+    // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+    }, history);
+    // end
     // end
     // Track literal lazy imports even inside callbacks.
     const queue = [tree.program];
@@ -163,6 +245,42 @@ function inspectFile(file, files, alias, method) {
 
 // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+// Include visible list items in the existing planner outline without forwarding scripts or live values.
+function repeatedLabels(descriptor) {
+  const collections = new Set(), groups = [];
+  function findLoops(node) {
+    for (const prop of node.props || []) {
+      if (prop.type !== 7 || prop.name !== 'for') continue;
+      const name = /\s+(?:in|of)\s+([\w$]+)\s*$/.exec(prop.exp?.content || '')?.[1];
+      if (name) collections.add(name);
+    }
+    for (const child of node.children || []) findLoops(child);
+  }
+  if (descriptor.template?.ast) findLoops(descriptor.template.ast);
+  if (!collections.size || !descriptor.scriptSetup) return groups;
+  let body;
+  try { body = babelParse(descriptor.scriptSetup.content,moduleOptions).program.body; } catch { return groups; }
+  for (const statement of body) {
+    if (statement.type !== 'VariableDeclaration') continue;
+    for (const {id,init} of statement.declarations) {
+      if (!collections.has(id.name)) continue;
+      const list = init?.type === 'CallExpression' && ['ref','shallowRef','reactive'].includes(init.callee.name) ? init.arguments[0] : init;
+      if (list?.type !== 'ArrayExpression') continue;
+      const labels = [];
+      for (const entry of list.elements) {
+        const prop = entry?.properties?.find(p => !p.computed && ['name','label','title','caption'].includes(p.key?.name || p.key?.value));
+        const name = prop && staticText(prop.value);
+        if (name?.trim() && name.length <= 80 && !labels.includes(name)) labels.push(name);
+        if (labels.length === 12) break;
+      }
+      if (labels.length > 1) groups.push(labels);
+      if (groups.length === 4) return groups;
+    }
+  }
+  return groups;
+}
+// end
 export function workspaceOutline(files) {
   return Object.keys(files).filter(file => file.endsWith('.vue') && file !== 'src/KfLocalForm.vue').map(file => {
     const {dependencies, literalAliases} = inspectFile(file,files);
@@ -172,9 +290,13 @@ export function workspaceOutline(files) {
       if (node.type === 2 && node.content.trim()) labels.push(node.content.trim().slice(0,90));
       for (const child of node.children || []) visit(child);
     }
-    const template = parse(files[file],{filename:file}).descriptor.template;
-    if (template?.ast) visit(template.ast);
-    return {file, labels:[...new Set(labels)], uses:[...dependencies], points:[...literalAliases].slice(0,32)};
+    // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+    const descriptor = parse(files[file],{filename:file}).descriptor;
+    if (descriptor.template?.ast) visit(descriptor.template.ast);
+    const visibleLabels = [...new Set(labels)];
+    const choiceGroups = repeatedLabels(descriptor);
+    return {file, labels:visibleLabels, ...(choiceGroups.length && {choiceGroups}), uses:[...dependencies], points:[...literalAliases].slice(0,32)};
+    // end
   });
 }
 // end

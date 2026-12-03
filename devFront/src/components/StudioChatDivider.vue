@@ -4,14 +4,24 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 const props = defineProps({ preferenceKey: { type: String, required: true } });
 const minimum = 260;
-const preferred = ref(440);
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原
+const preferred = ref(null);
+const defaultWidth = ref(440);
+// end
+// end
 const maximum = ref(440);
-const width = computed(() => Math.min(maximum.value, Math.max(minimum, preferred.value)));
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原
+const width = computed(() => Math.min(maximum.value, Math.max(minimum, preferred.value ?? defaultWidth.value)));
+// end
 const handle = ref();
 const dragging = ref(false);
 let panes, observer, pointer, startX, startWidth, previous;
 
 function applyWidth() {
+  // modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原
+  defaultWidth.value = Math.min(520, Math.max(350, Math.round(panes.clientWidth * 0.27)));
+  // end
   maximum.value = Math.max(minimum, panes.clientWidth - handle.value.offsetWidth - 320);
   panes.style.setProperty('--studio-chat-width', width.value + 'px');
 }

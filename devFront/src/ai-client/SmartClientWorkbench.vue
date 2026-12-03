@@ -12,7 +12,10 @@ const group = computed(() => String(route.query.group || AI_CLIENT_GROUP));
 const rows = ref([]), project = ref(null), pending = ref(false), error = ref(''), search = ref('');
 const newName = ref(''), createDialog = ref(false);
 const visible = computed(() => rows.value.filter((row) => aiClientGroup(row) === group.value && row.name.includes(search.value.trim())));
-const groupLabel = computed(() => group.value === AI_CLIENT_GROUP ? '默认工程组' : rows.value.find((item) => aiClientGroup(item) === group.value)?.groupName || group.value);
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+const groupLabel = computed(() => menus.getLeftMenuByProjectType(7)?.children.find(row => row.groupId === group.value)?.name ||
+  (group.value === AI_CLIENT_GROUP ? '默认工程组' : rows.value.find((item) => aiClientGroup(item) === group.value)?.groupName || group.value));
+// end
 let request;
 const api = (path, options) => aiClientRequest(login.accessToken, path, options);
 function navigate(query) {
@@ -43,7 +46,9 @@ async function load() {
   } finally {
     if (!controller.signal.aborted) {
       pending.value = false;
-      menus.setAiClientLocation(rows.value, group.value, project.value);
+      // modified by jinlong.feng at 2026-12-03 智能客户端工程组导航
+      menus.setAiClientLocation(rows.value, group.value);
+      // end
     }
   }
 }
@@ -75,11 +80,13 @@ onBeforeUnmount(() => request?.abort());
   <ClientProjectStudio v-if="project" :key="project.projectId" :initial="project" @back="navigate({})" />
   <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
   <template v-else>
+    <!-- modified by jinlong.feng at 2026-12-03 智能客户端工程组导航 -->
     <SmartClientProjectList :key="JSON.stringify([login.tenantId, login.loginInfo.userId, group])" v-model:search="search" :group-id="group" :group-label="groupLabel"
       :request="api" :rows="visible" :pending="pending" :error="error"
-      @deleted="ids => { rows = rows.filter(row => !ids.includes(row.projectId)); menus.setAiClientLocation(rows, group, null) }"
+      @deleted="ids => { rows = rows.filter(row => !ids.includes(row.projectId)); menus.setAiClientLocation(rows, group) }"
       @create="newName=''; createDialog=true"
       @open-project="id => navigate({ project: id })" @refresh="load" />
+    <!-- end -->
     <el-dialog v-model="createDialog" title="新建智能客户端工程" width="400px"><el-input v-model="newName" maxlength="80" placeholder="工程名称" @keyup.enter="create"/>
       <template #footer><el-button @click="createDialog=false">取消</el-button><el-button type="primary" :loading="pending" :disabled="!newName.trim()" @click="create">确定</el-button></template>
     </el-dialog>

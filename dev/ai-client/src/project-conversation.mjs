@@ -19,6 +19,16 @@ function validate(record) {
     check(record.topicId === record.id);
     return;
   }
+  // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  if (record.reference !== undefined) {
+    const image = record.reference;
+    check(image && typeof image.id === 'string' && /^[a-f0-9]{64}$/.test(image.id) &&
+      string(image.name,150) && image.name.trim() &&
+      [image.width,image.height].every(size => Number.isInteger(size) && size > 0 && size <= 4096) &&
+      string(image.thumbnail,100000) && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(image.thumbnail) &&
+      Object.keys(image).every(key => ['id','name','width','height','thumbnail'].includes(key)));
+  }
+  // end
   const answer = record.answer;
   check(record.kind === 'round' && (record.topicId === 'initial' || validId(record.topicId)) &&
     string(record.question, 100000) && record.question.trim() && answer?.role === 'assistant' &&

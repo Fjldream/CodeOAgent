@@ -70,3 +70,23 @@ test('旧空白模板按本次生成的引用补入通用表单，保留现存�
   assert(!('files' in title));
 });
 // end
+
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+test('仅凭当前工程和登录态读取本轮图，下一轮文字不会带上旧附件', async () => {
+  const id='a'.repeat(64), revision='b'.repeat(32);
+  const request={file:'src/App.vue', source:'<template/>', selection:'',revision,message:'按图做',history:[]};
+  const calls:string[]=[];
+  const center={call:async (token:string,path:string,query?:{id:string})=>{
+    assert.equal(token,'ordinary'); calls.push(path);
+    if(path.endsWith('/reference-image')) { assert.equal(query?.id,id); return {encoded:'personal-image'}; }
+    return {name:'测试',projectId:'station',revision,files:{'src/App.vue':request.source}};
+  }} as Center;
+  for(const withImage of [true,false]) {
+    await editSmartClient(center,'ordinary','owner','station',{...request,...(withImage && {referenceId:id})},'model',async args=>{
+      assert.equal(args.referenceImage,withImage?'personal-image':undefined);
+      assert(!('token' in args)); return {message:'说明'};
+    });
+  }
+  assert.equal(calls.filter(path=>path==='/ai-client/projects/station/reference-image').length,1);
+});
+// end

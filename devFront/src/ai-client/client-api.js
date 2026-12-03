@@ -18,8 +18,17 @@ export async function aiClientRequest(token, path, { method = 'GET', data, signa
       ...(data === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: data === undefined ? undefined : JSON.stringify(data),
+  // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+  }).catch(error => {
+    signal?.throwIfAborted();
+    throw Object.assign(error, {networkFailure:true});
   });
-  const result = await response.json().catch(() => null);
+  const result = await response.json().catch(error => {
+    signal?.throwIfAborted();
+    if (error instanceof TypeError && response.ok) throw Object.assign(error, {networkFailure:true});
+    return null;
+  });
+  // end
   // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
   signal?.throwIfAborted();
   // end
@@ -27,7 +36,9 @@ export async function aiClientRequest(token, path, { method = 'GET', data, signa
     throw new Error('当前 KF 网关未提供智能客户端工程接口（HTTP 404）。');
   }
   if (!response.ok || !result || (result.errorCode !== undefined && result.errorCode !== 0)) {
-    throw new Error(result?.error || result?.message || '智能客户端请求失败（HTTP ' + response.status + '）。');
+    // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+    throw Object.assign(new Error(result?.error || result?.message || '智能客户端请求失败（HTTP ' + response.status + '）。'), {status:response.status});
+    // end
   }
   return result.errorCode === 0 ? result.data : result;
 }

@@ -4,7 +4,9 @@ import { computed, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { capabilityExample, clientCapabilities } from '../../../dev/ai-client/src/capability-catalog.mjs';
 
-const props = defineProps({ bindings: Object, file: String });
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+const props = defineProps({ bindings: Object, file: String, initialCapability:String, initialAlias:String });
+// end
 defineEmits(['configure']);
 const selected = ref(clientCapabilities[0]);
 const variables = computed(() => props.bindings?.variables || []);
@@ -12,11 +14,41 @@ const alias = ref('');
 watch(variables, rows => {
   if (!rows.some(row => row.alias === alias.value)) alias.value = rows.length === 1 ? rows[0].alias : '';
 }, { immediate:true });
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+watch(() => [props.initialCapability, props.initialAlias], ([id, initialAlias]) => {
+  const item = clientCapabilities.find(row => row.id === id);
+  if (item) selected.value = item;
+  if (initialAlias && variables.value.some(row => row.alias === initialAlias)) alias.value = initialAlias;
+}, {immediate:true});
+const sourceId = ref('');
+const multiSource = computed(() => Array.isArray(props.bindings?.dataSources));
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+const capability = computed(() => ({alarm:'liveAlarm', alarmArchive:'alarmArchive', history:'history',fields:'point',
+  nativeSamples:'history',sql:'sql',redis:'redis',mongo:'mongo',calculation:'calculation',write:'point',ack:'point',alarmDeletionEvent:'liveAlarm'})[selected.value.id]);
+// end
+const sources = computed(() => (props.bindings?.dataSources || []).filter(row => row[capability.value]));
+watch([capability, sources], () => {
+  if (!sources.value.some(row => row.appId === sourceId.value)) sourceId.value = '';
+});
+
+// end
 const variable = computed(() => variables.value.find(row => row.alias === alias.value));
 const exampleFile = computed(() => props.file?.endsWith('.vue') ? props.file : 'src/App.vue');
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+const ambiguousHistory = computed(() => multiSource.value && selected.value.id === 'history' && variable.value &&
+  !sourceId.value && sources.value.length > 1 && !sources.value.some(row => row.appId === variable.value.appId));
+
+// end
 const example = computed(() => {
-  if (selected.value.id === 'history' && !variable.value?.history) return '';
-  const parts = capabilityExample(selected.value.id, {alias:alias.value, file:exampleFile.value});
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+  if (multiSource.value && capability.value && (!sources.value.length || ambiguousHistory.value)) return '';
+  if (!multiSource.value && selected.value.id === 'history' && !(Object.hasOwn(props.bindings,'historySource') ? props.bindings.historySource : variable.value?.history)) return '';
+// end
+// end
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+  const parts = capabilityExample(selected.value.id, {alias:alias.value, file:exampleFile.value, sourceId:sourceId.value || undefined, multiSource:multiSource.value});
+// end
   if (!parts) return '';
   return '<script setup>\n' + parts.script + '\n</' + 'script>\n\n<template>\n' + parts.template + '\n</template>';
 });
@@ -50,9 +82,26 @@ async function copy() {
           <el-option v-for="row in variables" :key="row.alias" :label="row.alias" :value="row.alias"/>
         </el-select>
         <p v-if="!variables.length">本工程尚未添加变量。<el-button link type="primary" @click="$emit('configure','variables')">打开工程变量</el-button></p>
-        <p v-else-if="selected.id === 'history' && variable && !variable.history">当前变量的来源未提供历史查询。</p>
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
+        <p v-if="!multiSource && selected.id === 'history' && Object.hasOwn(bindings,'historySource') && !bindings.historySource">请添加历史数据来源。<el-button link type="primary" @click="$emit('configure','historySource')">数据源管理</el-button></p>
+        <p v-else-if="!multiSource && selected.id === 'history' && !Object.hasOwn(bindings,'historySource') && variable && !variable.history">当前变量的来源未提供历史查询。</p>
       </template>
-      <p v-if="selected.id === 'alarm' && !bindings?.alarm">本工程尚未配置报警来源。<el-button link type="primary" @click="$emit('configure','alarm')">配置报警来源</el-button></p>
+      <template v-if="multiSource && capability">
+        <p v-if="!sources.length">工程尚未添加支持此能力的来源。<el-button link type="primary" @click="$emit('configure','historySource')">数据源管理</el-button></p>
+        <template v-else>
+          <label for="kf-example-source">示例使用的数据源</label>
+          <el-select id="kf-example-source" v-model="sourceId" filterable>
+            <el-option :label="selected.id === 'history' ? '按工程变量选择' : '全部已登记的报警来源'" value=""/>
+            <el-option v-for="row in sources" :key="row.appId" :label="row.source + (sources.filter(s => s.source === row.source).length > 1 ? ' · ' + row.appId : '')" :value="row.appId"/>
+          </el-select>
+          <p v-if="ambiguousHistory">该变量的数据源不提供历史记录，请选择本次查询使用的历史源。</p>
+        </template>
+      </template>
+      <p v-else-if="selected.id === 'alarm' && !(bindings.liveAlarmSource || bindings.alarm)">本工程尚未配置报警来源。<el-button link type="primary" @click="$emit('configure','alarm')">配置报警来源</el-button></p>
+      <p v-else-if="selected.id === 'alarmArchive' && !bindings.alarmArchive">本工程尚未配置历史报警源。<el-button link type="primary" @click="$emit('configure','alarmArchive')">配置历史报警源</el-button></p>
+<!-- end -->
+<!-- end -->
       <template v-if="example">
         <div class="code-heading"><label for="kf-vue-example">{{ exampleFile }}</label>
           <el-button link type="primary" @click="copy">复制 Vue 示例</el-button></div>

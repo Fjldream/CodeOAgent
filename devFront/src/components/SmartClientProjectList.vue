@@ -8,6 +8,9 @@ import AddOrEditProjectDialog from './AddOrEditProjectDialog/AddOrEditProjectDia
 import CustomOverview from './CustomOverview/CustomOverview.vue';
 import CustomStyleTable from './CustomStyleTable/CustomStyleTable.vue';
 import MainLable from './Main/MainLable.vue';
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+import ShareEngineerDialog from '@/views/Main/MainDialogView/ShareEngineerDialog.vue';
+// end
 
 const props = defineProps({
   groupLabel: { type: String, required: true },
@@ -27,6 +30,48 @@ const createVisible = ref(false);
 const working = ref(false);
 const disabled = computed(() => working.value || props.pending);
 const lifecycle = new AbortController();
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+const sharing = ref(null);
+const editing = ref(null);
+async function saveInformation(form) {
+  if (!editing.value || disabled.value) return;
+  working.value = true;
+  const {projectId,revision} = editing.value;
+  try {
+    await props.request(aiClientProjectPath(projectId) + '/information',{
+      method:'PUT',signal:lifecycle.signal,data:{revision,name:form.name.trim(),description:form.description.trim()},
+    });
+    if (!lifecycle.signal.aborted) {
+      editing.value = null;
+      ElMessage.success('工程信息已保存');
+      emit('refresh');
+    }
+  } catch (cause) {
+    if (!lifecycle.signal.aborted) ElMessage.error(cause.message);
+  } finally { working.value = false; }
+}
+async function openSharing(row) {
+  if (disabled.value) return;
+  working.value = true;
+  try {
+    const details = await props.request(aiClientProjectPath(row.projectId) + '/sharing',{signal:lifecycle.signal});
+    if (!lifecycle.signal.aborted) sharing.value = {...details,projectId:row.projectId};
+  } catch (error) {
+    if (!lifecycle.signal.aborted) ElMessage.error(error.message);
+  } finally { working.value = false; }
+}
+async function saveSharing(userIds) {
+  if (disabled.value || !sharing.value) return;
+  working.value = true;
+  const {projectId,shareUserIds} = sharing.value;
+  try {
+    await props.request(aiClientProjectPath(projectId) + '/sharing',{method:'PUT',signal:lifecycle.signal,data:{userIds,expected:shareUserIds}});
+    if (!lifecycle.signal.aborted) { sharing.value = null; ElMessage.success('工程共享已更新'); }
+  } catch (error) {
+    if (!lifecycle.signal.aborted) { ElMessage.error(error.message); sharing.value = null; }
+  } finally { working.value = false; }
+}
+// end
 onBeforeUnmount(() => lifecycle.abort());
 const nameRules = [{required: true, whitespace: true, message: '请输入工程名称', trigger: 'blur'}];
 
@@ -128,9 +173,14 @@ function openProject(row) {
       <el-button type="primary" :disabled="disabled || !!error" @click="createVisible=true">
         <el-icon class="mr-5"><IEpCirclePlus /></el-icon>新建工程
       </el-button>
-      <el-button type="danger" :disabled="disabled || !selected.length" @click="deleteProjects(selected)">
+      <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+      <el-button v-if="rows.some(row => row.lifecycle === 'native')" :disabled="disabled || selected.length !== 1 || !selected[0].canEditInfo"
+        @click="editing={...selected[0],description:selected[0].description || ''}">编辑工程</el-button>
+      <el-button v-if="selected[0]?.canManage !== undefined || rows.some(row => row.canManage !== undefined)" :disabled="disabled || selected.length !== 1 || !selected[0].canManage" @click="openSharing(selected[0])">共享工程</el-button>
+      <el-button type="danger" :disabled="disabled || !selected.length || selected.some(row => row.canDelete === false)" @click="deleteProjects(selected)">
         <el-icon class="mr-5"><IEpDelete /></el-icon>删除
       </el-button>
+      <!-- end -->
     </ProjectListToolbar>
     <el-alert v-if="error" :title="error" type="warning" :closable="false" show-icon />
     <CustomStyleTable ref="table" class="layout-card table-custom project-list-table" row-key="projectId"
@@ -149,12 +199,21 @@ function openProject(row) {
       <el-table-column label="操作" align="center" width="160">
         <template #default="{ row }">
           <el-button link type="primary" @click.stop="openProject(row)">打开</el-button>
-          <el-button link type="danger" :disabled="disabled" @click.stop="deleteProjects([row])">删除</el-button>
+          <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+          <el-button link type="danger" :disabled="disabled || row.canDelete === false" @click.stop="deleteProjects([row])">删除</el-button>
+          <!-- end -->
         </template>
       </el-table-column>
     </CustomStyleTable>
-    <AddOrEditProjectDialog v-if="createVisible" v-model:dialog-visible="createVisible" title="新建智能客户端工程"
+    <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+    <AddOrEditProjectDialog v-if="createVisible" v-model:dialog-visible="createVisible" title="新建智能客户端工程" confirm-on-enter
       :name-rules="nameRules" :name-limit="80" :description-limit="1000" :pending="working" @confirm="createProject" />
+    <AddOrEditProjectDialog v-if="editing" :dialog-visible="true" title="编辑工程" :row-data="editing" confirm-on-enter
+      :name-rules="nameRules" :name-limit="80" :description-limit="1000" :pending="working"
+      :disable-project-name="editing.nameLocked" @update:dialog-visible="show => { if (!show) editing=null }" @confirm="saveInformation" />
+    <ShareEngineerDialog v-if="sharing" :dialog-visible="true" :project-info="sharing" :candidates="sharing.users"
+      @update:dialog-visible="show => { if (!show) sharing = null }" @replace-members="saveSharing" />
+    <!-- end -->
   </section>
 </template>
 <!-- end -->

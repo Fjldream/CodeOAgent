@@ -96,8 +96,11 @@ export class ClientError extends Error {
   }
 }
 
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+const resourcePattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 export function resourceKey(value) {
-  if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(value)) {
+  if (typeof value !== 'string' || !resourcePattern.test(value)) {
+// end
     throw new ClientError(400, '工程、租户或实例标识无效。');
   }
   return value;
@@ -195,12 +198,22 @@ writeFileSync(join(staging,name), imageType(name) ? Buffer.from(source.slice(ima
   }
 }
 
-export function createStore(root, { resolveProject } = {}) {
-  const projectPath = (tenant, projectId) => join(
-    resolveProject?.(resourceKey(tenant), resourceKey(projectId)) ??
-      join(resolve(root), 'tenants', resourceKey(tenant), 'projects', resourceKey(projectId)),
-    'ai-client',
-  );
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+export function createStore(root, { resolveProject, sdbRoot } = {}) {
+  const legacyProjects = tenant => join(resolve(root), 'tenants', resourceKey(tenant), 'projects');
+  const nativeProjects = tenant => join(resolve(sdbRoot), resourceKey(tenant), 'kingaiclient');
+
+  function projectPath(tenant, projectId, creatingNative = false) {
+    resourceKey(tenant);
+    resourceKey(projectId);
+    const legacy = join(resolveProject?.(tenant, projectId) ?? join(legacyProjects(tenant), projectId), 'ai-client');
+    if (!sdbRoot) return legacy;
+    const native = join(nativeProjects(tenant), projectId, 'development');
+    if (existsSync(join(native, 'head.json'))) return native;
+    if (creatingNative && !existsSync(join(legacy, 'head.json'))) return native;
+    return legacy;
+  }
+// end
 
   function open(tenant, projectId) {
     const directory = projectPath(tenant, projectId);
@@ -219,10 +232,15 @@ export function createStore(root, { resolveProject } = {}) {
     // modified by jinlong.feng at 2026-12-02 智能客户端现场接入
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
     // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
-    create(tenant, projectId, name, bindings, groupId = 'default', ownerId, templateVersion = 1, description = '') {
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    create(tenant, projectId, name, bindings, groupId = 'default', ownerId, templateVersion = 1, description = '', nativeLifecycle = false) {
+// end
       const project = { kind: 'kf-ai-client', schema: 1, template: templateVersion, sdk: templateVersion, tenant, projectId, groupId: resourceKey(groupId), name: title(name) };
       if (typeof description !== 'string' || description.length > 1000) throw new ClientError(400, '工程描述最多 1000 个字符。');
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
       if (description.trim()) project.description = description.trim();
+      if (nativeLifecycle) project.lifecycle = 'native';
+// end
     // end
     // end
       // end
@@ -231,7 +249,9 @@ export function createStore(root, { resolveProject } = {}) {
       if (ownerId !== undefined) project.ownerId = resourceKey(ownerId);
 // end
       // end
-      const directory = projectPath(tenant, projectId);
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      const directory = projectPath(tenant, projectId, nativeLifecycle);
+// end
       return withInstanceLock(directory, () => {
         if (existsSync(join(directory, 'head.json'))) throw new ClientError(409, '工程已经存在。');
         const revision = newRevision();
@@ -243,7 +263,9 @@ export function createStore(root, { resolveProject } = {}) {
       });
     },
     save(tenant, projectId, expectedRevision, changes = {}) {
-      const directory = projectPath(tenant, projectId);
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      const {directory} = open(tenant, projectId);
+// end
       return withInstanceLock(directory, () => {
         const current = open(tenant, projectId);
         // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
@@ -265,7 +287,16 @@ export function createStore(root, { resolveProject } = {}) {
         } else if (current.project.template === 2) validateSources({...projectSources(current.draftPath,current.project), ...files});
         // end
           // end
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
         const project = { ...current.project, name: title(name) };
+        // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+        if (changes.description !== undefined) {
+          if (typeof changes.description !== 'string' || changes.description.length > 1000) throw new ClientError(400,'工程描述最多 1000 个字符。');
+          project.description = changes.description.trim();
+        }
+        // end
+        if (changes.runtimeUsers !== undefined) project.runtimeUsers = [...changes.runtimeUsers];
+// end
         const revision = newRevision();
         // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
         // modified by jinlong.feng at 2026-12-02 智能客户端工程文件结构管理
@@ -301,10 +332,18 @@ export function createStore(root, { resolveProject } = {}) {
       });
     },
     list(tenant, {includeDeleted = false} = {}) {
-      const projects = join(resolve(root), 'tenants', resourceKey(tenant), 'projects');
-      if (!existsSync(projects)) return [];
-      return readdirSync(projects, { withFileTypes: true }).filter((entry) => entry.isDirectory() &&
-        existsSync(join(projectPath(tenant, entry.name), 'head.json'))).map(({ name }) => {
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      const directories = [legacyProjects(tenant)];
+      if (sdbRoot) directories.push(nativeProjects(tenant));
+      const ids = new Set();
+      for (const directory of directories) {
+        if (!existsSync(directory)) continue;
+        for (const entry of readdirSync(directory, {withFileTypes: true})) {
+          if (entry.isDirectory() && resourcePattern.test(entry.name)) ids.add(entry.name);
+        }
+      }
+      return [...ids].filter(id => existsSync(join(projectPath(tenant, id), 'head.json'))).map(name => {
+// end
         const state = open(tenant, name);
         return { ...state.project, revision: state.revision, ...(state.deleted && {deleted: true}) };
       }).filter(project => includeDeleted || !project.deleted);
@@ -335,7 +374,9 @@ export function verifiedRelease(directory) {
   return release;
 }
 
-export async function publish(store, tenant, projectId, expectedRevision, build) {
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+export async function publish(store, tenant, projectId, expectedRevision, build, prepareRuntime) {
+// end
   const draft = store.open(tenant, projectId);
   if (draft.revision !== revisionKey(expectedRevision)) throw new ClientError(409, '请发布当前打开的草稿版本。');
   const releaseId = newRevision();
@@ -345,8 +386,11 @@ export async function publish(store, tenant, projectId, expectedRevision, build)
   try {
     await build(draft.draftPath, join(staging, 'site'));
     for (const name of ['project.json', 'bindings.json']) copyFileSync(join(draft.draftPath, name), join(staging, name));
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    if (prepareRuntime) await prepareRuntime(staging, draft);
     const release = {
       schema: 1, tenant, projectId, revision: draft.revision, releaseId, sdk: draft.project.sdk,
+// end
       publishedAt: new Date().toISOString(), files: fileHashes(staging),
     };
     atomicJson(join(staging, 'manifest.json'), release);

@@ -86,8 +86,11 @@ export default defineConfig(({ mode }) => {
   } : {}
   // end
   // modified by jinlong.feng at 2026-12-01 KF AI客户端开发态入口
-  const aiClientOrigin = env.KF_DEV_AI_CLIENT_ORIGIN?.trim()
-  const aiClientEnabled = Boolean(aiClientOrigin) || env.VITE_KF_AI_CLIENT_ENABLED === 'true'
+  // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+  const standaloneOrigin = env.KF_DEV_AI_CLIENT_ORIGIN?.trim()
+  const aiClientOrigin = backendOrigin ? undefined : standaloneOrigin
+  const aiClientEnabled = Boolean(standaloneOrigin) || env.VITE_KF_AI_CLIENT_ENABLED === 'true'
+  // end
   const aiClientProxy = aiClientOrigin ? { '/api/ai-client/': { target: aiClientOrigin, changeOrigin: true } } : {}
   const devProxy = { ...assistantProxy, ...aiClientProxy, ...proxy }
   // end

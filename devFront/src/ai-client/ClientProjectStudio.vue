@@ -8,7 +8,6 @@ import { requestStreamedEdit } from './streamed-edit.js';
 // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
 import { requestsHistoryData } from '../../../dev/ai-client/src/history-edit.mjs';
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
-import emptyEntry from '../../../dev/ai-client/blank/src/App.vue?raw';
 // end
 // end
 // end
@@ -25,7 +24,13 @@ import { FullScreen, CopyDocument } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 // end
 // modified by jinlong.feng at 2026-12-02 工程变量面板交互优化
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
 import { Connection, Document, Folder } from '@element-plus/icons-vue';
+import { Picture, ZoomIn, ZoomOut, Close } from '@element-plus/icons-vue';
+import {ElImageViewer} from 'element-plus';
+import ReferencePicture from './ReferencePicture.vue';
+import {useReferencePicture} from './use-reference-picture.js';
+// end
 // end
 import { useLoginUserStore } from '@/stores/loginUserStore.js';
 import { aiClientProjectPath, aiClientRequest } from './client-api.js';
@@ -40,7 +45,14 @@ import ClientCapabilities from './ClientCapabilities.vue';
 // end
 import ProjectVariables from './ProjectVariables.vue';
 // end
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
 import BindingPicker from './BindingPicker.vue';
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+import ProjectInspector from './ProjectInspector.vue';
+import { Setting, Aim, Box } from '@element-plus/icons-vue';
+// end
+import ProjectDataSources from './ProjectDataSources.vue';
+// end
 // end
 
 const Editor = defineAsyncComponent(() => import('./SmartClientEditor.vue'));
@@ -62,14 +74,79 @@ function initialMode() {
   return draft.defaultMode === 'code' ? 'code' : 'chat';
 }
 const revision = ref(draft.revision), dirty = ref(false), mode = ref(initialMode()), dataMode = ref('mock');
+// modified by jinlong.feng at 2026-12-03 智能客户端改稿完成提示
+const unsavedEditRound = ref(null);
+watch(dirty, value => { if (!value) unsavedEditRound.value = null; });
+// end
 watch(mode, value => {
   try { localStorage.setItem(modeKey,value); } catch { /* Editing remains available. */ }
 });
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+const inspectorOpen = ref(false), inspector = ref(), inspectorButton = ref();
+const needsBuild = ref(false), picking = ref(false), locateOptions = ref(null);
+function closeInspector() {
+  inspectorOpen.value = false;
+  nextTick(() => inspectorButton.value?.$el?.focus({preventScroll:true}));
+}
+function toggleInspector() {
+  if (inspectorOpen.value) inspector.value?.close();
+  else inspectorOpen.value = true;
+}
+function visibleFrame() {
+  return previewPanel.value?.querySelector(dataMode.value === 'mock' ? '.viewport iframe:not(.staged)' : '.live-canvas iframe');
+}
+function previewCommand(action, data = {}) {
+  visibleFrame()?.contentWindow?.postMessage({channel:'kf-preview-inspect', action, ...data}, '*');
+}
+function selectTool() {
+  picking.value = !picking.value;
+  previewCommand('pick', {enabled:picking.value});
+}
+function locateFile(file) {
+  if (!visibleFrame()) { ElMessage.info('当前预览尚未就绪。'); return; }
+  locateOptions.value = null;
+  previewCommand('locate', {file});
+}
+watch([dataMode,mode], async () => {
+  picking.value = false;
+  locateOptions.value = null;
+  await nextTick();
+  previewCommand('pick',{enabled:mode.value === 'chat' ? false : null});
+});
 const previewPanel = ref();
+// end
 // modified by jinlong.feng at 2026-12-02 预览原位最大化
 const maximized = ref(false);
 const maximizeButton = ref();
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
 let resizingPreview = false;
+const previewMinimized = ref(false);
+const editorPane = ref();
+function showIdePreview() {
+  const panel = previewPanel.value;
+  if (!panel || mode.value !== 'code') return;
+  previewMinimized.value = false;
+  if (!panel.matches(':popover-open')) panel.showPopover();
+  nextTick(() => maximizeButton.value?.focus({preventScroll:true}));
+}
+function hideIdePreview(minimize = false) {
+  if (resizingPreview) return;
+  previewMinimized.value = minimize;
+  // Hiding a popover removes its layout box and can reset nested document scroll offsets.
+  if (!minimize) {
+    maximized.value = false;
+    previewPanel.value?.hidePopover();
+  }
+  nextTick(() => {
+    const workbench = editorPane.value?.querySelector('iframe');
+    if (workbench) workbench.contentWindow.focus();
+    else editorPane.value?.focus({preventScroll:true});
+  });
+}
+function previewToggled(event) {
+  if (event.newState === 'closed' && !previewMinimized.value && !event.currentTarget.matches(':popover-open')) maximized.value = false;
+}
+// end
 async function togglePreviewSize() {
   const panel = previewPanel.value;
   if (!panel || resizingPreview) return;
@@ -100,7 +177,12 @@ async function togglePreviewSize() {
   }
 }
 function restoreOnEscape(event) {
-  if (maximized.value && event.key === 'Escape' && !event.defaultPrevented) {
+  // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+  if (inspectorOpen.value && mode.value === 'chat') return;
+  // end
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  if (!previewMinimized.value && maximized.value && previewPanel.value?.matches(':popover-open') && event.key === 'Escape' && !event.defaultPrevented) {
+// end
     event.preventDefault();
     togglePreviewSize();
   }
@@ -113,7 +195,12 @@ function leaveMaximizedPreview() {
   if (panel?.matches(':popover-open')) panel.hidePopover();
   maximized.value = false;
 }
-watch(mode, leaveMaximizedPreview);
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+watch(mode, () => {
+  previewMinimized.value = false;
+  leaveMaximizedPreview();
+});
+// end
 // end
 const pendingDiagnostic = ref();
 let interactiveBuild = 0;
@@ -125,10 +212,20 @@ function failBuild(issue, id) {
   // end
   locate(issue);
 }
-function requestPreview() {
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+function buildChatPreview() {
+  if (pending.value) return;
   interactiveBuild = sequence + 1;
-  dataMode.value = 'mock';
   build();
+}
+// end
+function requestPreview() {
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  if (pending.value || building.value) return;
+  interactiveBuild = sequence + 1;
+  showIdePreview();
+  build();
+// end
 }
 function editorReady() {
   const issue = pendingDiagnostic.value;
@@ -146,6 +243,16 @@ const issues = ref([]), editor = ref(), pending = ref(false), message = ref(''),
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 const blank = props.initial.template === 2;
 const selectionId = ref('');
+// modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+const selectedInstance = ref(null);
+function selectRenderedElement({file, id, label, selectedInstance:instance}) {
+  selectedFile.value = file;
+  selectionId.value = id || label;
+  selectedInstance.value = instance?.file === file && instance.elementId === id ? instance : null;
+  const cardTitle = selectedInstance.value?.instanceLabel;
+  selection.value = cardTitle && cardTitle !== label ? (cardTitle + ' · ' + label).slice(0,100) : String(label || file).slice(0,80);
+}
+// end
 // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
 const historyIdentity = JSON.stringify([login.tenantId, login.loginInfo.userId]);
 const initialHistoryToken = login.accessToken;
@@ -161,7 +268,9 @@ const conversation = useStudioConversation(props.initial.capabilities?.conversat
 const {turns, ready:historyReady, loading:historyLoading, before:earlierHistory, loadError:historyError, unsaved:unsavedHistory} = conversation;
 onMounted(conversation.load);
 // end
-function clearSelection() { selection.value = ''; selectionId.value = ''; selectedFile.value = 'src/App.vue'; }
+// modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+function clearSelection() { selection.value = ''; selectionId.value = ''; selectedInstance.value = null; selectedFile.value = 'src/App.vue'; }
+// end
 async function addComponent() {
   try {
     const {value} = await ElMessageBox.prompt('输入 src 下的 Vue、JS 或 CSS 文件路径','新建文件',{
@@ -178,7 +287,51 @@ async function addComponent() {
   } catch { /* User cancelled. */ }
 }
 // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
 const bindingTab = ref('variables');
+const showSources = ref(false);
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+import {mergeSavedSourceBindings, sourceBindingsForSave} from './project-source-panel.js';
+const returnToBindings = ref(false);
+const initialCapability = ref(''), initialAlias = ref('');
+function showHistoryExample(alias) {
+  initialCapability.value = 'history';
+  initialAlias.value = alias;
+  bindingTab.value = 'capabilities';
+}
+function configureCapability(tab) {
+  if (tab === 'variables') { bindingTab.value = tab; return; }
+  returnToBindings.value = showBindings.value;
+  showBindings.value = false;
+  showSources.value = true;
+}
+function closeSources() {
+  showSources.value = false;
+  if (returnToBindings.value) { returnToBindings.value = false; showBindings.value = true; }
+}
+async function saveSources(dataSources, replaceLegacyAlarm) {
+  if (pending.value) throw Error('工程正在处理请求，请稍后再保存。');
+  pending.value = true;
+  try {
+    const current = await api('', 'GET');
+    if (current.projectId !== projectId || current.revision !== revision.value) throw Error('草稿已变化，请重新打开工程后核对来源。');
+    const saved = await api('', 'PUT', {revision:current.revision, bindings:sourceBindingsForSave(current.bindings, dataSources, replaceLegacyAlarm)});
+    if (saved.projectId !== projectId || !saved.revision || !Array.isArray(saved.bindings?.dataSources)) throw Error('未取得当前工程的数据源保存回执，请重开工程核对。');
+    sourceTree.value?.acceptSavedBindings(saved.bindings);
+    bindings.value = mergeSavedSourceBindings(bindings.value, current.bindings, saved.bindings);
+    revision.value = saved.revision;
+    release.value = null;
+    // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+if (mode.value === 'chat') { needsBuild.value = true; ElMessage.success('已保存到工程草稿'); }
+    // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+    else if (sourceNeedsBuild.value) needsBuild.value = true;
+    else build();
+    // end
+// end
+  } finally { pending.value = false; }
+}
+// end
+// end
 // modified by jinlong.feng at 2026-12-02 工程变量维护
 const sourceTree = ref(null);
 async function commitVariables(write) {
@@ -191,7 +344,13 @@ async function commitVariables(write) {
     bindings.value = {...bindings.value, variables};
     revision.value = saved.revision;
     release.value = null;
-    build();
+    // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+if (mode.value === 'chat') { needsBuild.value = true; ElMessage.success('已保存到工程草稿'); }
+    // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+    else if (sourceNeedsBuild.value) needsBuild.value = true;
+    else build();
+    // end
+// end
   } finally { pending.value = false; }
 }
 function saveVariables(additions) {
@@ -214,10 +373,36 @@ function maintainVariable(draft, previous, target) {
 }
 // end
 // end
-function applyBindingChoice(next) { bindings.value = next; dirty.value = true; showBindings.value = false; build(); }
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+function applyBindingChoice(next) {
+  bindings.value = next; dirty.value = true; showBindings.value = false;
+  if (sourceNeedsBuild.value && mode.value === 'code') needsBuild.value = true;
+  else build();
+}
+// end
 // end
 const staging = ref(null), displayed = ref(null), frames = ref([]), building = ref(false);
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+// Draft saving and preview building have independent baselines.
+const sourceNeedsBuild = computed(() => {
+  const built = displayed.value?.files;
+  if (!built) return !building.value;
+  const paths = Object.keys(files.value);
+  return paths.length !== Object.keys(built).length || paths.some(path => files.value[path] !== built[path]);
+});
+const previewOutdated = computed(() => needsBuild.value || sourceNeedsBuild.value);
+// A live IDE preview can keep reading the saved version while the editor contains newer code.
+const savedLivePreview = ref(null);
+watch([mode, dataMode, displayed, dirty, revision], () => {
+  if (dataMode.value !== 'live' || (mode.value !== 'code' && !dirty.value)) savedLivePreview.value = null;
+  else if (!dirty.value && displayed.value)
+    savedLivePreview.value = {revision:revision.value, document:displayed.value};
+});
+const retainedLiveDocument = computed(() =>
+  blank && dirty.value && savedLivePreview.value?.revision === revision.value
+    ? savedLivePreview.value.document : null);
 const showBindings = ref(false), showRelease = ref(false), bindingText = ref('');
+// end
 const release = ref(props.initial.releases?.find(item => item.revision === revision.value));
 const deployment = ref(props.initial.deployment), runtimeUrl = ref(props.initial.runtimeUrl);
 const liveUrl = computed(() => {
@@ -231,7 +416,20 @@ const request = new AbortController();
 // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
 const activeEdit = ref(null);
 // end
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
 const api = (action, method, data) => aiClientRequest(login.accessToken, aiClientProjectPath(projectId) + action, { method, data, signal: request.signal });
+const pictureInput = ref(null);
+const reference = useReferencePicture(api);
+const {picture:attachedPicture,busy:pictureBusy,viewer:pictureViewer,dragging:draggingPicture} = reference;
+function choosePicture(event) {
+  if (!pending.value) void reference.add(Array.from(event.target.files));
+  event.target.value = '';
+}
+function pictureDrag(event, phase) {
+  if (pending.value) { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); return; }
+  reference.drag(event, phase);
+}
+// end
 const fileTree = computed(() => {
   const nodes = [];
   for (const path of [...Object.keys(files.value), 'bindings.json']) {
@@ -249,10 +447,14 @@ function openFile(path) {
   if (path === 'bindings.json') { openBindings(); return; }
   if (!Object.hasOwn(files.value,path)) return;
   // modified by jinlong.feng at 2026-12-02 预览原位最大化
-  leaveMaximizedPreview();
+  // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  if (!previewMinimized.value) leaveMaximizedPreview();
+  // end
   // end
   // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-  if (selectedFile.value !== path) { selectedFile.value = path; selection.value = ''; selectionId.value = ''; }
+  // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+  if (selectedFile.value !== path) { clearSelection(); selectedFile.value = path; }
+  // end
   // end
   activeFile.value = path; mode.value = 'code';
 }
@@ -260,7 +462,16 @@ function edit(value) {
   if (files.value[activeFile.value] === value) return;
   files.value[activeFile.value] = value; dirty.value = true;
 }
-function openBindings() { bindingText.value = JSON.stringify(bindings.value, null, 2); showBindings.value = true; }
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+function openBindings() {
+  if (blank && mode.value === 'chat') {
+    inspectorOpen.value = true;
+    return;
+  }
+  bindingText.value = JSON.stringify(bindings.value, null, 2);
+  showBindings.value = true;
+}
+// end
 function confirmBindings() {
   try {
     const parsed = JSON.parse(bindingText.value);
@@ -340,7 +551,42 @@ function frameEvent(event) {
   const payload = event.data;
   if (payload?.channel !== 'kf-vue-preview') return;
   // modified by jinlong.feng at 2026-12-02 预览原位最大化
-  if (payload.event === 'escape' && maximized.value) {
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+  if (event.source === visibleFrame()?.contentWindow && mode.value === 'chat') {
+    if (payload.event === 'ready') previewCommand('pick',{enabled:picking.value});
+    if (payload.event === 'escape' && inspectorOpen.value) { inspector.value?.close(); return; }
+    if (payload.event === 'locations') {
+      const data = payload.data;
+      if (!Array.isArray(data?.labels)) return;
+      if (!data.labels.length) ElMessage.info('当前画面没有渲染该文件对应的组件。');
+      else locateOptions.value = data;
+      return;
+    }
+    if (payload.event === 'select') {
+      if (!picking.value) return;
+      picking.value = false; previewCommand('pick',{enabled:false});
+      if (dataMode.value === 'live') {
+        // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+        const {file} = payload.data || {};
+        // end
+        if (Object.hasOwn(files.value,file) && displayed.value?.files[file] === files.value[file]) {
+          // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+          selectRenderedElement(payload.data);
+          // end
+        }
+        return;
+      }
+    }
+  }
+// end
+// modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
+  if (payload.event === 'escape' && mode.value === 'code' && !previewMinimized.value && !maximized.value &&
+      previewPanel.value?.matches(':popover-open') && event.source === visibleFrame()?.contentWindow) {
+    hideIdePreview();
+    return;
+  }
+  if (payload.event === 'escape' && !previewMinimized.value && maximized.value && previewPanel.value?.matches(':popover-open')) {
+// end
     const visible = previewPanel.value?.querySelector(dataMode.value === 'mock' ? '.viewport iframe:not(.staged)' : '.live-canvas iframe');
     if (visible?.contentWindow === event.source) togglePreviewSize();
     return;
@@ -351,8 +597,9 @@ function frameEvent(event) {
   if (payload.event === 'select' && displayed.value?.id === payload.buildId && Object.hasOwn(files.value,payload.data?.file)) {
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
     if (files.value[payload.data.file] !== displayed.value.files[payload.data.file]) { message.value = '源码已有更改，请构建预览后重新点选。'; return; }
-    selectedFile.value = payload.data.file; selection.value = String(payload.data.label || '').slice(0,80);
-    selectionId.value = payload.data.id || selection.value; return;
+    // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+    selectRenderedElement(payload.data); return;
+    // end
     // end
   }
   if (staging.value?.id !== payload.buildId) return;
@@ -368,7 +615,10 @@ function frameEvent(event) {
   // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
   if (payload.event === 'ready') {
     displayed.value = staging.value;
-    if (interactiveBuild === payload.buildId && mode.value === 'code') previewPanel.value?.showPopover?.();
+    nextTick(() => previewCommand('pick',{enabled:mode.value==='chat' ? picking.value : null}));
+    // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+needsBuild.value = false;
+// end
   } else {
     const detail = payload.data;
     message.value = '预览启动失败。' + String(detail?.message || detail);
@@ -401,10 +651,45 @@ async function save() {
     dirty.value = false; release.value = null;
   });
 }
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+const runtimeReaders = ref([...(draft.runtimeUsers ?? [])]);
+const directoryUsers = ref([]);
+async function openReleaseDialog() {
+  showRelease.value = true;
+  if (draft.lifecycle !== 'native' || !draft.canManageRuntime) return;
+  try {
+    const { getUserListServer } = await import('@/api/allRequest/userManagerApi.js');
+    const result = await getUserListServer();
+    if (!Array.isArray(result?.data)) throw Error('无法读取 KF 用户清单。');
+    directoryUsers.value = result.data;
+  } catch (error) { message.value = error.message; }
+}
+async function saveRuntimeReaders() {
+  await perform(async () => {
+    const saved = await api('/runtime-access', 'PUT', {revision: revision.value, userIds: runtimeReaders.value});
+    revision.value = saved.revision;
+    release.value = null;
+    message.value = '运行授权已保存到草稿，部署新版本后生效。';
+  });
+}
+async function publishThroughGateway() {
+  const response = await fetch('/api/ops/publish', {
+    method: 'POST', signal: request.signal,
+    headers: {Authorization: 'Bearer ' + login.accessToken, 'Content-Type': 'application/json'},
+    body: JSON.stringify({projectType: 7, guid: projectId, revision: revision.value}),
+  });
+  const result = await response.json();
+  if (!response.ok || result.errorCode !== 0 || result.data?.revision !== revision.value ||
+      result.data?.projectId !== projectId) throw Error(result.message || '未取得当前草稿的发布回执。');
+  return result.data;
+}
+// end
 async function deliver(action) {
   await perform(async () => {
     if (action === 'publish') {
-      release.value = await api('/publish','POST',{ revision:revision.value });
+      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      release.value = draft.lifecycle === 'native' ? await publishThroughGateway() : await api('/publish','POST',{ revision:revision.value });
+      // end
       message.value = '已发布版本 ' + release.value.releaseId;
     } else {
       const result = await api('/' + action,'POST',{ expected:deployment.value?.releaseId || null, ...(action === 'deploy' && { releaseId:release.value.releaseId }) });
@@ -412,17 +697,52 @@ async function deliver(action) {
     }
   });
 }
-async function send() {
-  const text = prompt.value.trim(); if (!text || pending.value) return;
+// modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+const openQuestion = computed(() => {
+  const turn=turns.value.at(-1);
+  return turn?.role==='assistant' && ['completed','failed','interrupted'].includes(turn.status) && Array.isArray(turn.clarification?.options) ? turn.clarification : undefined;
+});
+
+async function send(option) {
+  const question=openQuestion.value;
+  const picked=question?.options.find(item=>item===option);
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  const withPicture = !picked && !!attachedPicture.value;
+  const text=picked ? [picked.label,picked.detail].filter(Boolean).join(' · ') : prompt.value.trim() || (withPicture ? (selection.value ? '参照这张图修改选中的区域。' : '按这张参考图生成可编辑的 Vue 页面。') : '');
+  if (pictureBusy.value) return;
+// end
+  if (!text || pending.value) return;
+  const goal=question?.goal || text;
+  const editSelection=question ? question.selection : selectionId.value || selection.value;
+  // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+  const editInstance = question ? question.selectedInstance : selectedInstance.value;
+  // end
+  let decisions=[];
+  if (question && question.revision===revision.value) {
+    decisions=question.decisions.filter(d=>d.kind!==question.kind || d.key!==question.key);
+    decisions.push({kind:question.kind,key:question.key,answer:picked ? picked.value : text,picked:!!picked});
+  }
+// end
   // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
   // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
-  let file = imageType(selectedFile.value || '') ? 'src/App.vue' : selectedFile.value || activeFile.value;
+// modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+  let file = question?.file || (imageType(selectedFile.value || '') ? 'src/App.vue' : selectedFile.value || activeFile.value);
+// end
   // end
   // end
   // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
   // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
   if (!historyReady.value) return;
-  const round = conversation.begin(text);
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  let attachment;
+  if (withPicture) {
+    try { attachment = await reference.upload(); }
+    catch (error) { ElMessage.error(error.message || '参考图上传失败，请重试。'); return; }
+    attachedPicture.value = null;
+  }
+  const referenceId = attachment?.id || question?.referenceId;
+  const round = conversation.begin(text, attachment);
+// end
   const history = round.history;
   // end
   // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
@@ -434,11 +754,18 @@ async function send() {
   await perform(() => runStudioReply(turns.value, text, async (answer, step) => {
     // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+    // modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+    if (question) answer.clarification=question;
+    // end
+    // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+    step('准备工程上下文', file);
+    // end
     const originalFiles = {...files.value};
     const originalBindings = JSON.stringify(bindings.value);
+    // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
     const planWorkspace = blank && file?.endsWith('.vue') && file !== 'src/KfLocalForm.vue' &&
-      (Object.keys(originalFiles).some(p=>p.endsWith('.vue') && !['src/App.vue','src/KfLocalForm.vue'].includes(p)) ||
-       originalFiles['src/App.vue'] !== emptyEntry);
+      (props.initial.capabilities?.workspaceEdit || import.meta.env.VITE_KF_AI_CLIENT_MODEL_SOURCE === 'assistant');
+    // end
     // end
     if (!planWorkspace && blank && !selection.value && file === 'src/App.vue' && requestsHistoryData(text)) {
       const {historyEditTargets} = await import('./variable-usage.js');
@@ -453,23 +780,27 @@ async function send() {
       if (candidates.length === 1) file = candidates[0];
     }
     // end
-    step('准备工程上下文', file);
+
   // end
     // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
     const nativeChat = props.initial.capabilities?.chat;
     const sharedChat = import.meta.env.VITE_KF_AI_CLIENT_MODEL_SOURCE === 'assistant';
     if (!nativeChat && !sharedChat) {
       // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
-      answer.file = file;
-      answer.text = '此工程服务尚未提供 AI 改稿接口。';
-      return;
+      // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+      throw Error('此工程服务尚未提供 AI 改稿接口。');
+      // end
       // end
     }
+// modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
     const original = files.value[file], expected = revision.value;
-    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-    if (selectionId.value && displayed.value?.files[file] !== original) throw Error('源码已变化，请重新构建并点选元素。');
-    const payload = { revision:expected, message:text, file, selection:selectionId.value || selection.value, source:original, history,
-      ...(blank && {paths:Object.keys(files.value)}) };
+    if (typeof original !== 'string') throw Error('原问题指向的文件已变更，请重新打开目标文件。');
+    if (editSelection && displayed.value?.files[file] !== original) throw Error('源码已变化，请重新构建并点选元素。');
+    const payload = {revision:expected,message:goal,file,selection:editSelection,source:original,history,
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+      ...(referenceId && {referenceId}), ...(blank && {paths:Object.keys(files.value)})};
+// end
+// end
     // end
     async function checkProject() {
       // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
@@ -483,17 +814,54 @@ async function send() {
     // modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
     // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
     let attempt = 0;
-    async function requestEdit(editPayload) {
+    // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
+    async function requestEdit(editPayload, workingFiles = originalFiles) {
+    // end
       // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
-      delete answer.preview;
-      let streaming = false;
-      function onDelta(preview) {
-// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
-        if (preview.file) { step('生成文件改动',preview.file); streaming = true; }
-        else if (!streaming) { step('接收模型回复', file); streaming = true; }
-// end
-        answer.preview = preview;
+      // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+      let streamFile = editPayload.file;
+      let phase;
+      let phaseFile;
+      // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+      let previousBlocks = answer.preview?.blocks || [];
+      if (answer.preview) answer.preview = {...answer.preview, currentFile:streamFile};
+      // end
+      let receivedContent = false;
+      function showPhase(label, target) {
+        if (phase === label && phaseFile === target) return;
+        phase = label;
+        phaseFile = target;
+        step(label, target);
       }
+      function onDelta(preview) {
+        if (preview.file) {
+          streamFile = preview.file;
+          receivedContent = false;
+          // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+          previousBlocks = answer.preview?.blocks || [];
+          answer.preview = {...answer.preview, currentFile:streamFile, blocks:previousBlocks};
+          // end
+          showPhase('等待模型回复', streamFile);
+          return;
+        }
+        if (preview.activity === 'processing') {
+          const planLabel = referenceId ? '识别参考图并规划改稿' : '规划修改范围';
+          const operation = {plan:planLabel, answer:'组织答复', create:'编写新文件', patch:'修改文件'}[preview.operation];
+          if (!receivedContent) showPhase(operation || (referenceId && firstAttempt ? planLabel : '模型处理'), streamFile);
+          return;
+        }
+        const code = preview.blocks?.findLast(block => block.code);
+        if (!code && !preview.message) return;
+        receivedContent = true;
+        showPhase(code ? '生成文件改动' : '接收模型回复', code?.file || streamFile);
+        // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+        // A stage can revisit a file during repair. Keep its earlier preview until its replacement arrives.
+        const updatedFiles = new Set(preview.blocks.map(block => block.file));
+        const retainedBlocks = previousBlocks.filter(block => !updatedFiles.has(block.file));
+        answer.preview = {...preview, currentFile:code?.file || streamFile, blocks:[...retainedBlocks, ...preview.blocks]};
+        // end
+      }
+      // end
       // end
       const viaAssistant = !nativeChat || (blank && sharedChat);
       if (viaAssistant || (planWorkspace && props.initial.capabilities?.workspaceEdit)) {
@@ -502,17 +870,36 @@ async function send() {
         const saved = await checkProject();
         if (planWorkspace) {
           const {workspaceOutline} = await import('./variable-usage.js');
-          const outline = workspaceOutline(originalFiles);
-          const overrides = Object.fromEntries(outline.filter(item=>item.file!==file && originalFiles[item.file]!==saved.files[item.file])
-            .map(item=>[item.file,originalFiles[item.file]]));
+          // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
+          const outline = workspaceOutline(workingFiles);
+          const overrides = Object.fromEntries(outline.filter(item=>item.file!==editPayload.file && workingFiles[item.file]!==saved.files[item.file])
+            .map(item=>[item.file,workingFiles[item.file]]));
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
           const {elementRange} = await import('./element-locations.js');
-          editPayload = {...editPayload,range:elementRange(file,original,editPayload.selection),workspace:{outline,overrides}};
+// modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
+// modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+          editPayload = {...editPayload,range:elementRange(editPayload.file,editPayload.source,editPayload.selection),workspace:{outline,overrides,...(decisions.length && !editPayload.repairFile ? {decisions} : {}),...(editPayload.repairFile && {repairFile:editPayload.repairFile})}};
+          // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+          if (editInstance && editSelection && editInstance.file === editPayload.file && editInstance.elementId === editSelection) {
+            editPayload.workspace.selectedInstance = {...editInstance,
+              regionRange:elementRange(editPayload.file,editPayload.source,editInstance.regionElementId)};
+          }
+          // end
+// end
+// end
+          // end
 // end
         }
         // end
       }
-      step(++attempt === 1 ? '等待模型回复' : '等待模型修正表单', file);
+// modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
+      // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+      const firstAttempt = ++attempt === 1;
+      // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+      showPhase(firstAttempt ? '等待模型回复' : '等待模型修正文件', editPayload.file);
+      // end
+      // end
+// end
       let edit;
       if (viaAssistant) {
         const { editWithAssistant } = await import('./assistant-edit.js');
@@ -527,6 +914,12 @@ async function send() {
         // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
         // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
         edit = await requestStreamedEdit('/api/ai-client/' + aiClientProjectPath(projectId) + '/chat', login.accessToken, editPayload, signal, onDelta);
+        // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+        if (edit.selectedDataEdit) {
+          const {checkSelectedDataReceipt} = await import('./selected-edit-receipt.js');
+          checkSelectedDataReceipt(editPayload,edit);
+        }
+        // end
         // end
         // end
       }
@@ -541,14 +934,31 @@ async function send() {
     // end
     // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
-    if (reply.workspaceResult && (!planWorkspace || (selectionId.value && reply.file !== file))) throw Error('回执不属于本轮改稿范围。');
+// modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+    if (reply.workspaceResult && (!planWorkspace || (editSelection && reply.file !== file))) throw Error('回执不属于本轮改稿范围。');
+// end
     // end
     if (reply.file !== undefined && ((!reply.workspaceResult && reply.file !== file) || typeof reply.source !== 'string')) throw Error('助手回包中的文件与选中对象不匹配。');
+// modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+    delete answer.clarification;
+    if (!reply.file && reply.clarification) {
+      const {kind,key,options}=reply.clarification;
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+      answer.clarification={kind,key,options,goal,file,revision:expected,selection:editSelection,decisions,...(referenceId && {referenceId})};
+      // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+      if (editInstance) answer.clarification.selectedInstance = {...editInstance};
+      // end
+// end
+    }
     if (reply.file) {
-      if (files.value[file] !== original || revision.value !== expected) throw Error('等待改稿时源码已变化，已保留当前编辑。');
+// end
+
       // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
       // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
+      // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
       step('核对文件变更', file);
+      if (files.value[file] !== original || revision.value !== expected) throw Error('等待改稿时源码已变化，已保留当前编辑。');
+      // end
       // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
       const additions = reply.files || {}, updates = reply.updated || {};
@@ -575,17 +985,106 @@ async function send() {
         const missing = Object.keys(additions).find(path=>!reachable.has(path));
         if (missing) throw Error('新组件未接入页面：' + missing + '。原稿已保留。');
       }
+      // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
+      if (reply.workspaceResult) {
+        // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+        step('运行候选画面交付检查');
+        // end
+        const {reviewDelivery} = await import('./delivery-review.js');
+        // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+        const review = () => reviewDelivery(candidate,Object.keys(edits),bindings.value,reply.review || [],signal,originalFiles,
+          reply.selectedDataEdit ? editInstance : undefined);
+        // end
+        let report = await review();
+        const describe = item => item.file + '：' + item.message;
+        if (report.findings.length) {
+          const targets = [...new Set(report.findings.map(item=>item.file))];
+// modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+          if (targets.some(target=>!Object.hasOwn(edits,target)) || editSelection && targets.some(target=>target!==file)) {
+// end
+            throw Error(report.findings.map(describe).join('\n') + ' 请核对后再改稿。');
+          }
+          for (const target of targets) {
+            checkCurrent();
+            step('按检查结果修正组件',target);
+            const feedback = report.findings.filter(item=>item.file===target).map(describe).join('\n');
+// modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
+            // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+            // The candidate may have added a guarded v-if branch before the old leaf.
+            // Reapply a selected data edit to the original host and key, including the chosen variable.
+            const repair = reply.selectedDataEdit ? {...payload,
+              history:[...payload.history.slice(-5),{role:'assistant',text:'上次候选稿的交付检查未通过。请按原选区和原需求修正。\n'+feedback}]} :
+              {...payload,paths:Object.keys(candidate),file:target,repairFile:target,source:candidate[target],
+                message:'只修正本文件的交付检查问题，保留其余功能、查询区间与绑定。\n'+feedback};
+            // end
+// end
+            // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+            const repairFiles = reply.selectedDataEdit ? originalFiles : candidate;
+            const fix = await requestVueEdit(data=>requestEdit(data,repairFiles),repair,repairFiles);
+            if (reply.selectedDataEdit && !fix.selectedDataEdit) throw Error(feedback+' 选区修正未通过核对，原稿已保留。');
+            // end
+            if (fix.file!==target || typeof fix.source!=='string' || Object.keys(fix.files || {}).length ||
+                Object.keys(fix.updated || {}).some(path=>path!==target)) throw Error(feedback+' 原稿已保留。');
+            edits[target] = candidate[target] = fix.source;
+          }
+// modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
+          step('重新检查修正后的候选画面');
+          report = await review();
+// end
+          if (report.findings.length) throw Error(report.findings.map(describe).join('\n')+' 原稿已保留。');
+        }
+        checkCurrent();
+        if (report.notes.length) step(report.notes.join('；'));
+      }
+      // end
+// modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
+// modified by jinlong.feng at 2026-12-03 智能客户端改稿完成提示
+      const changedPaths = Object.keys(edits).filter(path => candidate[path] !== originalFiles[path]);
+      if (!changedPaths.length) {
+        checkCurrent();
+        answer.text = '已核对当前草稿，本轮没有产生文件改动。';
+        return;
+      }
+      let resultText = reply.message || '已更新本轮修改的文件。';
+      if (reply.workspaceResult) {
+        try {
+          const {summarizeAppliedVue} = await import('./studio-edit-summary.js');
+          resultText = summarizeAppliedVue(originalFiles, candidate, changedPaths, bindings.value.variables);
+        } catch {
+          // The verified edit can still be delivered with its original receipt.
+        }
+      }
+      // end
+      step('验证候选画面可以运行');
       await verifyCandidate(candidate,signal,checkCurrent);
+      // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+      // The old leaf may have moved inside a guarded branch. Keep the verified card selected for the next instruction.
+      const regionId = reply.selectedDataEdit?.regionElementId;
+      if (regionId && editInstance && selectionId.value === editSelection && selectedFile.value === file) {
+        selectRenderedElement({file,id:regionId,label:editInstance.instanceLabel,
+          selectedInstance:{...editInstance,elementId:regionId,label:editInstance.instanceLabel}});
+      }
+      // end
+// end
       activeEdit.value = null;
       // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
-      answer.changedFiles = Object.keys(edits);
+// modified by jinlong.feng at 2026-12-03 智能客户端改稿完成提示
+      answer.changedFiles = changedPaths;
+      unsavedEditRound.value = answer.roundId;
+      // end
       // end
       step('应用改稿',reply.file);
-      if (reply.workspaceResult || answer.preview?.blocks?.length) {
-        answer.blocks = Object.entries(edits).map(([file,code])=>({file,code}));
-      }
-      answer.text = reply.message;
+      // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+      // modified by jinlong.feng at 2026-12-03 智能客户端改稿完成提示
+      answer.blocks = changedPaths.map(file => ({file, code:candidate[file]}));
+      // end
+      // end
+// modified by jinlong.feng at 2026-12-03 智能客户端改稿完成提示
+      answer.text = resultText;
       answer.file = reply.file;
+      ElMessage.success('改稿完成，预览已更新。');
+      return;
+      // end
 
 // end
     }
@@ -613,6 +1112,9 @@ async function locate(issue) {
 }
 async function canLeave() {
   if (pending.value) return false;
+  // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+  if (inspector.value && !await inspector.value.canDismiss()) return false;
+  // end
   if (!dirty.value) return true;
   try { await ElMessageBox.confirm('有未保存的修改，离开后将丢失。','离开工程',{ confirmButtonText:'离开',cancelButtonText:'继续编辑' }); return true; }
   catch { return false; }
@@ -624,6 +1126,7 @@ onMounted(() => { window.addEventListener('message',frameEvent); window.addEvent
 onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); clearTimeout(deadline); window.removeEventListener('message',frameEvent); window.removeEventListener('beforeunload',unload); });
 // end
 </script>
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
 <template>
   <!-- modified by jinlong.feng at 2026-12-02 智能客户端右键与文件格式化 -->
   <!-- modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 -->
@@ -632,6 +1135,9 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
   <!-- end -->
     <!-- modified by jinlong.feng at 2026-12-02 智能客户端工作台布局 -->
     <header class="project">
+      <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
+<b v-if="mode==='chat'" class="brand-kf" aria-hidden="true">KF</b>
+<!-- end -->
       <button class="crumb" @click="$emit('back')">智能客户端</button><span>/</span>
       <b :title="initial.name">{{ initial.name }}</b>
     </header>
@@ -648,15 +1154,33 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
         <!-- end -->
         <small v-else>草稿已保存</small>
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端工程变量 -->
-        <el-button :disabled="pending" @click="bindingTab='variables'; openBindings()">{{ blank ? '工程变量' : '数据绑定' }}</el-button>
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
+        <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
+<el-button v-if="blank && mode==='chat'" ref="inspectorButton" :icon="Setting" :aria-expanded="inspectorOpen" @click="toggleInspector">工程配置</el-button>
+<!-- end -->
+        <el-button v-else :disabled="pending" @click="bindingTab='variables'; openBindings()">{{ blank ? '工程变量' : '数据绑定' }}</el-button>
+        <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
+        <el-button v-if="blank && mode==='code'" :disabled="pending" @click="configureCapability('sources')">数据源管理</el-button>
+        <!-- end -->
+<!-- end -->
         <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单 -->
         <el-button v-if="blank && mode === 'code'" @click="bindingTab='capabilities'; openBindings()">公共能力</el-button>
         <!-- end -->
-        <button v-if="mode === 'code'" class="preview-trigger" type="button"
-          :popovertarget="'studio-preview-' + projectId">查看预览</button>
-        <el-button type="primary" :loading="building" @click="requestPreview">构建预览</el-button>
-        <el-button @click="showRelease=true">发布</el-button>
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+        <span v-if="mode==='code' && previewOutdated" class="build-state" role="status">待构建</span>
+        <button v-if="mode === 'code'" class="preview-trigger" type="button" @click="showIdePreview">查看预览</button>
+        <el-button v-if="mode==='code'" type="primary" :disabled="pending" :loading="building" @click="requestPreview">构建预览</el-button>
+<!-- end -->
+        <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+        <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
+        <el-button :type="mode==='chat' ? 'primary' : undefined" @click="openReleaseDialog">
+          <svg v-if="mode==='chat'" class="studio-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
+          </svg>发布
+        </el-button>
+        <!-- end -->
+        <!-- end -->
       </div>
     </div>
     <!-- end -->
@@ -665,29 +1189,66 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
       <!-- modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 -->
       <section v-if="mode==='chat'" class="chat studio-chat">
         <!-- modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文 -->
-        <h3>开发对话<button type="button" class="new-topic" :disabled="!historyReady || !turns.length || turns.at(-1)?.role === 'topic'" @click="conversation.startTopic">开始新话题</button></h3>
+        <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
+        <h3>
+          <span class="pane-title"><i-ep-chat-square aria-hidden="true"/>开发对话</span>
+          <button type="button" class="new-topic" :disabled="!historyReady || !turns.length || turns.at(-1)?.role === 'topic'" @click="conversation.startTopic">
+            <i-ep-plus aria-hidden="true"/>开始新话题
+          </button>
+        </h3>
+        <!-- end -->
         <div v-if="unsavedHistory" class="history-status" role="status">对话历史保存失败 <button @click="conversation.flush">重试</button></div>
         <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文 -->
-        <StudioChatHistory :turns="turns" :load-history="conversation.load" :earlier="!!earlierHistory" :loading="historyLoading" :load-error="historyError" @open-source="openFile"
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端交互澄清 -->
+        <!-- modified by jinlong.feng at 2026-12-03 智能客户端改稿完成提示 -->
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端整页参考图 -->
+        <StudioChatHistory @open-picture="reference.open" :turns="turns" :unsaved-edit-round="dirty ? unsavedEditRound : null" :busy="!!pending" @choose="send" @locate-file="locateFile" :load-history="conversation.load" :earlier="!!earlierHistory" :loading="historyLoading" :load-error="historyError" @open-source="openFile"
           :empty-text="blank ? '可以先讨论页面，也可以直接描述要生成的画面。' : '点选预览中的组件，可以查看源码或描述要调整的地方。'" />
+<!-- end -->
+        <!-- end -->
+<!-- end -->
         <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时 -->
-        <AssistantComposer v-model="prompt" label="页面修改要求" :can-send="historyReady && !!prompt.trim() && !pending"
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端交互澄清 -->
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端整页参考图 -->
+        <AssistantComposer v-model="prompt" label="页面修改要求" :can-send="historyReady && (!!prompt.trim() || !!attachedPicture) && !pending && !pictureBusy"
           :cancelable="!!activeEdit" cancel-label="停止" @cancel="activeEdit?.abort()"
-          :placeholder="blank && !selection ? '描述要生成的页面，或先讨论需求…' : '描述要修改的地方…'"
-          @send="send">
+          :placeholder="openQuestion ? '选择一个选项，或输入你的回答…' : blank && !selection ? '描述要生成的页面，或先讨论需求…' : '描述要修改的地方…'"
+          @paste="!pending && reference.paste($event)" @dragenter="pictureDrag($event,'enter')" @dragleave="pictureDrag($event,'leave')"
+          @dragover="pictureDrag($event,'over')" @drop="pictureDrag($event,'drop')" :class="{'picture-drag':draggingPicture}" @send="send">
+          <template #tools>
+            <input ref="pictureInput" type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="选择参考图文件" @change="choosePicture">
+            <button class="picture-upload" type="button" :disabled="pending || pictureBusy" :aria-label="attachedPicture ? '更换参考图' : '添加参考图'"
+              title="选择参考图，也可粘贴或拖入" @click="pictureInput.click()"><Picture/>{{ pictureBusy ? '正在处理…' : attachedPicture ? '更换图片' : '参考图' }}</button>
+          </template>
+<!-- end -->
+<!-- end -->
           <!-- modified by jinlong.feng at 2026-12-02 智能客户端对话进度 -->
           <template #status><small v-if="pending && !activeEdit && !turns.some(turn => turn.status === 'active')" role="status">正在处理…</small></template>
           <!-- end -->
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端整页参考图 -->
           <template #selection>
+            <ReferencePicture v-if="attachedPicture" draft :disabled="pictureBusy" :picture="attachedPicture" @open="reference.open" @remove="attachedPicture=null" />
+<!-- end -->
             <div v-if="selection && selectedFile && Object.hasOwn(files, selectedFile)" class="selection-context" role="group" aria-label="当前选中的预览组件">
               <span :title="selection">{{ selection }}</span><span aria-hidden="true">·</span>
               <button class="selection-file" type="button" :title="selectedFile" @click="openFile(selectedFile)">{{ selectedFile.split('/').at(-1) }}</button>
               <button class="selection-clear" type="button" aria-label="取消选区" title="取消选区" @click="clearSelection(); if (!Object.hasOwn(files, selectedFile)) selectedFile = activeFile || Object.keys(files).find(path => path.endsWith('.vue')) || 'src/main.js'">×</button>
             </div>
           </template>
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端整页参考图 -->
         </AssistantComposer>
+        <ElImageViewer v-if="pictureViewer" teleported hide-on-click-modal :url-list="[pictureViewer.url]" @close="pictureViewer=null">
+          <template #toolbar="{actions,reset}">
+            <div class="picture-toolbar"><span class="picture-title">{{ pictureViewer.name }}</span>
+            <button class="picture-action" type="button" aria-label="缩小图片" @click="actions('zoomOut')"><ZoomOut/></button>
+            <button class="picture-action" type="button" aria-label="放大图片" @click="actions('zoomIn')"><ZoomIn/></button>
+            <button class="picture-action" type="button" aria-label="切换原尺寸与适应窗口" @click="reset"><FullScreen/></button>
+            <button class="picture-action" type="button" aria-label="关闭参考图" @click="pictureViewer=null"><Close/></button></div>
+          </template>
+        </ElImageViewer>
+<!-- end -->
         <!-- end -->
       </section>
       <!-- end -->
@@ -698,6 +1259,7 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
       <!-- modified by jinlong.feng at 2026-12-02 智能客户端工程文件结构管理 -->
       <!-- modified by jinlong.feng at 2026-12-02 智能客户端文件未保存状态 -->
       <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一代码工作台 -->
+      <!-- modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据 -->
       <StudioFileTree ref="sourceTree" :files="files"
         :draft-dirty="dirty" :initial-draft="draft" @draft-status="dirty = $event"
         :can-organize="initial.capabilities?.sourceTree" :initial-folders="initial.folders"
@@ -707,7 +1269,7 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
         @structure="change => {
           const remap = path => Object.hasOwn(change.moved,path) ? change.moved[path] : path;
           activeFile = editor ? editor.remapPaths(change.moved) : remap(activeFile);
-          if (selectedFile !== remap(selectedFile)) { selection = ''; selectionId = ''; }
+          if (selectedFile !== remap(selectedFile)) { selection = ''; selectionId = ''; selectedInstance = null; }
           selectedFile = remap(selectedFile) || activeFile || Object.keys(change.files).find(path => path.endsWith('.vue')) || 'src/main.js';
           for (const turn of turns) { if (turn.file) turn.file = remap(turn.file); }
           issues = []; files = change.files; dirty = true;
@@ -715,7 +1277,10 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
         :allow-import="blank && initial.capabilities?.assets" @import="batch => {files = {...files,...batch}; dirty = true; openFile(Object.keys(batch)[0])}" :can-create="blank" :pending="pending"/>
       <!-- end -->
       <!-- end -->
-      <section v-show="mode==='code'" class="source">
+      <!-- end -->
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+      <section v-show="mode==='code'" ref="editorPane" class="source" tabindex="-1">
+<!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端手动开发 -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端文件未保存状态 -->
         <!-- modified by jinlong.feng at 2026-12-02 工作台开发模式模板编译修复 -->
@@ -730,30 +1295,69 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
         <!-- end -->
         <!-- end -->
 
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+          <div v-if="previewMinimized && mode==='code'" class="preview-dock">
+            <button type="button" aria-label="恢复预览" @click="showIdePreview">
+              <i-ep-monitor aria-hidden="true"/><strong>运行预览</strong>
+              <span v-if="building">构建中…</span><span v-else-if="previewOutdated" class="build-state">待构建</span>
+              <span class="dock-restore">恢复</span>
+            </button>
+          </div>
         </section>
       <!-- end -->
       <!-- modified by jinlong.feng at 2026-12-02 智能客户端工作台布局 -->
+<!-- end -->
       <!-- modified by jinlong.feng at 2026-12-02 预览原位最大化 -->
-      <section ref="previewPanel" class="preview" :class="{'preview-maximized': maximized}" :id="'studio-preview-' + projectId" :popover="mode === 'code' || maximized ? 'manual' : null"
-        @toggle="event => { if (event.newState === 'closed' && !event.currentTarget.matches(':popover-open')) maximized = false; }"
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+      <section ref="previewPanel" class="preview" :class="{'preview-maximized': maximized, 'preview-minimized':previewMinimized}" :inert="previewMinimized" :aria-hidden="previewMinimized || undefined" :id="'studio-preview-' + projectId" :popover="mode === 'code' || maximized ? 'manual' : null"
+        @toggle="previewToggled"
         :role="mode === 'code' || maximized ? 'dialog' : 'region'" aria-label="运行预览">
+<!-- end -->
         <h3>
-          <StudioPreviewGrip v-if="mode === 'code'" :maximized="maximized" /><span v-else>运行预览</span>
+          <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+          <StudioPreviewGrip v-if="mode === 'code'" :maximized="maximized" :project="initial.name" @dismiss="hideIdePreview()" />
+<!-- end -->
+          <span v-else class="pane-title">
+            <svg class="studio-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8v16.4a.8.8 0 0 0 1.2.7l13-8.2a.8.8 0 0 0 0-1.4l-13-8.2a.8.8 0 0 0-1.2.7Z"/></svg>运行预览
+          </span>
+          <!-- end -->
           <el-radio-group v-model="dataMode" size="small" aria-label="预览数据来源">
             <el-radio-button value="mock">模拟数据</el-radio-button><el-radio-button value="live">真实 KF</el-radio-button>
           </el-radio-group>
-          <span v-if="maximized" class="preview-project">{{ initial.name }}</span>
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+          <span v-if="maximized && mode==='chat'" class="preview-project">{{ initial.name }}</span>
+<!-- end -->
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
+          <div v-if="mode==='chat'" class="preview-actions">
+            <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
+            <el-button title="选取组件" aria-label="选取组件" :icon="picking ? Aim : undefined" :aria-pressed="picking" :type="picking ? 'primary' : undefined" @click="selectTool">
+              <svg v-if="!picking" class="studio-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 3 14 10-7.1 1.2-3.4 6.4L5 3Z"/></svg>
+              <span class="action-label">选取组件</span>
+            </el-button>
+            <el-button :title="needsBuild ? '构建最新草稿' : '构建预览'" :aria-label="needsBuild ? '构建最新草稿' : '构建预览'" :icon="needsBuild ? Box : undefined" :loading="building" :disabled="pending" @click="buildChatPreview">
+              <svg v-if="!building && !needsBuild" class="studio-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8.5 5v10L12 22l-8.5-5V7L12 2Zm0 10L3.5 7M12 12l8.5-5M12 12v10"/></svg>
+              <span class="action-label">{{ needsBuild ? '构建最新草稿' : '构建预览' }}</span>
+            </el-button>
+            <!-- end -->
+          </div>
+<!-- end -->
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+          <button v-if="mode==='code'" type="button" class="preview-size" aria-label="最小化预览" title="最小化预览" @click="hideIdePreview(true)">
+            <i-ep-minus aria-hidden="true"/>
+          </button>
+<!-- end -->
           <button ref="maximizeButton" type="button" class="preview-size" :aria-label="maximized ? '还原预览' : '最大化预览'"
             :title="maximized ? '还原预览（Esc）' : '最大化预览'" @click="togglePreviewSize">
             <el-icon><CopyDocument v-if="maximized"/><FullScreen v-else/></el-icon>
           </button>
-          <button v-if="mode === 'code' && !maximized" type="button" class="preview-close" aria-label="收起预览"
-            :popovertarget="'studio-preview-' + projectId" popovertargetaction="hide">×</button>
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+          <button v-if="mode === 'code'" class="preview-size" type="button" aria-label="关闭预览" title="关闭预览" @click="hideIdePreview()"><Close aria-hidden="true"/></button>
+<!-- end -->
         </h3>
       <!-- end -->
       <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 预览居中加载遮罩 -->
-        <small v-if="mode==='code' && displayed && dataMode==='mock'" class="path">上次成功预览 · #{{ displayed.id }}</small>
         <div class="viewport" v-show="dataMode==='mock'">
           <iframe v-for="frame in previews" :key="frame.id" ref="frames" :data-build="frame.id" :srcdoc="frame.html"
             :class="{ staged:frame.id!==displayed?.id }" :inert="building" sandbox="allow-scripts"
@@ -764,10 +1368,33 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
         <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端现场接入 -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端空工程开发 -->
-        <LiveSnapshot v-if="dataMode==='live'" :key="blank ? revision : deployment?.releaseId" :draft-revision="blank ? revision : undefined" :unsaved="blank && dirty" :project-id="projectId" :deployment="deployment" :supported="initial.capabilities?.snapshot" :session-snapshot="initial.capabilities?.sessionSnapshot" :url="liveUrl" :draft="displayed"/>
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+        <LiveSnapshot v-if="dataMode==='live'" :key="blank ? projectId : deployment?.releaseId" :draft-revision="blank ? revision : undefined" :unsaved="blank && dirty && !retainedLiveDocument" :project-id="projectId" :deployment="deployment" :supported="initial.capabilities?.snapshot" :session-snapshot="initial.capabilities?.sessionSnapshot" :url="liveUrl" :draft="retainedLiveDocument || displayed"/>
+<!-- end -->
         <!-- end -->
         <!-- end -->
-        <footer v-if="selectedFile && dataMode==='mock'"><b>{{ selection || '当前文件' }}</b><span v-if="selection==='出口压力'">{{ displayed?.bindings.pressure?.source }} / {{ displayed?.bindings.pressure?.tag }}</span><button class="file-link" @click="openFile(selectedFile)">打开源码 ↗</button></footer>
+<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
+        <footer v-if="mode==='code'" class="ide-preview-footer">
+          <span v-if="displayed">上次成功构建 · #{{ (retainedLiveDocument || displayed).id }}</span>
+          <span v-if="previewOutdated" class="build-state">待构建</span>
+          <button v-if="previewOutdated" type="button" class="footer-build" :disabled="pending || building" @click="requestPreview">构建预览</button>
+          <span v-if="retainedLiveDocument">真实 KF 使用已保存版本</span>
+          <button v-if="selectedFile && dataMode==='mock'" class="file-link" :title="selectedFile" @click="hideIdePreview(true); openFile(selectedFile)">{{ selectedFile.split('/').at(-1) }} ↗</button>
+        </footer>
+        <footer v-else-if="selectedFile && selection && dataMode==='mock'"><b>{{ selection || '当前文件' }}</b><span v-if="selection==='出口压力'">{{ displayed?.bindings.pressure?.source }} / {{ displayed?.bindings.pressure?.tag }}</span><button class="file-link" @click="openFile(selectedFile)">打开源码 ↗</button></footer>
+<!-- end -->
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
+        <div v-if="locateOptions && mode==='chat'" class="locate-options" role="group" aria-label="选择预览组件实例">
+          <span>选择组件实例</span>
+          <button v-for="(label,index) in locateOptions.labels" :key="index" @click="previewCommand('locate',{file:locateOptions.file,index}); locateOptions=null">{{index+1}} · {{label}}</button>
+          <button @click="locateOptions=null">取消</button>
+        </div>
+        <Transition name="inspector">
+          <ProjectInspector v-if="inspectorOpen && blank" v-show="mode==='chat'" ref="inspector" :bindings="bindings" :files="files" :revision="revision"
+            :file="activeFile || defaultFile" :api="api" :save-variables="saveVariables" :maintain="maintainVariable" :save-sources="saveSources" :pending="pending"
+            @binding="next => { if (!pending) { applyBindingChoice(next); closeInspector(); } }" @close="closeInspector"/>
+        </Transition>
+<!-- end -->
       </section>
     </div>
     <!-- modified by jinlong.feng at 2026-12-02 智能客户端空工程开发 -->
@@ -786,17 +1413,28 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
       <el-tabs v-if="showBindings" v-model="bindingTab">
         <!-- modified by jinlong.feng at 2026-12-02 工程变量维护 -->
         <el-tab-pane label="工程变量" name="variables">
+          <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
           <ProjectVariables :bindings="bindings" :files="files" :revision="revision" :api="api"
-            :save="saveVariables" :maintain="maintainVariable"/>
+            :save="saveVariables" :maintain="maintainVariable" @manage-sources="configureCapability('sources')"
+            @history-example="showHistoryExample"/>
+          <!-- end -->
         </el-tab-pane>
         <!-- end -->
-        <el-tab-pane v-for="tab in [{name:'alarm',label:'报警来源'},{name:'pressure',label:'默认实时点'}]" :key="tab.name" :label="tab.label" :name="tab.name">
-          <BindingPicker v-if="bindingTab===tab.name" :kind="tab.name" :bindings="bindings" :load="() => api('/binding-candidates','GET')" @confirm="applyBindingChoice" @close="showBindings=false"/>
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
+        <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
+        <el-tab-pane v-if="bindings.pressure && !Array.isArray(bindings.dataSources) && !Object.hasOwn(bindings,'liveAlarmSource')" label="原默认实时点" name="pressure">
+          <BindingPicker v-if="bindingTab==='pressure'" kind="pressure" :bindings="bindings" :load="() => api('/binding-candidates','GET')" @confirm="applyBindingChoice" @close="showBindings=false"/>
         </el-tab-pane>
-        <!-- modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单 -->
+        <!-- end -->
+<!-- end -->
         <el-tab-pane label="KF 公共能力" name="capabilities">
+          <!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
+          <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
           <ClientCapabilities v-if="bindingTab === 'capabilities'" :bindings="bindings"
-            :file="activeFile || defaultFile" @configure="tab => bindingTab = tab"/>
+            :initial-capability="initialCapability" :initial-alias="initialAlias"
+            :file="activeFile || defaultFile" @configure="configureCapability"/>
+          <!-- end -->
+          <!-- end -->
         </el-tab-pane>
         <!-- end -->
       </el-tabs>
@@ -804,9 +1442,32 @@ onBeforeUnmount(() => { ++sequence; activeEdit.value?.abort(); request.abort(); 
     <!-- end -->
     <el-dialog v-else v-model="showBindings" title="数据绑定" width="min(510px,90vw)"><el-input v-model="bindingText" type="textarea" :rows="13" :readonly="!initial.capabilities?.editBindings"/><template #footer><el-button @click="showBindings=false">关闭</el-button><el-button v-if="initial.capabilities?.editBindings" type="primary" @click="confirmBindings">确认绑定</el-button></template></el-dialog>
     <!-- end -->
-    <el-dialog v-model="showRelease" title="发布部署" width="min(490px,90vw)"><p>工程　{{initial.name}}</p><p>草稿版本　{{revision}}</p><p>发布版本　{{release?.releaseId || '尚未发布'}}</p><p>运行版本　{{deployment?.releaseId || '尚未部署'}}</p><p v-if="message" role="status">{{message}}</p><template #footer><el-button :disabled="pending || !deployment?.previous" @click="deliver('rollback')">回退</el-button><el-button :disabled="pending || dirty || !release" @click="deliver('deploy')">部署</el-button><el-button type="primary" :disabled="pending || dirty" @click="deliver('publish')">发布当前草稿</el-button></template></el-dialog>
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
+    <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
+    <ProjectDataSources v-if="blank && showSources" :bindings="bindings" :api="api" :save="saveSources" @close="closeSources"/>
+    <!-- end -->
+<!-- end -->
+    <el-dialog v-if="draft.lifecycle === 'native'" v-model="showRelease" title="发布到运维中心" width="min(530px,90vw)">
+      <p>{{ initial.name }}</p><p>草稿版本　{{ revision }}</p><p>发布版本　{{ release?.releaseId || '尚未发布' }}</p>
+      <template v-if="draft.canManageRuntime">
+        <label>允许运行此页面的 KF 用户</label>
+        <el-select v-model="runtimeReaders" multiple filterable aria-label="运行用户">
+          <el-option v-for="user in directoryUsers" :key="user.userId" :label="user.userName || user.name || String(user.userId)" :value="String(user.userId)" />
+        </el-select>
+        <el-button :disabled="dirty || pending" @click="saveRuntimeReaders">保存运行授权</el-button>
+      </template>
+      <p>发布后可在运维中心选择目标节点和运行实例。</p>
+      <p v-if="message" role="status">{{ message }}</p>
+      <template #footer><el-button type="primary" :disabled="dirty || pending" @click="deliver('publish')">发布当前草稿</el-button></template>
+    </el-dialog>
+    <!-- end -->
+    <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+    <el-dialog v-else v-model="showRelease" title="发布部署" width="min(490px,90vw)"><p>工程　{{initial.name}}</p><p>草稿版本　{{revision}}</p><p>发布版本　{{release?.releaseId || '尚未发布'}}</p><p>运行版本　{{deployment?.releaseId || '尚未部署'}}</p><p v-if="message" role="status">{{message}}</p><template #footer><el-button :disabled="pending || !deployment?.previous" @click="deliver('rollback')">回退</el-button><el-button :disabled="pending || dirty || !release" @click="deliver('deploy')">部署</el-button><el-button type="primary" :disabled="pending || dirty" @click="deliver('publish')">发布当前草稿</el-button></template></el-dialog>
+    <!-- end -->
   </section>
 </template>
+<!-- end -->
 <style scoped src="./studio.css"></style>
 <!-- end -->
 

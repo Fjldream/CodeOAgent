@@ -12,8 +12,10 @@ def save(db, account, record):
     row = db.execute("SELECT payload FROM records WHERE account=? AND id=?", key).fetchone()
     if row:
         previous = json.loads(row[0])
-        if any(previous.get(field) != record.get(field) for field in ("kind", "topicId", "question")):
+        # modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+        if any(previous.get(field) != record.get(field) for field in ("kind", "topicId", "question", "reference")):
             return {"conflict": True}
+        # end
         if previous["kind"] == "topic" or previous["answer"]["status"] != "active":
             return {"id": record["id"]}
     payload = json.dumps(record, ensure_ascii=False, separators=(",", ":"))

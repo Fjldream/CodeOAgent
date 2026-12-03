@@ -1634,10 +1634,11 @@
 
 </details>
 
-<details><summary>运维节点与 App 界面（5）</summary>
+<details><summary>运维节点与 App 界面（6）</summary>
 
 [源码](../front/src/views/Main/RunningNodesManagerView)
 
+- `AiClientAppActions.vue`
 - `RunningNodesManagerDialogView/AppOverviewDialog.vue`
 - `RunningNodesManagerDialogView/LoadBalancerInfoDialog.vue`
 - `RunningNodesManagerDialogView/UpsertRunningNodesManagerDialog.vue`
@@ -1646,10 +1647,11 @@
 
 </details>
 
-<details><summary>节点部署处理（2）</summary>
+<details><summary>节点部署处理（3）</summary>
 
 [源码](../kf-reference/KingFusion3.6_Node/kingopsproxy/exe/kingopsagent/exe/lib/services/deploy)
 
+- `aiClient.js`
 - `deploy.js`
 - `pm2Delegate.js`
 
@@ -1849,7 +1851,7 @@
 | [dev/agent/src/server.ts](../dev/agent/src/server.ts) | `556c925f8d7f47b5` |
 | [dev/agent/src/shared.ts](../dev/agent/src/shared.ts) | `40bfd1a0dd1ad0d4` |
 | [dev/agent/src/skills.ts](../dev/agent/src/skills.ts) | `4dca15f12356113f` |
-| [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `1cbf58b25325913e` |
+| [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `f55c9e5577ed0299` |
 | [dev/agent/src/solution-overview.ts](../dev/agent/src/solution-overview.ts) | `31cbd87610ab7f68` |
 | [dev/agent/src/solution-script.ts](../dev/agent/src/solution-script.ts) | `d2331a41d8d30f22` |
 | [dev/agent/src/solution-start.ts](../dev/agent/src/solution-start.ts) | `40311338c7779b28` |
@@ -1865,7 +1867,7 @@
 | [dev/agent/runtime-observer/read-report.js](../dev/agent/runtime-observer/read-report.js) | `51714ac69d0e7f22` |
 | [dev/agent/runtime-observer/read-scene.js](../dev/agent/runtime-observer/read-scene.js) | `347ae63e0d837570` |
 | [dev/agent/runtime-observer/worker.js](../dev/agent/runtime-observer/worker.js) | `f1bc05873aea2396` |
-| [devFront/src/assistant/AssistantCodeBlock.vue](../devFront/src/assistant/AssistantCodeBlock.vue) | `bc27afc73883e2cc` |
+| [devFront/src/assistant/AssistantCodeBlock.vue](../devFront/src/assistant/AssistantCodeBlock.vue) | `56ef9b2e179eb789` |
 | [devFront/src/assistant/AssistantItemMenu.vue](../devFront/src/assistant/AssistantItemMenu.vue) | `6ff049fa1d8ad3f3` |
 | [devFront/src/assistant/AssistantPanel.vue](../devFront/src/assistant/AssistantPanel.vue) | `5160f1753a169b74` |
 | [devFront/src/assistant/AssistantReply.vue](../devFront/src/assistant/AssistantReply.vue) | `7646e5e0ba739e91` |
@@ -1875,7 +1877,7 @@
 | [devFront/src/assistant/HandoffProjectPicker.vue](../devFront/src/assistant/HandoffProjectPicker.vue) | `707e81036ff213ba` |
 | [devFront/src/assistant/PlanGoal.vue](../devFront/src/assistant/PlanGoal.vue) | `dfd46b576f9a161b` |
 | [devFront/src/assistant/PlanHandoff.vue](../devFront/src/assistant/PlanHandoff.vue) | `45d13dc97b160b6e` |
-| [devFront/src/assistant/QueryActivity.vue](../devFront/src/assistant/QueryActivity.vue) | `735b12800b27b7ec` |
+| [devFront/src/assistant/QueryActivity.vue](../devFront/src/assistant/QueryActivity.vue) | `9a994b88fc38af24` |
 | [devFront/src/assistant/ReportCapture.vue](../devFront/src/assistant/ReportCapture.vue) | `fac4a84d64aad1d2` |
 | [devFront/src/assistant/SceneCapture.vue](../devFront/src/assistant/SceneCapture.vue) | `f16fef2888bb4e4f` |
 | [devFront/src/assistant/TurnNavigator.vue](../devFront/src/assistant/TurnNavigator.vue) | `49d2f985d2456890` |
@@ -1957,7 +1959,7 @@
 | [dev/agent/test/script-delivery.test.ts](../dev/agent/test/script-delivery.test.ts) | `d2586537749709f0` |
 | [dev/agent/test/script-variables.test.ts](../dev/agent/test/script-variables.test.ts) | `0f982ee7fd6a39c5` |
 | [dev/agent/test/selected-script.test.ts](../dev/agent/test/selected-script.test.ts) | `ca278e847cd17cdb` |
-| [dev/agent/test/smart-client-edit.test.ts](../dev/agent/test/smart-client-edit.test.ts) | `7a9e1154ff3236af` |
+| [dev/agent/test/smart-client-edit.test.ts](../dev/agent/test/smart-client-edit.test.ts) | `60f9caad0dede3bd` |
 | [dev/agent/test/solution-overview.test.ts](../dev/agent/test/solution-overview.test.ts) | `07834da0616a0371` |
 | [dev/agent/test/solution-script.test.ts](../dev/agent/test/solution-script.test.ts) | `c4d0adcc5346546e` |
 | [dev/agent/test/solution-start.test.ts](../dev/agent/test/solution-start.test.ts) | `71fc4f4511bb16c5` |

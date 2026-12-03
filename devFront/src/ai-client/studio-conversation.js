@@ -17,7 +17,9 @@ function restore(record) {
     restored.status = 'interrupted';
     restored.text = '这轮回复的最终结果尚未同步。';
   }
-  return [{role:'user', roundId, topicId, text:question}, restored];
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  return [{role:'user', roundId, topicId, text:question, ...(record.reference && {reference:record.reference})}, restored];
+// end
 }
 
 export function useStudioConversation(store) {
@@ -68,14 +70,20 @@ export function useStudioConversation(store) {
     turns.value.push({role:'topic', topicId:id, roundId:id});
     persist({kind:'topic', id, topicId:id});
   }
-  function begin(question) {
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  function begin(question, reference) {
+// end
     const id = newId(turns.value), topicId = topic.value;
     const {history, previous} = topicContext(turns.value, topicId);
     return {
-      history, meta:{roundId:id, topicId},
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+      history, meta:{roundId:id, topicId}, userMeta:reference ? {reference} : {},
+// end
       snapshot(reply) {
         if (reply.status !== 'active') reply.summary = summarizeRound(previous, question, reply);
-        persist({kind:'round', id, topicId, question, answer:reply});
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+        persist({kind:'round', id, topicId, question, answer:reply, ...(reference && {reference})});
+// end
       },
     };
   }

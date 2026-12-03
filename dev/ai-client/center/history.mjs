@@ -24,7 +24,9 @@ export function historyDriver(definition) {
   return null;
 }
 
-function stationTime(iso) {
+// modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+export function stationTime(iso) {
+// end
   return new Date(Date.parse(iso) + 8 * 3600000).toISOString().replace('T',' ').slice(0,-1);
 }
 
@@ -67,9 +69,21 @@ export function historyRecords(reply, tag, range, driver) {
 export async function fetchHistory(request, actor, source, point, range) {
   if (!source.historyDriver) throw new ClientError(409, '绑定的数据源未提供原始历史查询。');
   const {path,body} = nativeHistoryRequest(source.historyDriver, point.tag, range);
+  // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+  const reply = await fetchHistoryReply(request,actor,source,path,body);
+  return historyRecords(reply,point.tag,range,source.historyDriver);
+}
+
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+export async function fetchHistoryReply(request, actor, source, path, body, deadline) {
+// end
+  // end
   try {
     const res = await request('http://127.0.0.1:' + source.port + path, {
-      method:'POST', redirect:'error', signal:AbortSignal.timeout(10000),
+      // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+      method:'POST', redirect:'error',
+      signal:deadline ? AbortSignal.any([deadline,AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
+      // end
       headers:{Authorization:'Bearer ' + actor.token,'Content-Type':'application/json',datasourcename:encodeURIComponent(source.projectName)},
       body:JSON.stringify(body),
     });
@@ -82,8 +96,13 @@ export async function fetchHistory(request, actor, source, point, range) {
       if (bytes > 8 * 1024 * 1024) throw tooMany();
       chunks.push(chunk);
     }
-    return historyRecords(JSON.parse(Buffer.concat(chunks).toString('utf8')),point.tag,range,source.historyDriver);
+    // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    // end
   } catch (error) {
+    // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+    if (deadline?.aborted) throw new ClientError(504,'历史查询已超时，请单独重试此来源。');
+    // end
     if (error instanceof ClientError) throw error;
     throw new ClientError(502, '读取 KF 历史记录失败，请核对连接后重试。');
   }

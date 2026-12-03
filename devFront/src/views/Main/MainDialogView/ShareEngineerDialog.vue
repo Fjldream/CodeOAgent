@@ -17,6 +17,9 @@ const props = defineProps({
   dialogVisible: Boolean,
   title: String,
   projectInfo: Object,
+  // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+  candidates: Array,
+  // end
 });
 
 const rolesStore = useRolesStore();
@@ -24,7 +27,16 @@ const mainLeftMenusStore = useMainLeftMenusStore();
 const userStore = useLoginUserStore();
 const userListStore = useUserListStore();
 const { getRoleList } = rolesStore;
-const emit = defineEmits(['update:dialogVisible', 'shareConfirm', 'confirm']);
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+const emit = defineEmits(['update:dialogVisible', 'shareConfirm', 'confirm', 'replaceMembers']);
+const selectedMemberIds = ref([...(props.candidates ? (props.projectInfo?.shareUserIds || []) : [])]);
+const candidateOptions = computed(() => {
+  const options = (props.candidates || []).map(user => ({key:user.userId,label:user.userName}));
+  const visible = new Set(options.map(user => user.key));
+  for (const id of props.projectInfo.shareUserIds) if (!visible.has(id)) options.push({key:id,label:'用户 ' + id + '（已不在可选范围）'});
+  return options;
+});
+// end
 
 const tableData = ref([]);
 const filterTableData = ref([]);
@@ -71,6 +83,9 @@ watch(
 );
 
 nextTick(async () => {
+  // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+  if (props.candidates) return;
+  // end
   await getRoleList();
   if (mainLeftMenusStore.defaultIds.includes(mainLeftMenusStore.leftRowSelect.id)) {
     const { data } = await getUserListServer();
@@ -94,6 +109,9 @@ const selectHandle = (row) => {
 };
 
 const confirmHandle = async () => {
+  // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+  if (props.candidates) return emit('replaceMembers',selectedMemberIds.value);
+  // end
   if (selectRow.value.length === 0) {
     return emit('shareConfirm', { operate: 'deleteShareAllUser', data: { guid: props.projectInfo.guid } });
   }
@@ -136,7 +154,8 @@ const confirmHandle = async () => {
     <template #header>
       <div class="shareEngineer-dialog-header">
         <span class="el-dialog__title">{{ props.title || t('sharedProject') }}</span>
-        <el-input
+        <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+        <el-input v-if="!candidates"
           v-model="searchKeyword"
           :placeholder="t('plsInputKeywordSearch')"
           :suffix-icon="Search"
@@ -144,9 +163,12 @@ const confirmHandle = async () => {
           clearable
           size="default"
         />
+        <!-- end -->
       </div>
     </template>
-    <CustomStyleTable
+    <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
+    <el-transfer v-if="candidates" v-model="selectedMemberIds" filterable :titles="['可选用户','已共享用户']" :data="candidateOptions" />
+    <CustomStyleTable v-else
       ref="tableRef"
       :table-data="filterTableData"
       max-height="40vh"
@@ -165,6 +187,7 @@ const confirmHandle = async () => {
         show-overflow-tooltip
       />
     </CustomStyleTable>
+    <!-- end -->
   </CustomDialog>
 </template>
 

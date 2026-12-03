@@ -10,8 +10,14 @@ const props = defineProps({
   created: String,
   completedAt: Number,
   clockOffset: { type: Number, default: 0 },
+  // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
   progress: String,
+  hasDetails: Boolean,
+  // end
 });
+// modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+const canExpand = computed(() => props.steps.length > 0 || props.hasDetails);
+// end
 const active = computed(() => props.status === 'active');
 const expanded = ref(false);
 const now = ref(Date.now());
@@ -52,15 +58,18 @@ const phase = computed(() => {
 <template>
   <!-- modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤 -->
   <div class="query-activity">
-    <component :is="steps.length ? 'button' : 'span'" class="activity-summary"
-      :type="steps.length ? 'button' : undefined"
-      :aria-expanded="steps.length ? expanded : undefined"
-      @click="steps.length && (expanded = !expanded)">
-      <span v-if="phase" aria-live="polite">{{ phase }}</span>
-      <span v-if="phase && duration" aria-hidden="true">·</span>
-      <span v-if="duration">{{ active ? '已用' : '用时' }} {{ duration }}</span>
-      <ArrowRight v-if="steps.length" :class="{ expanded }" aria-hidden="true" />
+    <!-- modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态 -->
+    <component :is="canExpand ? 'button' : 'span'" class="activity-summary"
+      :type="canExpand ? 'button' : undefined" :aria-expanded="canExpand ? expanded : undefined"
+      @click="canExpand && (expanded = !expanded)">
+      <slot name="summary" :active="active" :phase="phase" :duration="duration">
+        <span v-if="phase" aria-live="polite">{{ phase }}</span>
+        <span v-if="phase && duration" aria-hidden="true">·</span>
+        <span v-if="duration">{{ active ? '已用' : '用时' }} {{ duration }}</span>
+      </slot>
+      <ArrowRight v-if="canExpand" :class="{ expanded }" aria-hidden="true" />
     </component>
+    <!-- end -->
     <!-- end -->
     <ul v-if="expanded">
       <li v-for="step in steps" :key="step.step">
@@ -83,6 +92,9 @@ const phase = computed(() => {
         <small v-else-if="!active && step.state === 'running'">已中断</small>
       </li>
     </ul>
+    <!-- modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态 -->
+    <slot v-if="expanded" name="details" />
+    <!-- end -->
   </div>
 </template>
 <style scoped>

@@ -4,8 +4,14 @@ import {computed, onMounted, ref, shallowRef, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {variableUsage} from './variable-usage.js';
 
-const props = defineProps({variable:Object, files:Object, api:Function, save:Function, revision:String});
-const emit = defineEmits(['close']);
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+import InspectorSurface from './InspectorSurface.vue';
+// end
+const props = defineProps({embedded:Boolean, pending:Boolean, variable:Object, files:Object, api:Function, save:Function, revision:String});
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+import {registeredPointChoices, sourceOptionLabel} from './project-source-panel.js';
+const emit = defineEmits(['close', 'manage-sources']);
+// end
 const mode = ref('inspect'), saved = shallowRef(null), sources = ref([]), source = ref(''), points = ref([]), pointRef = ref('');
 const loading = ref(false), saving = ref(false), error = ref('');
 const current = computed(() => saved.value?.bindings.variables?.find(p => p.alias === props.variable.alias));
@@ -28,7 +34,7 @@ function unavailable(point) {
   if (usedPoints.value.has(JSON.stringify([point.sourceId, point.tag]))) return '已被其他变量绑定';
   return '';
 }
-onMounted(async () => {
+async function readDraft() {
   try {
     const draft = await props.api('', 'GET');
     if (draft.revision !== props.revision || !draft.bindings.variables?.some(p => p.alias === props.variable.alias && p.ref === props.variable.ref)) {
@@ -36,7 +42,16 @@ onMounted(async () => {
     }
     saved.value = draft;
   } catch (err) { error.value = err.message; }
+// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+}
+onMounted(readDraft);
+watch(() => props.revision, async () => {
+  if (!props.embedded || saving.value) return;
+  await readDraft();
+  if (mode.value === 'rebind') await chooseBinding();
 });
+defineExpose({saving, editing:computed(() => mode.value !== 'inspect')});
+// end
 let requestId = 0;
 async function loadPoints(id) {
   const request = ++requestId;
@@ -54,11 +69,15 @@ async function chooseBinding() {
   mode.value = 'rebind'; error.value = ''; loading.value = true;
   const request = ++requestId;
   try {
-    const result = await props.api('/variable-directory', 'GET');
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+    const result = registeredPointChoices(saved.value.bindings, await props.api('/variable-directory', 'GET'));
+    // end
     if (request !== requestId) return;
     sources.value = result;
     source.value = result.find(item => item.id === current.value.sourceId)?.id || result[0]?.id || '';
-    if (!result.length) error.value = '当前账号没有可用的实时数据源。';
+// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
+    if (!result.length) error.value = '工程内没有当前账号可读的实时点来源。';
+    // end
   } catch (err) { if (request === requestId) error.value = err.message; }
   finally { if (request === requestId) loading.value = false; }
 }
@@ -76,12 +95,14 @@ async function commit() {
   finally { saving.value = false; }
 }
 </script>
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
 <template>
-  <el-dialog :model-value="true" title="维护工程变量" append-to-body align-center
+  <InspectorSurface :embedded="embedded" :model-value="true" title="维护工程变量" append-to-body align-center
     width="min(610px, calc(100vw - 24px))" :close-on-click-modal="false" :close-on-press-escape="!saving"
     :show-close="!saving" @close="emit('close')">
     <div class="variable-maintenance">
       <header><strong>{{ variable.alias }}</strong><span>当前绑定</span><code>{{ variable.source }} / {{ variable.group }} / {{ variable.tag }}</code></header>
+      <p v-if="embedded && variable.label">{{variable.label}}</p>
       <p v-if="error" role="alert" class="failure">{{ error }}</p>
       <p v-if="!saved && !error" role="status">正在核对工程草稿…</p>
       <section v-if="saved" aria-label="引用位置">
@@ -101,11 +122,15 @@ async function commit() {
         </div>
       </section>
       <div v-if="mode === 'rebind'" class="target">
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
         <h3>新绑定</h3>
+        <el-button v-if="!loading && !sources.length" link type="primary" @click="emit('manage-sources')">管理工程数据源</el-button>
+        <!-- end -->
         <label>数据源
           <el-select v-model="source" aria-label="目标数据源" filterable :disabled="saving || !sources.length">
-            <el-option v-for="item in sources" :key="item.id" :value="item.id"
-              :label="item.projectName && item.projectName !== item.name ? item.projectName + ' / ' + item.name : item.name"/>
+            <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
+            <el-option v-for="item in sources" :key="item.id" :value="item.id" :label="sourceOptionLabel(item, sources)"/>
+            <!-- end -->
           </el-select>
         </label>
         <label>目标点位
@@ -124,13 +149,14 @@ async function commit() {
       <div v-else class="maintenance-actions">
         <el-button :disabled="saving" @click="back">取消</el-button>
         <el-button :type="mode === 'delete' ? 'danger' : 'primary'" :loading="saving"
-          :disabled="!saved || (mode === 'rebind' && (!target || !!unavailable(target)))" @click="commit">
+          :disabled="pending || !saved || (mode === 'rebind' && (!target || !!unavailable(target)))" @click="commit">
           {{ mode === 'delete' ? '确认删除变量' : '保存新绑定' }}
         </el-button>
       </div>
     </template>
-  </el-dialog>
+  </InspectorSurface>
 </template>
+<!-- end -->
 <style scoped>
 .variable-maintenance {display:grid; gap:16px; max-height:62dvh; overflow:auto; font-size:13px; color:var(--el-text-color-regular)}
 .variable-maintenance header {display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 12px; padding:12px; background:var(--el-fill-color-light)}

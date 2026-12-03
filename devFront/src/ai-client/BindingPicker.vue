@@ -12,6 +12,9 @@ const choices = ref({ pressure: [], alarm: [] }),
 const fields = [
   { kind: "pressure", title: "实时点位" },
   { kind: "alarm", title: "报警来源" },
+  // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
+  ...(props.kind === 'alarmArchive' ? [{kind:'alarmArchive', title:'历史报警源'}] : []),
+  // end
 ].filter((field) => !props.kind || props.kind === field.kind);
 // end
 const picked = ref(

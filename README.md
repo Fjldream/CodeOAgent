@@ -9,12 +9,17 @@
 | [docs](docs) | 实施计划、能力清单、静态索引和公开版验收资料 |
 | [kf-reference](kf-reference) | 测试与接口说明引用的脱敏 KF 源码片段 |
 
-<!-- modified by jinlong.feng at 2026-12-03 运维中心前端源码入库 -->
-<!-- modified by jinlong.feng at 2026-12-02 开发助手与智能客户端源码推送 -->
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端开发态与运行态源码同步 -->
 ## 智能客户端
 
-[智能客户端服务](dev/ai-client/README.md) 负责 Vue 工程编辑、发布和节点运行。`devFront/` 是开发中心前端，运维中心的完整 Vue 前端源码见 [front/](front/)，安装、构建和测试说明见 [front/RECOVERY.md](front/RECOVERY.md)。配套 KF 服务保留在 `kf-reference/KingFusion3.6_Center/` 原始层级下。工程权限、采集监视和运维资源接口由各自的 KF 服务提供。
-<!-- end -->
+| 环节 | 源码 | KF 安装位置或入口 |
+| --- | --- | --- |
+| 开发中心工作台 | [Vue 工作台](devFront/src/ai-client/) | 开发中心的智能客户端工程组 |
+| 开发态服务 | [工程、预览与发布](dev/ai-client/center/) | `KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe` |
+| 独立运行态 | [节点宿主与登录页](dev/ai-client/runtime/) | Center 和 Node 各自的 `kingexedb/kingaiclient/exe` |
+| 运维中心 | [完整前端](front/) · [构建说明](front/RECOVERY.md) | 选择节点、实例和版本，打开已部署 App |
+
+两端的组装命令见 [智能客户端说明](dev/ai-client/README.md)。配套网关、运维服务、数据连接器和节点代理按原层级收录在 [Center](kf-reference/KingFusion3.6_Center/) 和 [Node](kf-reference/KingFusion3.6_Node/)。
 <!-- end -->
 
 ## 本地启动

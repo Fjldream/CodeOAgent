@@ -6,7 +6,9 @@ export async function runStudioReply(turns, question, work, round) {
   const reply = reactive({
     ...round?.meta, role: 'assistant', text: '', steps: [], status: 'active', created: new Date().toISOString(),
   });
-  turns.push({...round?.meta, role: 'user', text: question}, reply);
+// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  turns.push({...round?.meta, ...round?.userMeta, role: 'user', text: question}, reply);
+// end
   round?.snapshot(reply);
   // end
   function step(label, detail = '') {
@@ -22,7 +24,12 @@ export async function runStudioReply(turns, question, work, round) {
     reply.status = error.name === 'AbortError' ? 'interrupted' : 'failed';
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
     if (error.name === 'AbortError') reply.text = '已停止本轮改稿，原稿已保留。';
+// modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
     if (error.name === 'TimeoutError') reply.text = error.message;
+    const failedStep = reply.steps.at(-1);
+    if (reply.status === 'failed' && failedStep && error.message)
+      failedStep.detail = [failedStep.detail, String(error.message).slice(0,1600)].filter(Boolean).join(' · ');
+// end
     // end
     // end
     throw error;

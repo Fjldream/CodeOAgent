@@ -19,23 +19,29 @@ node dev/ai-client/local/start.mjs
 1. 以开发令牌打开开发台，新建供水站工程。编辑运行页标题，保存后重新打开该工程。草稿版本和点、报警绑定可回读，源码的保存 API 同时支持模板内的 Vue 和 JS 文件。
 2. 构建并发布，部署到本机测试节点，打开运行 App。运行页使用独立的运行令牌。
 
-## Center 与 Node 接入
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端开发态与运行态源码同步 -->
+## KF 原生开发态
 
-发布编译器与 devFront 共用 Vue SFC 编译逻辑。在具备 devFront 锁定依赖的开发机运行 `node dev/ai-client/center/prepare-compiler.mjs <暂存服务目录>/center/compiler.cjs`。编译器为纯 JavaScript，目标主机使用自带 Node 18.20.3。现场配置放在 `/etc/kf-smart-client/center.json`，包括回环网关、运维服务、工程和节点目录、经核实的点及报警 App 标识。业务事件从 KF 报警数据源的 WebSocket 接收并核对发生和恢复。
+在 [开发中心工作台](../../devFront/src/ai-client/) 中创建类型为 `7` 的工程。工作台经同源 KF 网关 `/api/ai-client/` 读写工程和保存草稿，经 `/api/ops/publish` 发布选定版本。[开发服务](center/) 包含工程权限、草稿存储、编译和原生发布入口。先按锁文件安装 `devFront` 的依赖，再从仓库根目录运行：
 
-运维中心选中已安装宿主的节点，点「智能客户端 App」可部署已发布的版本、回退、停止或启动。部署与回退保留当前启停状态。每次操作都检查 KF 登录、租户、工程和所选节点。工作进程验证发布包，操作结果落盘后才返回节点回执。当前支持开发中心与运行节点同机的安装方式。
-
-工程服务和 `kf-smart-client-node.service` 使用相同的 KF 智能客户端状态目录。两者读取站点配置中的 `nodeId`、`nodeAddress` 和 `nodeSocket`。其中节点 ID、地址与 KF 运维资源登记一致，套接字位于专用服务用户的运行目录。配置了运行节点的现场服务会将工作台的部署及回退也发往此节点。
-
-Linux Center 的 `kingdevopscenter/www/nginx/linux_x64/KingNginx.conf` 在现有 `server` 中使用以下转发段，端口对应本机工程服务配置。
-
-```nginx
-location ^~ /api/ai-client/ {
-    proxy_pass http://127.0.0.1:43361;
-    proxy_set_header Authorization $http_authorization;
-    proxy_read_timeout 140s;
-}
+```sh
+node dev/ai-client/center/install-development.mjs "$STAGING/KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe"
 ```
 
-本地前端可设置 `VITE_KF_AI_CLIENT_MODEL_SOURCE=assistant` 复用开发助手模型。回归命令为 `node --test dev/ai-client/test/*.test.mjs`。浏览器用例按测试文件中的环境变量启用。
+将 `STAGING` 设为本地独立暂存目录。安装脚本从源码生成编译器及点位使用分析模块。KF 开发服务由 `exe/index.js <开发配置路径>` 启动。新工程的草稿位于 Center 的 `sdb/<租户>/kingaiclient/<工程ID>/development/drafts/`。部署者在本机配置工程目录、KF 原生发布文件服务和工程权限。
+
+## KF 独立运行态
+
+[节点运行宿主](runtime/) 包含实例启动、KF 登录与权限校验、已发布页面加载和数据桥接。Center 本机运行与独立 Node 使用同一份宿主源码。按目标节点分别在全新的暂存目录组装：
+
+```sh
+node dev/ai-client/runtime/prepare.mjs "$STAGING/KingFusion3.6_Center/kingexedb/kingaiclient/exe"
+node dev/ai-client/runtime/prepare.mjs "$STAGING/KingFusion3.6_Node/kingexedb/kingaiclient/exe"
+```
+
+运维中心选择节点、App 和发布版本后，KF 节点代理下载发布物、校验文件并通过 PM2 启动实例。用户从 `/api/ai-runtime/<appId>/` 登录，运行角色随发布版本冻结。在运维中心可选回此前发布的版本。数据源与报表能力和回归示例见 [运行态能力对照](PUBLIC_RUNTIME_PARITY.md)。
+
+配套原生服务按原始目录保存在 [Center 快照](../../kf-reference/KingFusion3.6_Center/) 和 [Node 快照](../../kf-reference/KingFusion3.6_Node/)。KF 站点需提供同版网关、权限、许可、运维、文件服务与节点依赖。原生模式下，反向代理应把工程和运行前缀转发至 KF 网关，并在工程接口上关闭请求与响应缓冲。
+
+本地回归命令为 `node --test dev/ai-client/test/*.test.mjs`。各浏览器用例的启用条件见测试文件。
 <!-- end -->

@@ -173,9 +173,13 @@ footer span {
 .preview:popover-open {
   position: fixed;
   box-sizing: border-box;
-  inset: var(--preview-top, min(120px, 10vh)) auto auto var(--preview-left, max(8px, calc(100vw - 612px)));
-  width: min(590px, calc(100vw - 16px));
-  height: min(590px, 74dvh);
+  /* modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 */
+  --preview-gutter-x: clamp(8px, 6vw, 124px);
+  --preview-gutter-y: clamp(8px, 7dvh, 84px);
+  inset: var(--preview-top, var(--preview-gutter-y)) auto auto var(--preview-left, var(--preview-gutter-x));
+  width: calc(100vw - 2 * var(--preview-gutter-x));
+  height: calc(100dvh - 2 * var(--preview-gutter-y));
+  /* end */
   min-width: min(320px, calc(100vw - 16px));
   min-height: min(270px, calc(100dvh - 16px));
   max-width: calc(100vw - var(--preview-left, 8px) - 8px);
@@ -241,4 +245,188 @@ footer span {
 .studio-chat .new-topic:hover:enabled { background:#f1f5fb; }
 .studio-chat .new-topic:disabled { opacity:.55; cursor:default; }
 .studio-chat .history-status { padding:6px var(--chat-inset); color:#765220; font-size:12px; }
+/* end */
+/* modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 */
+/* modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 */
+.studio.ai-mode {
+  --studio-inset: clamp(8px, .6vw, 12px);
+  --chat-inset: clamp(15px, 1.25vw, 24px);
+  --inspector-top: 50px;
+  --studio-control-height: 30px;
+  --studio-control-radius: 5px;
+  --studio-icon-size: 16px;
+  --studio-blue: var(--el-color-primary);
+  --control-border: #d3dbe7;
+  background: transparent;
+  color: #202834;
+  font-family: var(--theme-font-family), -apple-system, "PingFang SC", sans-serif;
+}
+/* end */
+.ai-mode .project,.ai-mode .toolbar {min-height:47px}.ai-mode .brand-kf {flex:none;color:#2965db;font-style:italic;letter-spacing:-1px;font-size:19px}
+.ai-mode .studio-modes {padding:3px;border:1px solid #dcdee4;background:#edeef1;border-radius:7px}
+.ai-mode .studio-modes :deep(.el-radio-button__inner){padding:6px 12px;border-radius:4px}
+.ai-mode .studio-modes :deep(.el-radio-button.is-active .el-radio-button__original-radio + .el-radio-button__inner){background:#fff;color:#255cc3;box-shadow:0 1px 3px #1a263020}
+.ai-mode .panes {border-color:#d9dde3;border-radius:10px}.ai-mode .preview {position:relative;background:white}
+.ai-mode .preview h3 {justify-content:flex-start;flex-wrap:wrap;gap:8px;padding-inline:12px}.ai-mode .preview-actions{display:flex;align-items:center;gap:5px;margin-left:auto}
+.ai-mode .preview-actions :deep(.el-button){margin:0;padding-inline:8px}.ai-mode .preview-size{margin-left:0}
+.ai-mode .viewport{margin:5px;border-radius:5px;overflow:hidden}
+.locate-options{position:absolute;top:50px;right:12px;z-index:4;background:white;border:1px solid #dbe0e8;border-radius:7px;box-shadow:0 4px 16px #25334522;padding:8px;max-height:55%;overflow:auto;display:grid;gap:5px}
+.locate-options button{background:#f4f6fa;border:0;padding:6px 10px;cursor:pointer;text-align:left}
+@media(prefers-reduced-motion:no-preference){
+.inspector-enter-active,.inspector-leave-active{transition:transform 180ms cubic-bezier(.2,.75,.3,1),opacity 140ms}
+.inspector-enter-from,.inspector-leave-to{transform:translateX(36px);opacity:0}
+}
+@container(max-width:1050px){.ai-mode .preview-actions :deep(.el-icon){display:none}.ai-mode .studio-modes :deep(.el-radio-button__inner){padding:6px}}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 */
+@container (max-width:620px) {
+  .ai-mode .panes {position:relative}
+  .ai-mode .preview:not(.preview-maximized) {position:static}
+  .ai-mode .project-inspector {--inspector-top:0}
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 */
+.ai-mode .project, .ai-mode .toolbar { min-height: 42px; }
+.ai-mode .project { gap: 8px; padding: 0 18px 0 6px; }
+.ai-mode .project :is(.crumb, b) { font-size: 16px; font-weight: 600; }
+.ai-mode .project .brand-kf { padding-right: 3px; color: var(--studio-blue); font: italic 800 20px/1 system-ui; letter-spacing: -.1em; }
+.ai-mode .studio-modes {
+  gap: 0; padding: 2px; border-radius: var(--studio-control-radius);
+  background: #ffffffc9; border-color: var(--control-border);
+}
+.ai-mode .studio-modes :deep(.el-radio-button__inner) {
+  display: grid; place-items: center; height: 24px; padding: 0 12px; border-radius: 3px;
+  font-size: 14px; font-weight: 500; color: #3f4b5c;
+}
+.ai-mode .studio-modes :deep(.el-radio-button.is-active .el-radio-button__original-radio + .el-radio-button__inner) {
+  background: #dfebff; color: #124ecf; box-shadow: none;
+}
+.ai-mode .commands { gap: 8px; }
+.ai-mode .commands small { margin-right: 4px; color: #596679; font-size: 13px; }
+.ai-mode .commands .el-button, .ai-mode .preview-actions .el-button, .ai-mode .studio-chat .new-topic {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  margin-block: 0; height: var(--studio-control-height); padding: 0 11px; border: 1px solid var(--control-border);
+  border-radius: var(--studio-control-radius); background: #fff; color: #28384d;
+  font-family: inherit; font-size: 14px; line-height: 1.2; font-weight: 500;
+}
+.ai-mode .commands .el-button--primary { padding-inline: 13px; }
+.ai-mode .commands .el-button:enabled:hover, .ai-mode .preview-actions .el-button:enabled:hover, .ai-mode .new-topic:enabled:hover {
+  background: #f0f5ff; border-color: #aabfe4;
+}
+.ai-mode .commands .el-button--primary, .ai-mode .preview-actions .el-button--primary {
+  background: var(--studio-blue); color: white; border-color: var(--studio-blue);
+}
+.ai-mode .commands .el-button--primary:enabled:hover, .ai-mode .preview-actions .el-button--primary:enabled:hover {
+  background: #0348d3; border-color: #0348d3;
+}
+.ai-mode .commands .el-button[aria-expanded=true] { background:#e7efff; border-color:#a8beed; color:#1c4fae; }
+.ai-mode .preview-actions .el-button:disabled { color: #758195; background: #f7f9fc; }
+.ai-mode :is(.commands, .preview-actions) :deep(.el-button > span) {
+  display: inline-flex; align-items: center; gap: 5px; font: inherit;
+}
+.ai-mode .action-label { font: inherit; }
+.ai-mode .studio-icon {
+  fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+}
+.ai-mode .studio-icon, .ai-mode :is(.pane-title, .new-topic) svg,
+.ai-mode :is(.commands, .preview-actions, .preview-size) :deep(.el-icon) {
+  display: inline-flex; flex: none; width: var(--studio-icon-size); height: var(--studio-icon-size); font-size: var(--studio-icon-size);
+}
+.ai-mode :is(.commands, .preview-actions, .preview-size) :deep(.el-icon > svg) { width: 100%; height: 100%; }
+.ai-mode .panes { margin-top: 5px; border-color: #d3dbe6; }
+.ai-mode .panes h3 {
+  flex: none; flex-wrap: nowrap; gap: 12px; height: var(--inspector-top); padding-inline: var(--chat-inset);
+}
+.ai-mode .pane-title { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; font-size: 16px; font-weight: 600; }
+.ai-mode .pane-title svg { width: 17px; height: 17px; color: #344359; }
+.ai-mode .preview { container: studio-preview / inline-size; }
+.ai-mode .preview h3 { padding-inline: 16px; }
+.ai-mode .preview-actions { gap: 6px; }
+.ai-mode .preview h3 :deep(.el-radio-group) { flex: none; flex-wrap: nowrap; }
+.ai-mode .preview h3 :deep(.el-radio-button__inner) {
+  display: grid; place-items: center; height: var(--studio-control-height); padding: 0 12px;
+  background: #f5f7fa; color: #39485d; font-size: 14px; font-weight: 500;
+}
+.ai-mode .preview h3 :deep(.el-radio-button:first-child .el-radio-button__inner) { border-radius: 6px 0 0 6px; }
+.ai-mode .preview h3 :deep(.el-radio-button:last-child .el-radio-button__inner) { border-radius: 0 6px 6px 0; }
+.ai-mode .preview h3 :deep(.el-radio-button.is-active .el-radio-button__original-radio + .el-radio-button__inner) {
+  background: var(--studio-blue); color: white; border-color: var(--studio-blue); box-shadow: none;
+}
+.ai-mode .preview-size { width: 30px; height: 30px; border-radius: var(--studio-control-radius); }
+.ai-mode .viewport { margin: 4px 8px 8px; border-radius: 7px; }
+.ai-mode .locate-options { top: calc(var(--inspector-top) + 4px); }
+.ai-mode .studio-chat { --blue: var(--studio-blue); }
+.ai-mode .studio-chat > .composer { margin: 8px 14px 14px; padding: 12px; border-radius: 11px; }
+.studio-chat :deep(.composer textarea) { font-size: 14px; }
+.studio-chat :deep(.composer .send) { min-width: 30px; height: 30px; }
+.studio-chat :deep(.composer .send svg) { width: var(--studio-icon-size); height: var(--studio-icon-size); }
+.ai-mode :is(.new-topic, .commands button, .preview-actions button, .preview-size):focus-visible {
+  outline: 2px solid #367af3; outline-offset: 2px;
+}
+@container studio-preview (max-width: 730px) {
+  .ai-mode .preview h3 { gap: 8px; padding-inline: 10px; }
+  .ai-mode .preview-actions { gap: 5px; }
+  .ai-mode .preview-actions .el-button { width: 30px; padding: 0; }
+  .ai-mode .preview-actions .action-label, .ai-mode .preview-project { display: none; }
+  .ai-mode .preview-actions :deep(.el-icon + span) { margin: 0; }
+  .ai-mode .preview h3 :deep(.el-radio-button__inner) { padding-inline: 10px; }
+}
+@container studio-preview (max-width: 450px) {
+  .ai-mode .preview h3 { gap: 4px; padding-inline: 6px; }
+  .ai-mode .preview .pane-title { gap: 0; font-size: 14px; }
+  .ai-mode .preview .pane-title svg { display: none; }
+  .ai-mode .preview h3 :deep(.el-radio-button__inner) { font-size: 12px; padding-inline: 7px; }
+  .ai-mode .preview-actions .el-button, .ai-mode .preview-size { width: 30px; height: 30px; }
+}
+@container (max-width: 950px) {
+  .ai-mode .project { gap: 5px; padding-inline: 4px 8px; }
+  .ai-mode .project :is(.crumb, b) { font-size: 14px; }
+  .ai-mode .commands { gap: 5px; }
+  .ai-mode .commands .el-button { padding-inline: 10px; }
+  .ai-mode .commands .el-button--primary { min-width: 0; }
+}
+@container (max-width: 620px) {
+  .ai-mode .toolbar { gap: 4px; }
+  .ai-mode .pane-title { font-size: 14px; }
+  .ai-mode .studio-modes :deep(.el-radio-button__inner) { padding-inline: 7px; }
+  .ai-mode .panes h3 { height: 48px; }
+}
+/* end */
+/* modified by jinlong.feng at 2026-12-03 智能客户端整页参考图 */
+.picture-upload,.picture-action { display:inline-flex;align-items:center;justify-content:center;gap:5px;border:0;border-radius:5px;cursor:pointer;font:inherit; }
+.picture-upload { height:30px;padding:0 8px;color:#41536a;background:transparent;font-size:12px; }
+.picture-upload:hover { color:var(--el-color-primary);background:#edf3ff; }
+.picture-upload:disabled { opacity:.5;cursor:default; }
+.picture-upload svg,.picture-action svg { width:17px;height:17px; }
+.picture-action { flex:none;width:32px;height:32px;color:white;background:transparent; }
+.picture-action:hover,.picture-action:focus-visible { background:#ffffff30; }
+.picture-toolbar {display:flex;align-items:center;gap:4px;max-width:calc(100vw - 78px);}
+.picture-title { min-width:0;max-width:min(38vw,220px);padding:0 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:white;font-size:13px; }
+.picture-drag {outline:2px dashed var(--el-color-primary);outline-offset:-2px;background:#eef5ff;}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 */
+.coding > .preview:popover-open::backdrop { background:rgb(17 30 51 / 24%); pointer-events:auto; }
+.coding > .preview.preview-minimized:popover-open,
+.coding > .preview.preview-minimized:popover-open::backdrop { visibility:hidden; pointer-events:none; }
+.coding > .preview:popover-open { transform-origin:center; box-shadow:0 18px 60px #142a4938; }
+.coding > .preview > h3 { flex:none; justify-content:flex-start; gap:5px; min-height:46px; box-sizing:border-box; padding:6px 12px; background:#fafbfd; }
+.coding .preview h3 :deep(.el-radio-group) { flex:none; margin-inline:6px; }
+.coding .preview h3 :deep(.preview-grip) { flex:1; }
+.coding .preview-size { margin:0; }
+.coding .preview-size > svg { width:15px; height:15px; }
+.coding .ide-preview-footer { flex:none; justify-content:flex-start; gap:10px; margin:0; padding:6px 12px; border-top:1px solid #dce3ed; border-radius:0; background:#fafbfd; font-size:12px; }
+.ide-preview-footer .footer-build { border:0; background:transparent; padding:2px 4px; color:#2454ae; font:inherit; cursor:pointer; }
+.build-state { color:#885312; font-size:12px; white-space:nowrap; }
+.preview-dock { display:flex; flex:none; justify-content:flex-end; padding:2px 8px; border-top:1px solid #41464f; background:#24272d; }
+.preview-dock button { display:inline-flex; align-items:center; gap:8px; min-height:24px; padding:2px 8px; border:0; border-radius:4px; background:transparent; color:#d8e1ef; font:12px/1.4 system-ui,sans-serif; cursor:pointer; }
+.preview-dock button:hover, .preview-dock button:focus-visible { background:#383e48; }
+.preview-dock .build-state { color:#f3cc91; }
+.dock-restore { color:#a9c6ff; }
+@media (max-width:640px) {
+  .coding > .preview:popover-open { --preview-gutter-x:8px; --preview-gutter-y:12px; }
+  .coding > .preview > h3 { padding-inline:6px; gap:2px; }
+}
 /* end */

@@ -1,7 +1,9 @@
 // modified by jinlong.feng at 2026-12-01 KF AI客户端一期
 import { ClientError } from './project-store.mjs';
 
-function timestamp(value, offset) {
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+export function timestamp(value, offset) {
+// end
   if (typeof value !== 'string') return null;
   const source = value.replace(' ', 'T');
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)?$/.test(source)) return null;
@@ -67,10 +69,14 @@ function alarmPacket(value) {
   throw Error('报警 App 未返回可用事件。');
 }
 
-export function readAlarms(rows, binding, offset) {
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+export function readAlarms(rows, binding, offset, allTags = false) {
+// end
   const events = new Map();
   for (const row of rows) {
-    if (row.N !== binding.tag || row.TagID !== binding.tagId || row.AlarmServerID !== binding.serverId ||
+// modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
+    if (!row || (allTags ? !row.N || !row.TagID : row.N !== binding.tag || row.TagID !== binding.tagId) || row.AlarmServerID !== binding.serverId ||
+// end
         typeof row.ConditionID !== 'string' || !row.ConditionID ||
         !['AlarmEvent', 'RecoverEvent'].includes(row.AlarmEventType)) continue;
     const onset = timestamp(row.AlarmDateTime, offset);

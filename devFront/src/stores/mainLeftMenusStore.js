@@ -16,13 +16,18 @@ export const useMainLeftMenusStore = defineStore(
     const mainLeftMenus = ref(resetMainLeftMenus());
     const leftRowSelect = ref({});
     const expand = ref(false);
-    const projectTypeArr = readonly([0, 1, 2, 3, 4]);
+    // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    const projectTypeArr = readonly(aiClientEnabled ? [0, 1, 2, 3, 4, 7] : [0, 1, 2, 3, 4]);
+    // end
     const defaultIds = readonly([
       'default_kdbmanager',
       'default_kingclient',
       'default_kingcalculation',
       'default_kingalarm',
       'default_kingioserver',
+      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      'ai-client:group:default',
+      // end
     ]);
 
     function resetMainLeftMenus() {
@@ -52,6 +57,9 @@ export const useMainLeftMenusStore = defineStore(
           showPath: 'client',
           path: AI_CLIENT_ROUTE,
           aiClient: true,
+          // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+          projectType: 7,
+          // end
           children: [aiClientMenuGroup(AI_CLIENT_GROUP, i18nReactive('defaultProgroupName'))],
           userType: ['02', '03', '05'],
         }] : []),
@@ -153,6 +161,24 @@ export const useMainLeftMenusStore = defineStore(
         return;
       }
       const treeRow = getLeftMenuByProjectType(projectType);
+      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+      if (projectType === 7) {
+        if (!Array.isArray(data) || !data.some(row => row.guid === AI_CLIENT_GROUP)) return;
+        // modified by jinlong.feng at 2026-12-03 智能客户端工程组导航
+        treeRow.children = data.map(row => ({
+          ...row, ...aiClientMenuGroup(row.guid,row.guid === AI_CLIENT_GROUP ? i18nReactive('defaultProgroupName') : row.name),
+          parent:{id:treeRow.id,projectType},guid:row.guid,projectType,
+        }));
+        const selected = leftRowSelect.value;
+        if (selected.aiClient && selected.groupId) {
+          const group = treeRow.children.find(item => item.groupId === selected.groupId);
+          if (group) setLeftRowSelect(group);
+        }
+        // end
+        treeRow.groupsLoaded = true;
+        return;
+      }
+      // end
 
       treeRow.children = translateTree(data, projectType, treeRow);
     };
@@ -165,34 +191,26 @@ export const useMainLeftMenusStore = defineStore(
     };
 
     // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
-    function aiClientMenuGroup(groupId, name, project) {
-      const item = { id: 'ai-client:group:' + groupId, name, groupId, aiClient: true, path: AI_CLIENT_ROUTE };
-      if (project) {
-        item.children = [{
-          id: 'ai-client:project:' + project.projectId,
-          name: project.name,
-          groupId,
-          projectId: project.projectId,
-          example: project.example,
-          aiClient: true,
-          path: AI_CLIENT_ROUTE,
-        }];
-      }
-      return item;
+    // modified by jinlong.feng at 2026-12-03 智能客户端工程组导航
+    function aiClientMenuGroup(groupId, name) {
+      return { id: 'ai-client:group:' + groupId, name, groupId, aiClient: true, path: AI_CLIENT_ROUTE };
     }
 
-    function setAiClientLocation(projects, groupId, project) {
-      const branch = mainLeftMenus.value.find((item) => item.id === 'ai-client');
+    function setAiClientLocation(projects, groupId) {
+      const branch = mainLeftMenus.value.find(item => item.id === 'ai-client');
       if (!branch) return;
-      const groups = new Map([[AI_CLIENT_GROUP, i18nReactive('defaultProgroupName')]]);
-      for (const entry of projects) {
-        const id = aiClientGroup(entry);
-        if (!groups.has(id)) groups.set(id, entry.groupName || id);
+      if (!branch.groupsLoaded) {
+        const groups = new Map([[AI_CLIENT_GROUP, i18nReactive('defaultProgroupName')]]);
+        for (const entry of projects) {
+          const id = aiClientGroup(entry);
+          if (!groups.has(id)) groups.set(id, entry.groupName || id);
+        }
+        branch.children = Array.from(groups, ([id, name]) => aiClientMenuGroup(id, name));
       }
-      branch.children = [...groups].map(([id, name]) => aiClientMenuGroup(id, name, id === groupId ? project : null));
-      const group = branch.children.find((item) => item.groupId === groupId);
-      if (group) setLeftRowSelect(group.children?.[0] ?? group);
+      const group = branch.children.find(item => item.groupId === groupId);
+      if (group) setLeftRowSelect(group);
     }
+    // end
     // end
 
     const resetMenus = () => {

@@ -3,6 +3,9 @@
 const fs = require('fs');
 const path = require('path');
 const folders = ['kingcalculation', 'kingclient', 'kingioserver', 'kingdbconnector', 'kingalarm'];
+// modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+folders[7] = 'kingaiclient';
+// end
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 function permission(project, userId) {
   const identity = Number(userId);

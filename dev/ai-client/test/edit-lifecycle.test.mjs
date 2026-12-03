@@ -37,10 +37,18 @@ test('模型产生推理或正文时续时，心跳不续时，停止会终止�
   `,{mode:0o700});
   const generate=configuredChat({KF_AI_ENABLE_CHAT:'true',KF_MODEL_BASE_URL:'http://localhost',KF_MODEL_ID:'fixture',KF_OPENCODE_BINARY:binary},{idleTimeoutMs:5000});
   const input={file:'src/App.vue',source:'<template/>',history:[]};
-  assert.deepEqual(await generate({...input,message:'progress'}),{message:'完成'});
+  // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+  const activity = [];
+  assert.deepEqual(await generate({...input, message:'progress', onDelta:(text, meta) => {
+    if (meta) activity.push([text, meta]);
+  }}), {message:'完成'});
+  assert.deepEqual(activity, [['', {activity:'processing'}]]);
+  // end
   const partial=[];
-  await assert.rejects(generate({...input,message:'idle',onDelta:delta=>partial.push(delta)}),{status:504});
-  assert.deepEqual(partial,['{"message":"未完成']);
+  // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+  await assert.rejects(generate({...input,message:'idle',onDelta:(delta,meta)=>partial.push(meta || delta)}),{status:504});
+  assert.deepEqual(partial,[{activity:'processing'}, '{"message":"未完成']);
+  // end
   const stop=new AbortController();
   await assert.rejects(generate({...input,message:'stop',signal:stop.signal,onDelta:()=>stop.abort()}),{name:'AbortError'});
 });
