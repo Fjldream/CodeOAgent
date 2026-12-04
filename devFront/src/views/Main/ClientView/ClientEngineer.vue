@@ -1,7 +1,9 @@
 <script setup>
 import { useI18n } from 'vue-i18n';
 import { ElMessage, genFileId } from 'element-plus';
-import { useConfirm } from '@/composables/useConfirm.js';
+// modified by jinlong.feng at 2026-12-04 客户端工程操作确认统一
+import { useClientProjectConfirmation } from '@/composables/useClientProjectConfirmation.js';
+// end
 import { batchZIPDownloadHandle } from '@/utils/importExportUtils.js';
 import router from '@/router/index.js';
 import { debounce } from '@/utils/commonUtils.js';
@@ -29,7 +31,11 @@ import {
 import CustomStyleTable from '@/components/CustomStyleTable/CustomStyleTable.vue';
 import LoadingComponent from '@/components/CustomLoading/LoadingComponent.vue';
 import CustomIcon from '@/components/CustomIcon/CustomIcon.vue';
-import AddOrEditProjectDialog from '@/components/AddOrEditProjectDialog/AddOrEditProjectDialog.vue';
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+import ClientProjectActions from '@/components/ClientProjectActions.vue';
+import ClientProjectInfoDialog from '@/components/ClientProjectInfoDialog.vue';
+import { canDeleteProject, projectListActions } from '@/components/project-list-policy.js';
+// end
 import AppOfflineReleaseDialog from '@/views/Main/ClientView/ClientDialogView/AppOfflineReleaseDialog.vue';
 import SetProjectDialog from '@/views/Main/ClientView/ClientDialogView/SetProjectDialog.vue';
 import ShareEngineerDialog from '@/views/Main/MainDialogView/ShareEngineerDialog.vue';
@@ -37,6 +43,9 @@ import ShareEngineerDialog from '@/views/Main/MainDialogView/ShareEngineerDialog
 const { t } = useI18n();
 // modified by jinlong.feng at 2026-12-01 KF AI客户端开发态入口
 const aiClientEnabled = import.meta.env.VITE_KF_AI_CLIENT_ENABLED === 'true';
+// end
+// modified by jinlong.feng at 2026-12-04 客户端工程操作确认统一
+const confirmProjectAction = useClientProjectConfirmation('client');
 // end
 const mainLeftMenusStore = useMainLeftMenusStore();
 const clientMenuStore = useClientMenuStore();
@@ -70,9 +79,29 @@ const activeDialogComponent = shallowRef(null); // 当前要显示的弹窗组�
 // 搜索数据
 const searchKeyword = ref('');
 // 复选框选中行
-const selectRows = ref([]);
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+const checkedRows = ref([]);
+const selectRows = computed(() => {
+  const ids = new Set(checkedRows.value.map(row => row.guid));
+  return filterData.value.filter(row => ids.has(row.guid));
+});
+const permissions = {
+  open: hasPermission,
+  edit: hasPermission,
+  share: isCreator,
+  remove: isCreator,
+  hasRelease: () => true, // The native list reports publication through status.
+};
+const actions = computed(() => projectListActions(selectRows.value, permissions));
+const saving = ref(false);
+const refreshing = ref(false);
+const busy = computed(() => saving.value || refreshing.value || isLoading.value);
+let listRequest = 0;
+// end
 // 编辑数据
-const editRows = ref([]);
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+const editRows = ref({});
+// end
 const tableRow = ref({});
 
 nextTick(() => {
@@ -81,15 +110,15 @@ nextTick(() => {
   resetClientMenu();
 });
 
-watchEffect(async () => {
-  const { path } = mainLeftMenusStore.leftRowSelect;
-  if (path !== 'client') {
-    return;
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+watch(() => [mainLeftMenusStore.leftRowSelect.path, mainLeftMenusStore.leftRowSelect.guid], ([path]) => {
+  if (path === 'client') {
+    checkedRows.value = [];
+    tableData.value = [];
+    getTableData();
   }
-  await nextTick(async () => {
-    await getTableData();
-  });
-});
+}, { immediate: true });
+// end
 const tableColumns = computed(() => {
   return [
     {
@@ -106,56 +135,66 @@ const tableColumns = computed(() => {
 });
 
 //检索
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 const filterData = computed(() =>
-  tableData.value.filter((item) => item.name.toLowerCase().includes(searchKeyword.value.toLowerCase())),
+  tableData.value.filter((item) => item.name.toLowerCase().includes(searchKeyword.value.trim().toLowerCase())),
 );
+// end
 const maxHeight = computed(() => {
   return !mainLeftMenusStore.expand ? 'calc(100vh - 420px)' : 'calc(100vh - 200px)';
 });
 
 //创建
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 const createDialog = async () => {
   dialogType.value = 'create';
-  title.value = t('createProject');
-  editRows.value = [];
-  activeDialogComponent.value = AddOrEditProjectDialog;
+  editRows.value = {};
+  activeDialogComponent.value = ClientProjectInfoDialog;
   dialogVisible.value = true;
   disableProjectName.value = isDisableProjectName(false);
 };
+// end
 
 //编辑
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 const editDialog = async (row) => {
   if (!hasPermission(row)) {
     return;
   }
-  title.value = t('editProject');
   dialogType.value = 'edit';
   editRows.value = row;
-  activeDialogComponent.value = AddOrEditProjectDialog;
+  activeDialogComponent.value = ClientProjectInfoDialog;
   dialogVisible.value = true;
   disableProjectName.value = isDisableProjectName(true, row.status);
 };
+// end
 
 // 确认及取消
 const handleConfirm = async (data) => {
   const { guid: projectGroupId } = mainLeftMenusStore.leftRowSelect;
   let restful = null;
   switch (dialogType.value) {
+    // modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
     case 'create':
-      const params = { ...data, projectGroupId, projectData: {} };
-      restful = await createProjectServer(params);
-      if (restful?.errorCode === 0) {
-        ElMessage.success(t('createSuccess'));
-        await getTableData();
+    case 'edit': {
+      if (saving.value) return;
+      saving.value = true;
+      const creating = dialogType.value === 'create';
+      try {
+        restful = creating
+          ? await createProjectServer({ ...data, projectGroupId, projectData: {} })
+          : await modifyProjectServer(data);
+        if (restful?.errorCode === 0) {
+          dialogVisible.value = false;
+          ElMessage.success(t(creating ? 'createSuccess' : 'editSuccess'));
+          await getTableData();
+        }
+      } finally {
+        saving.value = false;
       }
-      break;
-    case 'edit':
-      restful = await modifyProjectServer(data);
-      if (restful?.errorCode === 0) {
-        ElMessage.success(t('editSuccess'));
-        await getTableData();
-      }
-      break;
+      return;
+    }
+    // end
     case 'set':
       const paramData = {
         config: {
@@ -190,39 +229,37 @@ const handleConfirm = async (data) => {
 };
 
 // 复选框选中的行的数据改变
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 const handleSelectionChange = (val) => {
-  selectRows.value = val;
+  checkedRows.value = val;
 };
+// end
 //删除
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 const deleteClient = async (toDeleteRows) => {
-  const deleteData = toDeleteRows.filter((row) => isCreator(row));
-  try {
-    if (deleteData.length === 0) {
-      ElMessage.warning(t('noPermise'));
-      return;
-    }
-    await useConfirm(`${t(`sureForSelectRow`, { length: toDeleteRows.length })}`, t('sureForDelete'));
-    const idsToDelete = toDeleteRows.map((row) => row.guid);
-    const deleteObj = {
-      guid: idsToDelete,
-    };
-    const restful = await deleteProjectServer(deleteObj);
-    if (restful?.errorCode === 0) {
-      ElMessage.success(t('deleteSuccess'));
-      await getTableData();
-    }
-  } catch (error) {
-    ElMessage.info(t('cancleDlete'));
-  }
-};
-//发布
-const publisClient = async () => {
-  if (!hasPermission(selectRows.value[0])) {
+  // modified by jinlong.feng at 2026-12-04 客户端工程操作确认统一
+  if (!projectListActions(toDeleteRows, permissions).remove) {
+    ElMessage.warning(t('noPermise'));
     return;
   }
+  const targets = toDeleteRows.map(({ guid, name }) => ({ guid, name }));
+  if (!await confirmProjectAction('delete', targets)) return;
+  const result = await deleteProjectServer({ guid: targets.map(row => row.guid) });
+  if (result?.errorCode === 0) {
+    ElMessage.success(t('deleteSuccess'));
+    await getTableData();
+  }
+  // end
+};
+// end
+//发布
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+const publisClient = async () => {
+  if (!actions.value.publish) return;
+  const { guid } = selectRows.value[0];
   try {
     // 判断是否存在首页
-    const restful = await getPagesServer({ projectId: selectRows.value[0].guid });
+    const restful = await getPagesServer({ projectId: guid });
     if (restful?.errorCode !== 0) {
       ElMessage.error(t('noHomePage'));
       return;
@@ -233,40 +270,44 @@ const publisClient = async () => {
       ElMessage.error(t('noHomePage'));
       return;
     }
-    await publishProject({ guid: selectRows.value[0].guid });
+    await publishProject({ guid });
   } finally {
     await getTableData();
   }
 };
+// end
 
 //更新
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 const updateClient = async () => {
-  if (!hasPermission(selectRows.value[0])) {
-    return;
-  }
+  if (!actions.value.update) return;
+  // modified by jinlong.feng at 2026-12-04 客户端工程操作确认统一
+  const project = selectRows.value[0];
+  if (!await confirmProjectAction('update', [project])) return;
+  // end
   try {
-    await useConfirm(`${t(`confirmUpdateProject`)}`, t('tip'));
-    await updateProject({ guid: selectRows.value[0].guid });
-  } catch (error) {
-    ElMessage.info(t('updateCancel'));
+    await updateProject({ guid: project.guid });
   } finally {
     await getTableData();
   }
 };
+// end
 
 //撤销发布
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 const unPublisDataSource = async () => {
-  if (!hasPermission(selectRows.value[0])) {
-    ElMessage.warning(t('noPermise'));
-    return;
-  }
+  if (!actions.value.unpublish) return;
+  // modified by jinlong.feng at 2026-12-04 客户端工程操作确认统一
+  const project = selectRows.value[0];
+  if (!await confirmProjectAction('unpublish', [project])) return;
+  // end
   try {
-    // 模拟异步发布操作
-    await unPublishProject({ guid: selectRows.value[0].guid });
+    await unPublishProject({ guid: project.guid });
   } finally {
     await getTableData();
   }
 };
+// end
 
 //导出
 const exportHandle = async () => {
@@ -329,18 +370,21 @@ const fileChange = async (file) => {
   }
 };
 
-const getTableData = async () => {
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+async function getTableData() {
   const { guid: projectGroupId } = mainLeftMenusStore.leftRowSelect;
-  const result = await getProjectInfoServer({ projectGroupId });
-  if (result?.errorCode === 0) {
-    const setData = [];
-    result.data.forEach((item) => {
-      setData.push(item);
-    });
-    tableData.value = setData;
+  const sequence = ++listRequest;
+  refreshing.value = true;
+  try {
+    const result = await getProjectInfoServer({ projectGroupId });
+    if (result?.errorCode === 0 && sequence === listRequest && projectGroupId === mainLeftMenusStore.leftRowSelect.guid) {
+      tableData.value = result.data;
+    }
+  } finally {
+    if (sequence === listRequest) refreshing.value = false;
   }
-};
-const refreshData = async () => {};
+}
+// end
 const setClient = async (row) => {
   if (!hasPermission(row[0])) {
     ElMessage.warning(t('noPermise'));
@@ -405,83 +449,56 @@ const shareConfirm = async (editInfo) => {
 
 <template>
   <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
-  <ProjectListToolbar v-model="searchKeyword" @refresh="refreshData">
-      <el-button type="primary" @click="createDialog">
-        <el-icon class="mr-5">
-          <IEpCirclePlus />
-        </el-icon>
-        {{ t('buildProject') }}
-      </el-button>
-      <!-- modified by jinlong.feng at 2026-12-01 KF AI客户端开发态入口 -->
-      <el-button v-if="aiClientEnabled && router.hasRoute('client-ai-workbench')"
-        @click="router.push({ name: 'client-ai-workbench' })">AI 客户端</el-button>
-      <!-- end -->
-      <el-button :disabled="!selectRows.length" type="danger" @click="deleteClient(selectRows)">
-        <el-icon class="mr-5">
-          <IEpDelete />
-        </el-icon>
-        {{ t('delete') }}
-      </el-button>
-      <el-upload
-        ref="uploadRef"
-        :auto-upload="false"
-        :limit="1"
-        :on-change="fileChange"
-        :on-exceed="exceedHandle"
-        :show-file-list="false"
-        accept=".gz"
-        class="ml-10"
-      >
-        <el-button>
+  <!-- modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一 -->
+  <ProjectListToolbar v-model="searchKeyword" :loading="refreshing" @refresh="!busy && getTableData()">
+    <ClientProjectActions :actions="actions" :busy="busy" @create="createDialog" @edit="editDialog(selectRows[0])"
+      @remove="deleteClient(selectRows)" @share="shareEngineerHamdle" @publish="publisClient"
+      @update="updateClient" @unpublish="unPublisDataSource">
+      <template #tools>
+        <el-upload
+          ref="uploadRef"
+          :disabled="busy"
+          :auto-upload="false"
+          :limit="1"
+          :on-change="fileChange"
+          :on-exceed="exceedHandle"
+          :show-file-list="false"
+          accept=".gz"
+          class="ml-10"
+        >
+          <el-button :disabled="busy">
+            <el-icon class="mr-5">
+              <IEpDownload />
+            </el-icon>
+            {{ t('import') }}
+          </el-button>
+        </el-upload>
+        <el-button :disabled="busy || !actions.open" @click="exportHandle">
           <el-icon class="mr-5">
-            <IEpDownload />
+            <IEpUpload />
           </el-icon>
-          {{ t('import') }}
+          {{ t('export') }}
         </el-button>
-      </el-upload>
-      <el-button :disabled="selectRows.length !== 1" @click="exportHandle">
-        <el-icon class="mr-5">
-          <IEpUpload />
-        </el-icon>
-        {{ t('export') }}
-      </el-button>
-      <el-button :disabled="selectRows.length !== 1" @click="setClient(selectRows)">
-        <el-icon class="mr-5">
-          <IEpSetUp />
-        </el-icon>
-        {{ t('set') }}
-      </el-button>
-      <el-button :disabled="selectRows.length !== 1" @click="shareEngineerHamdle">
-        <el-icon class="mr-5">
-          <IEpShare />
-        </el-icon>
-        {{ t('editShare') }}
-      </el-button>
-      <el-button :disabled="selectRows.length !== 1" @click="appOfflineRelease">
-        <el-icon class="mr-5">
-          <IEpPosition />
-        </el-icon>
-        {{ t('appOfflineRelease') }}
-      </el-button>
-      <el-button :disabled="selectRows.length !== 1" type="primary" @click="publisClient">
-        <el-icon class="mr-5">
-          <IEpPosition />
-        </el-icon>
-        {{ t('publish') }}
-      </el-button>
-      <el-button :disabled="selectRows.length !== 1" type="primary" @click="updateClient">
-        <el-icon class="mr-5">
-          <IEpConnection />
-        </el-icon>
-        {{ t('update') }}
-      </el-button>
-      <el-button :disabled="selectRows.length !== 1" type="danger" @click="unPublisDataSource">
-        <el-icon class="mr-2">
-          <IEpPosition />
-        </el-icon>
-        {{ t('unpublish') }}
-      </el-button>
+        <el-button :disabled="busy || !actions.open" @click="setClient(selectRows)">
+          <el-icon class="mr-5">
+            <IEpSetUp />
+          </el-icon>
+          {{ t('set') }}
+        </el-button>
+      </template>
+      <template #offline>
+        <el-button :disabled="busy || !actions.open" @click="appOfflineRelease">
+          <el-icon class="mr-5">
+            <IEpPosition />
+          </el-icon>
+          {{ t('appOfflineRelease') }}
+        </el-button>
+      </template>
+    </ClientProjectActions>
+    <el-button v-if="aiClientEnabled && router.hasRoute('client-ai-workbench')"
+      @click="router.push({ name: 'client-ai-workbench' })">AI 客户端</el-button>
   </ProjectListToolbar>
+  <!-- end -->
   <!-- end -->
   <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
   <CustomStyleTable
@@ -564,16 +581,17 @@ const shareConfirm = async (editInfo) => {
         </el-icon>
       </template>
     </el-table-column>
+    <!-- modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一 -->
     <el-table-column :label="t('operate')" align="center" width="160">
       <template #default="{ row }">
         <div class="df justify-every">
-          <el-link type="primary" @click="editDialog(row)">
+          <el-link type="primary" :disabled="busy || !hasPermission(row)" @click.stop="editDialog(row)">
             <el-icon class="mr-5">
               <IEpEditPen />
             </el-icon>
             {{ t('edit') }}
           </el-link>
-          <el-link type="danger" @click="deleteClient([row])">
+          <el-link type="danger" :disabled="busy || !canDeleteProject(row, permissions.remove)" @click.stop="deleteClient([row])">
             <el-icon class="mr-5">
               <IEpDelete />
             </el-icon>
@@ -582,19 +600,22 @@ const shareConfirm = async (editInfo) => {
         </div>
       </template>
     </el-table-column>
+    <!-- end -->
   </CustomStyleTable>
   <!-- end -->
+  <!-- modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一 -->
   <component
     :is="activeDialogComponent"
     v-if="dialogVisible"
     v-model:dialogVisible="dialogVisible"
     :projectInfo="{ ...tableRow }"
     :rowData="{ ...editRows, dialogType }"
-    :title="title"
+    v-bind="activeDialogComponent === ClientProjectInfoDialog ? { editing: dialogType === 'edit', pending: saving } : { title }"
     :disableProjectName="disableProjectName"
     @confirm="handleConfirm"
     @shareConfirm="shareConfirm"
   />
+  <!-- end -->
   <LoadingComponent v-if="isLoading" :loading="isLoading" :loadingText="loadingText" />
 </template>
 

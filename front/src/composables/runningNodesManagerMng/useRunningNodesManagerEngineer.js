@@ -34,22 +34,30 @@ export const useRunningNodesManagerList = ({ t, opsResourceStore }) => {
       {
         label: t('name'),
         props: 'appName',
-        minWidth: '10%',
+        // modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽
+        minWidth: 190,
+        // end
       },
       {
         label: t('description'),
         props: 'appDescription',
-        minWidth: '10%',
+        // modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽
+        minWidth: 170,
+        // end
       },
       {
         label: t('port'),
         props: 'port',
-        minWidth: '6%',
+        // modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽
+        width: 80,
+        // end
       },
       {
         label: t('projectType'),
         props: 'projectType',
-        minWidth: '8%',
+        // modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽
+        width: 124,
+        // end
         formatter: (row) => {
           // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
           if (row.projectType === 7) return t('aiClientProject');
@@ -70,7 +78,9 @@ export const useRunningNodesManagerList = ({ t, opsResourceStore }) => {
       {
         label: t('cpuUseRate'),
         props: 'cpuUseRate',
-        minWidth: '8%',
+        // modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽
+        width: 116,
+        // end
         formatter: (row) => {
           if (row.appStatus !== 'running') {
             return '';
@@ -82,7 +92,9 @@ export const useRunningNodesManagerList = ({ t, opsResourceStore }) => {
       {
         label: t('memUseRate'),
         props: 'memUseRate',
-        minWidth: '8%',
+        // modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽
+        width: 110,
+        // end
         formatter: (row) => {
           if (row.appStatus !== 'running') {
             return '';
@@ -176,6 +188,15 @@ export const useRunningNodesManagerList = ({ t, opsResourceStore }) => {
     selectRows.value = selectRows.value.filter(row => allowed.get(row.appId)?.canOperate === true);
   }, {deep:true});
   // end
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+  const selectedRuntimeApp = computed(() => {
+    if (selectRows.value.length !== 1) return null;
+    const selectedId = selectRows.value[0].appId;
+    return currentRunningNodeEngineer.value.apps?.find(app =>
+      app.appId === selectedId && Number(app.projectType) === 7 && app.canOperate === true &&
+      app.appStatus === 'running' && Number(app.appDeployStatus) === 1);
+  });
+// end
   const overview = computed(() => {
     let deployNum = currentRunningNodeEngineer.value.apps?.filter((item) => item.appDeployStatus == 1).length;
     let runningNum = currentRunningNodeEngineer.value.apps?.filter((item) => item.appStatus === 'running').length;
@@ -701,6 +722,9 @@ export const useRunningNodesManagerList = ({ t, opsResourceStore }) => {
   };
   return {
     deployMode,
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+    selectedRuntimeApp,
+// end
     tableColumns,
     dialogVisible,
     dialogType,

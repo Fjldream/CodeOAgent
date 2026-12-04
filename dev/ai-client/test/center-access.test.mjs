@@ -45,7 +45,9 @@ test('智能工程按租户和创建者隔离，读取、保存、部署、运�
   assert.equal(created.status,201);
   const project = await created.json(), path = '/' + project.projectId;
   assert.equal((await request('owner',path)).status,200);
-  assert.equal((await request('admin',path)).status,200);
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  assert.equal((await request('admin',path)).status,404);
+  // end
   for (const account of ['other','external']) {
     assert.deepEqual(await (await request(account)).json(),[]);
     for (const [suffix,method] of [['','GET'],['','PUT'],['/deploy','POST'],['/installed','GET'],['/snapshot','POST']]) {

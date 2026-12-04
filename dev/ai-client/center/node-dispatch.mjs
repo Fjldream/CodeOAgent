@@ -1,6 +1,8 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端运维调度
 import { request } from 'node:http';
-import { ClientError, resourceKey, revisionKey, publishedRelease } from '../src/project-store.mjs';
+// modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+import { ClientError, resourceKey, revisionKey, latestPublishedId, publishedRelease } from '../src/project-store.mjs';
+// end
 
 export function executeOnNode(settings, store, node, command) {
   const { action, tenant, projectId, expected, nodeId, operatorId, expectedCommand } = command;
@@ -8,10 +10,12 @@ export function executeOnNode(settings, store, node, command) {
   if (nodeId !== settings.nodeId) throw new ClientError(409, '命令的目标节点与此运行宿主不一致。');
   if (expected !== null) revisionKey(expected);
   if (expectedCommand != null) resourceKey(expectedCommand);
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
   if (action === 'deploy') {
-    return node.deploy(tenant, projectId, projectId, publishedRelease(store, tenant, projectId, command.releaseId), expected, command);
+    const id = latestPublishedId(store, tenant, projectId, command.releaseId);
+    return node.deploy(tenant, projectId, projectId, publishedRelease(store, tenant, projectId, id), expected, command);
   }
-  if (action === 'rollback') return node.rollback(tenant, projectId, projectId, expected, command);
+  // end
   if (action === 'start' || action === 'stop') return node.setRunning(tenant, projectId, projectId, expected, command);
   throw new ClientError(400, '不支持此节点操作。');
 }

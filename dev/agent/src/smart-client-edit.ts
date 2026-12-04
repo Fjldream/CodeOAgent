@@ -23,6 +23,9 @@ const localFormFiles = ['src/KfLocalForm.vue','src/local-form.js'];
 // end
 
 type EditRequest = {
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+  planEvents?:boolean; decisions?:unknown;
+  // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
   file:string; source:string; selection:string; revision:string; message:string; workspace?:unknown;
 // end
@@ -35,7 +38,10 @@ type EditRequest = {
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 type ModelEdit = (input:Record<string,unknown>) => Promise<{message:string; file?:string; source?:string; files?:Record<string,string>}>;
 // end
-const inProgress = new Set<string>();
+// modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+import {workspaceTaskId} from '../../ai-client/src/edit-checkpoints.mjs';
+const inProgress = new Map<string,{projectId:string, taskId?:string, connections:number}>();
+// end
 
 // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
 export async function editSmartClient(center:Center, token:string, owner:string, projectId:string, input:EditRequest,
@@ -81,8 +87,15 @@ export async function editSmartClient(center:Center, token:string, owner:string,
   signal?.throwIfAborted();
   // end
   // end
-  if (inProgress.has(owner) || inProgress.size>=4) throw new HttpError(429,'智能客户端改稿正在进行，请稍后重试。');
-  inProgress.add(owner);
+  // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+  const taskId = workspaceTaskId(input);
+  const current = inProgress.get(owner);
+  if (current ? !taskId || current.taskId !== taskId || current.projectId !== projectId : inProgress.size >= 4)
+    throw new HttpError(429,'智能客户端改稿正在进行，请稍后重试。');
+  const active = current || {projectId,taskId,connections:0};
+  active.connections++;
+  inProgress.set(owner,active);
+  // end
   try {
     if (!generate) {
       const { configuredChat } = await import('../../ai-client/src/chat.mjs');
@@ -106,7 +119,11 @@ export async function editSmartClient(center:Center, token:string, owner:string,
     if (input.workspace !== undefined) {
 // end
       const { generateWorkspaceEdit } = await import('../../ai-client/src/workspace-edit.mjs');
-      const edit = await generateWorkspaceEdit(generate,input,project,onDelta,signal);
+      // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+      const {editCheckpoints} = await import('../../ai-client/src/edit-checkpoints.mjs');
+      const directory = process.env.KF_AGENT_DATA_DIR || fileURLToPath(new URL('../.state/',import.meta.url));
+      const edit = await generateWorkspaceEdit(generate,input,project,onDelta,signal,editCheckpoints(directory,[owner,projectId]));
+      // end
       await verify();
       signal?.throwIfAborted();
       return {...edit,projectId,revision:input.revision,model,requestId:randomUUID()};
@@ -124,7 +141,10 @@ export async function editSmartClient(center:Center, token:string, owner:string,
     // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
     // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-    const edit = await generatePointEdit(generate, {name:project.name,message:input.message,file:input.file,source,selection:input.selection,history:input.history,fragment:!!range,projectMode,paths:availablePaths,...(onDelta && {onDelta}),signal}, project, input.source, range);
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+    const edit = await generatePointEdit(generate, {name:project.name,message:input.message,file:input.file,source,selection:input.selection,history:input.history,fragment:!!range,projectMode,paths:availablePaths,...(onDelta && {onDelta}),signal,
+      planEvents:input.planEvents === true, decisions:input.decisions}, project, input.source, range);
+    // end
     signal?.throwIfAborted();
     // end
     // end
@@ -133,7 +153,9 @@ export async function editSmartClient(center:Center, token:string, owner:string,
     // end
     await verify();
     const receipt = {projectId,revision:input.revision,model,requestId:randomUUID(),message:edit.message};
-    if (edit.source===undefined) return receipt;
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+    if (edit.source===undefined) return {...receipt,...(edit.clarification && {clarification:edit.clarification})};
+    // end
     if (edit.file!==input.file || typeof edit.source!=='string' || !edit.source.trim()) throw new HttpError(502,'模型未返回所选文件的有效源码。');
     const updated = range ? input.source.slice(0,range.start)+edit.source+input.source.slice(range.end) : edit.source;
     if (Buffer.byteLength(updated)>128000) throw new HttpError(422,'模型改稿超过单个文件大小限制。');
@@ -173,9 +195,20 @@ export async function editSmartClient(center:Center, token:string, owner:string,
   } catch (error) {
     if (error instanceof HttpError) throw error;
     // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
-    if (error instanceof ClientError) throw new HttpError(error.status,error.message);
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+    // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+    if (error instanceof ClientError || (error instanceof Error && 'checkpoint' in error))
+      throw Object.assign(new HttpError(error instanceof ClientError ? error.status : 502,error.message), {
+        repairExhausted:'repairExhausted' in error && error.repairExhausted === true,
+        checkpoint:'checkpoint' in error ? error.checkpoint : undefined,
+        attempts:'attempts' in error ? error.attempts : undefined,
+      });
+    // end
+// end
     // end
     throw new HttpError(502,'OpenCode 未能完成智能客户端改稿，请重试。');
-  } finally { inProgress.delete(owner); }
+  // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+  } finally { if (--active.connections === 0) inProgress.delete(owner); }
+  // end
 }
 // end

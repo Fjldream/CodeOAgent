@@ -70,6 +70,9 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   });
   // modified by jinlong.feng at 2026-12-02 移除供水站示例入口
   const station = createWaterStationSample('default');
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+  station.hasProjectPermission = true;
+  // end
   let rejectSave = false;
   await page.route('**/api/ai-client/projects**', async route => {
     const path = new URL(route.request().url()).pathname;
@@ -375,6 +378,9 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   await page.getByText('真实 KF', { exact:true }).click();
   await expect(page.locator('.live-snapshot')).toBeVisible();
   const fixture = {
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+    hasProjectPermission:true,
+    // end
     projectId:'studio-app', groupId:'default', revision:'a'.repeat(32), name:'联调工程',
     deployment:{ releaseId:'b'.repeat(32) }, capabilities:{ snapshot:true, chat:true },
     bindings:{ pressure:{source:'StationRT',tag:'P_OUT',label:'出口压力',unit:'kPa'} },

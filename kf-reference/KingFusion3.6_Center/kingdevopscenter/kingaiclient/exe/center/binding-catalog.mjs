@@ -132,7 +132,7 @@ export function createBindingCatalog(settings, WebSocket, call) {
       if (source.appId !== row.appId || source.projectId !== row.projectId || !source.alarmTarget)
         throw new ClientError(409,'报警工程与已登记的来源不符。');
       target = {...source,source:source.name,dataSourceName:source.projectName,operatorName:actor.userName};
-      if (requiresControlPermission(query.operation)) {
+      if (['ackAlarmCondition','deleteAlarmCondition'].includes(query.operation)) {
         const alarms = readLive(actor.token,liveBinding(source),source.name,source.projectName,'ws://127.0.0.1:'+source.port+'/',source.alarmTarget.name);
         target.selectedCondition = selectedCondition(alarms,row.appId,query.args.eventId);
       }

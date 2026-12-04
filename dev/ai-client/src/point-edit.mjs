@@ -108,7 +108,46 @@ export function pointQuestion(tag, candidates, retry) {
 }
 
 // end
-export async function generatePointEdit(generate, input, project, originalSource = input.source, range) {
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+import { repairDocument } from './chat.mjs';
+export async function generatePointEdit(model, input, project, originalSource = input.source, range) {
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+  if (input.planEvents && input.onDelta) {
+    const {plannerQuestion, readDecisions, resolveQuestionPoints} = await import('./edit-clarification.mjs');
+    const decisions = readDecisions(input.decisions);
+    const points = project.bindings?.variables || [];
+    if (decisions.length) {
+      const resolved = resolveQuestionPoints(input.message, points, decisions, true);
+      if (resolved.question) return resolved.question;
+      input = {...input, message:resolved.goal};
+    }
+    const notify = input.onDelta;
+    const brief = await repairDocument(model, {...input, stage:'brief', projectPoints:points.slice(0,64).map(
+      ({alias,tag,source}) => ({alias,tag,source})), onDelta:undefined,
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+      onPlanPreview:message => notify('', {activity:'plan-preview', message}),
+      // end
+      onProcessing:() => notify('', {activity:'processing', operation:'plan'})}, notify);
+    input.signal?.throwIfAborted();
+    if (!['edit','clarify','answer'].includes(brief?.intent) || typeof brief.message !== 'string' ||
+        !brief.message.trim() || brief.message.length > (brief.intent === 'answer' ? 12000 : 4000))
+      throw Error('未能取得本轮需求说明，请重试。');
+    if (brief.intent === 'clarify') return plannerQuestion(brief, new Map());
+    if (brief.intent === 'answer') return {message:brief.message};
+    const writeModel = model;
+    let started = false;
+    model = request => {
+      if (!started) {
+        notify('', {activity:'plan', message:brief.message.trim()});
+        started = true;
+      }
+      notify('', {file:input.file, operation:'patch'});
+      return writeModel({...request, message:request.message+'\n本轮修改计划：'+brief.message});
+    };
+  }
+  // end
+  const generate = request => repairDocument(model,request,input.onDelta);
+// end
 // end
   if (project.template !== 2) return generate(input);
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理

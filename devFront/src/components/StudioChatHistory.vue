@@ -10,6 +10,14 @@ const fileExpansionByConversation = new WeakMap();
 import { computed, nextTick, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue';
 // end
 import AssistantReply from '../assistant/AssistantReply.vue';
+// modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划
+import {RefreshRight, VideoPlay} from '@element-plus/icons-vue';
+// end
+// modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+// modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+import {attemptEvidence,canResumeTurn} from '../ai-client/studio-chat-progress.js';
+// end
+// end
 import AssistantCodeBlock from '../assistant/AssistantCodeBlock.vue';
 // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
@@ -31,7 +39,7 @@ const props = defineProps({
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
 // modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-defineEmits(['open-source','locate-file','choose','open-picture']);
+defineEmits(['open-source','locate-file','choose','open-picture','continue-repair']);
 // end
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端回复原位更新
@@ -48,8 +56,14 @@ function applied(turn) {
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
 function activityTitle(turn, phase) {
+  // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+  if (turn.status === 'interrupted' && turn.resume?.taskId) return '已断开连接';
+  // end
   const current = turn.steps.at(-1);
   if (turn.status === 'active') {
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+    if (current?.label === '准备工程上下文' || current?.label === '核对工程草稿') return '正在核对本轮需求和工程草稿';
+    // end
     if (current?.label === '模型处理') return '模型正在处理';
     if (['规划修改范围','识别参考图并规划改稿','组织答复','编写新文件','修改文件'].includes(current?.label))
       return '模型正在处理 · ' + current.label;
@@ -127,7 +141,10 @@ async function loadEarlier() {
 }
 onMounted(scrollToLatest);
 watch([() => props.turns.at(-1)?.roundId, () => props.turns.length,
-  () => props.turns.at(-1)?.status, () => props.turns.at(-1)?.steps?.length, () => props.turns.at(-1)?.preview],
+  () => props.turns.at(-1)?.status, () => props.turns.at(-1)?.steps?.length, () => props.turns.at(-1)?.preview,
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+  () => props.turns.at(-1)?.planDraft, () => props.turns.at(-1)?.editPlan],
+  // end
   ([last], [previous]) => {
     if (!prepending && (followLatest || last !== previous)) scrollToLatest();
   }, {flush:'post'});
@@ -181,24 +198,11 @@ function readerClosed() {
       <!-- end -->
       <template v-else>
         <div class="reply-author"><span class="kf-mark reply-mark" aria-hidden="true">KF</span><strong>KF 助手</strong></div>
-        <!-- modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态 -->
-        <QueryActivity v-if="turn.steps" :steps="turn.steps" :status="turn.status" :created="turn.created"
-          :completed-at="turn.completedAt" :has-details="applied(turn)" :class="{'turn-failed': turn.status === 'failed'}">
-          <template #summary="{active,phase,duration}">
-            <span v-if="phase" aria-live="polite">{{ activityTitle(turn, phase) }}</span>
-            <span v-if="phase && duration" aria-hidden="true">·</span>
-            <span v-if="duration">{{ active ? '已用' : '用时' }} {{ duration }}</span>
-            <span v-if="applied(turn)">· 已改 {{ turn.changedFiles.length }} 个文件</span>
-          </template>
-          <template v-if="applied(turn)" #details>
-            <div class="activity-files" aria-label="本轮已改文件">
-              <strong>已改文件</strong>
-              <button v-for="path in turn.changedFiles" :key="path" type="button" @click="$emit('open-source',path)">
-                {{ path }}
-              </button>
-            </div>
-          </template>
-        </QueryActivity>
+        <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈 -->
+        <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈 -->
+        <p v-if="turn.editPlan || (turn.status === 'active' && turn.planDraft)" class="edit-plan"
+          aria-label="本轮修改计划">{{ turn.editPlan || turn.planDraft }}</p>
+        <!-- end -->
         <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端对话进度 -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端流式改稿 -->
@@ -206,10 +210,29 @@ function readerClosed() {
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端交互澄清 -->
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端回复原位更新 -->
         <div class="reply-body" :class="{ 'edit-receipt': applied(turn) }" :aria-label="applied(turn) ? '改稿结果' : undefined">
-          <AssistantReply :text="turn.text || turn.preview?.message || ''" />
+<!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正 -->
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑 -->
+          <AssistantReply :text="turn.status === 'interrupted' && turn.resume?.taskId && !canResumeTurn(turn,turns) ? '已在后续对话接回任务。' : turn.text || turn.preview?.message || ''" />
+          <!-- end -->
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断 -->
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑 -->
+          <p v-if="turn.resume?.checkpoint && !turn.resume.taskId"><template v-if="turn.resume.checkpoint.files.length">已保留 {{ turn.resume.checkpoint.files.length }} 个候选文件（{{ turn.resume.checkpoint.files.map(path => path.split('/').at(-1)).join('、') }}）。</template><template v-else>修改计划已保留。</template>继续时从 {{ turn.resume.checkpoint.next.split('/').at(-1) }} 接着生成。</p>
+          <!-- end -->
+          <!-- end -->
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑 -->
+          <!-- modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划 -->
+          <el-button v-if="canResumeTurn(turn,turns)" class="resume-action" type="primary" native-type="button"
+            :icon="turn.resume.taskId ? VideoPlay : RefreshRight" :disabled="busy"
+            @click="$emit('continue-repair',turn.resume)">{{ turn.resume.taskId ? '接回任务' : '继续修正' }}</el-button>
+          <!-- end -->
+          <!-- end -->
+<!-- end -->
           <template v-if="applied(turn)">
             <strong>本轮改稿完成</strong>
-            <p v-if="unsavedEditRound && turn.roundId === unsavedEditRound">预览已更新。要保留这次修改，请点右上角「保存草稿」。</p>
+            <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈 -->
+            <p v-if="turn.previewHint">{{ turn.previewHint }}</p>
+            <p v-if="unsavedEditRound && turn.roundId === unsavedEditRound">要保留这次修改，请点右上角「保存草稿」。</p>
+            <!-- end -->
           </template>
         </div>
 <!-- end -->
@@ -242,6 +265,43 @@ function readerClosed() {
         </div>
         <!-- end -->
 <!-- end -->
+        <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈 -->
+        <!-- modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态 -->
+        <QueryActivity v-if="turn.steps" :steps="turn.steps" :status="turn.status" :created="turn.created"
+          :completed-at="turn.completedAt" :has-details="applied(turn)" :class="{'turn-failed': turn.status === 'failed'}">
+          <template #summary="{active,phase,duration}">
+            <span v-if="phase" aria-live="polite">{{ activityTitle(turn, phase) }}</span>
+            <!-- modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑 -->
+            <span v-if="turn.fileProgress?.total > 1 && !applied(turn)">· 已生成 {{ turn.fileProgress.count }}/{{ turn.fileProgress.total }} 个文件</span>
+            <span v-if="active && turn.resume?.taskId && turn.fileProgress?.total > 1">· 可离开后接回</span>
+            <!-- end -->
+            <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈 -->
+            <span v-if="active && (turn.preview?.message || turn.preview?.blocks?.length)">· 改动尚未应用</span>
+            <!-- end -->
+            <span v-if="phase && duration" aria-hidden="true">·</span>
+            <span v-if="duration">{{ active ? '已用' : '用时' }} {{ duration }}</span>
+            <span v-if="applied(turn)">· 已改 {{ turn.changedFiles.length }} 个文件</span>
+          </template>
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断 -->
+          <template #details>
+            <div v-if="turn.failedAttempts?.length" class="activity-files" aria-label="各次失败原因">
+              <strong>各次失败原因</strong>
+              <div v-for="attempt in turn.failedAttempts" :key="attempt.number">
+                第 {{ attempt.number }} 次 · {{ attempt.file }} · {{ attempt.reason }}
+                <small>{{ attemptEvidence(attempt) }}</small>
+              </div>
+            </div>
+            <div v-if="applied(turn)" class="activity-files" aria-label="本轮已改文件">
+          <!-- end -->
+              <strong>已改文件</strong>
+              <button v-for="path in turn.changedFiles" :key="path" type="button" @click="$emit('open-source',path)">
+                {{ path }}
+              </button>
+            </div>
+          </template>
+        </QueryActivity>
+        <!-- end -->
+        <!-- end -->
       </template>
       </article>
     <!-- modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文 -->
@@ -266,6 +326,9 @@ function readerClosed() {
 .topic-divider::before,.topic-divider::after { content:''; flex:1; height:1px; background:#e0e5ed; }
 /* end */
 .empty { margin:0; color:#606b7a; }
+/* modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈 */
+.turn > .edit-plan { margin:6px 0 4px calc(var(--avatar-size) + var(--message-gap)); color:inherit; white-space:pre-line; overflow-wrap:anywhere; }
+/* end */
 .turn + .turn { margin-top:18px; }
 .source-link { margin-top:6px; padding:0; border:0; background:none; color:#315ed6; cursor:pointer; font:inherit; font-size:13px; }
 .source-link:hover { text-decoration:underline; }
@@ -317,6 +380,24 @@ function readerClosed() {
 /* end */
 .turn :deep(.answer p), .turn :deep(.answer p > span) { font-size: 14px; }
 .turn > .query-activity { margin-top: 8px; }
+/* modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划 */
+.reply-body .resume-action {
+  margin-block: 8px 2px;
+  min-height: 34px;
+  padding-inline: 14px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.resume-action:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 3px;
+}
+/* end */
+/* modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈 */
+.turn > .query-activity { display: flex; flex-direction: column; align-items: flex-start; }
+.turn .query-activity :deep(.activity-summary) { order: 1; }
+.turn .query-activity :deep(.activity-summary .expanded) { transform: rotate(-90deg); }
+/* end */
 .history .result-file { margin-top: 14px; border-color: #dce2ea; background: #f3f5f9; }
 .history .file-actions { min-height: 38px; padding: 3px 6px; gap: 3px; }
 .history .file-actions button {

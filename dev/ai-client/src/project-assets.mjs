@@ -15,3 +15,12 @@ export function validSourcePath(path) {
 }
 export function imagePrefix(path) { return 'data:' + imageType(path) + ';base64,'; }
 // end
+
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+export function applicationModule(path) {
+  return validSourcePath(path) && /^src\/(?:router|composables|styles)\/.+\.(?:js|css)$/.test(path);
+}
+export function newApplicationFile(path) {
+  return applicationModule(path) || (validSourcePath(path) && /^src\/(?:views|pages|layouts|components)\/.+\.vue$/.test(path));
+}
+// end

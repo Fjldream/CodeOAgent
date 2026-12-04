@@ -150,4 +150,52 @@ test('MQTT 限于登记的请求脚本，设备修改须明确提交，保留模
   await assert.rejects(invokeSource('user',target,'http://localhost',{operation:'callCalculation',args:{script:'deleteMqttDevice',input:{deviceName:'test'}}},read),/changeMqttDevice/);
   assert.equal(count,1);
 });
+test('报警字段在提交前后回读，保持旧值、KF 拒绝和未生效的区别',async()=>{
+  const target={driver:'events',source:'独立报警',dataSourceName:'独立报警源',mayControl:true};
+  let field='高限', writes=0, rejected=false, ignored=false;
+  const upstream=async(url,options)=>{
+    const path=new URL(url).pathname;
+    const body=JSON.parse(options.body);
+    if (path.endsWith('/getalarmconfigoftag')) {
+      assert.deepEqual(body,{tag_name:'验收点',attribute:['HiString']});
+      return Response.json({errorCode:0,data:{error_code:200,datas:{HiString:field}}});
+    }
+    assert.equal(path,'/api/v2/setalarmconfigoftag');
+    assert.deepEqual(body,[{tag_name:'验收点',attribute:['HiString'],value:['超过高限']}]);
+    writes++;
+    if (rejected) return Response.json({errorCode:0,data:{error_code:400,message:'点位不可写'}});
+    if (!ignored) field='超过高限';
+    return Response.json({errorCode:0,data:{error_code:200,datas:''}});
+  };
+  const args={tag:'验收点',field:'HiString',expected:'高限',value:'超过高限'};
+  const run=(changes={},confirmed=true)=>invokeSource('ordinary',target,'http://localhost',{
+    operation:'updateAlarmField',args:{...args,...changes},confirmed
+  },upstream);
+  assert.equal((await run()).simulated,true);
+  await assert.rejects(run({apply:true},false),/确认/);
+  await assert.rejects(run({apply:true,expected:'过时文本'}),/原值已经变化/);
+  await assert.rejects(run({apply:true,field:'HiPriority',expected:1,value:1000}),/类型/);
+  assert.equal(writes,0);
+  rejected=true;
+  await assert.rejects(run({apply:true}),/点位不可写/);
+  rejected=false;ignored=true;
+  await assert.rejects(run({apply:true}),/回读/);
+  ignored=false;
+  assert.equal((await run({apply:true})).value,'超过高限');
+  assert.equal(writes,3);
+});
+
+test('上传文件只在本人当前工程中可见，版本和扩展名必须匹配',t=>{
+  const root=mkdtempSync(join(tmpdir(),'kf-binary-check-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const call=(user,action,args={})=>runtimeFiles(root,user,{action,path:'手册.pdf',...args});
+  const base64=Buffer.from('%PDF-1.7\nmanual').toString('base64');
+  const file=call('one','upload',{base64});
+  assert.equal(call('one','blob').base64,base64);
+  assert.equal(call('one','download').mime,'application/pdf');
+  assert.throws(()=>call('two','blob'),/找不到/);
+  assert.throws(()=>call('one','upload',{base64,version:'旧版本'}),/版本/);
+  assert.throws(()=>call('one','upload',{path:'手册.jpg',base64}),/扩展名/);
+  assert.notEqual(call('one','upload',{base64,version:file.version}).version,file.version);
+});
 // end

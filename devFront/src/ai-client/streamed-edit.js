@@ -44,6 +44,9 @@ export async function requestStreamedEdit(url, token, data, signal, onDelta) {
   const editId = Array.from(crypto.getRandomValues(new Uint8Array(16)),n => n.toString(16).padStart(2,'0')).join('');
   let cancellation;
   function stop() {
+    // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+    if (data.workspace?.taskId && signal.reason?.name === 'TaskDetached') return;
+    // end
     cancellation = fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',
       headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
       body:JSON.stringify({stopEdit:editId}),signal:AbortSignal.timeout(8000)})
@@ -64,16 +67,26 @@ async function readEditStream(url, token, data, signal, onDelta) {
   const response = await fetch(url, {method:'POST', credentials:'same-origin', cache:'no-store', signal,
     headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json', Accept:'application/x-ndjson'},
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
-    body:JSON.stringify({...data, activityEvents:true})});
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+    body:JSON.stringify({...data, activityEvents:true, planEvents:true, planPreviewEvents:true})});
+    // end
+    // end
     // end
   if (!response.ok || !response.headers.get('Content-Type')?.includes('application/x-ndjson')) {
     const result = await response.json().catch(() => null);
     if (!response.ok || !result || (result.errorCode !== undefined && result.errorCode !== 0)) {
-      throw Error(result?.message || result?.error || '改稿请求失败（HTTP ' + response.status + '）。');
+      // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+      throw Object.assign(Error(result?.message || result?.error || '改稿请求失败（HTTP ' + response.status + '）。'),
+        {disconnected:[502,503,504].includes(response.status)});
+      // end
     }
     return result.errorCode === 0 ? result.data : result;
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+  if (data.workspace?.taskId) onDelta?.({activity:'task-link',supported:response.headers.get('X-KF-Edit-Task') === data.workspace.taskId});
+  // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
   let pending = '', raw = '', timer, result, previewFile = data.file;
 // end
@@ -87,16 +100,58 @@ async function readEditStream(url, token, data, signal, onDelta) {
   // end
   function receive(line) {
     const event = JSON.parse(line);
+    // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+    if (event.type === 'activity' && event.state === 'files-completed') {
+      if (Number.isInteger(event.count) && Number.isInteger(event.total) && event.count >= 0 && event.count <= event.total && event.total <= 48)
+        onDelta?.({activity:event.state,count:event.count,total:event.total});
+      return;
+    }
+    // end
     if (result) throw Error('改稿回执后收到额外数据。');
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+    if (event.type === 'plan-preview') {
+      if (typeof event.message === 'string' && event.message.length <= 4000)
+        onDelta?.({activity:'plan-preview', message:event.message});
+      return;
+    }
+    // end
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+    if (event.type === 'plan') {
+      if (typeof event.message !== 'string' || !event.message.trim() || event.message.length > 4000)
+        throw Error('改稿计划缺少有效说明。');
+      onDelta?.({activity:'plan', message:event.message});
+      return;
+    }
+    // end
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
     if (event.type === 'error') {
       const error = Error(event.message || '模型请求失败。');
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+      if (event.repairExhausted === true) error.name = 'RepairExhausted';
       if (event.status === 504) error.name = 'TimeoutError';
+      // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+      if (event.checkpoint && /^[a-f0-9]{64}$/.test(event.checkpoint.id) && typeof event.checkpoint.next === 'string' &&
+          // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+          Array.isArray(event.checkpoint.files) && event.checkpoint.files.every(file => typeof file === 'string'))
+          // end
+        error.checkpoint = event.checkpoint;
+      if (Array.isArray(event.attempts)) error.attempts = event.attempts;
+      // end
+// end
       throw error;
     }
     // end
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+    if (event.type === 'activity' && event.state === 'repair') {
+      flushPreview();
+      // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+      onDelta?.({activity:'repair', reason:event.reason, attempt:event.attempt, compact:event.compact, ...(event.previous && {previous:event.previous})});
+      // end
+      return;
+    }
     if (event.type === 'activity' && event.state === 'processing') {
+// end
       onDelta?.({activity:'processing', ...(event.operation && {operation:event.operation})});
       return;
     }
@@ -114,7 +169,11 @@ async function readEditStream(url, token, data, signal, onDelta) {
       flushPreview();
       raw = ''; previewFile = event.file;
       // end
-      onDelta?.({message:'',blocks:[],file:previewFile});
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+      const operation = ['create','patch'].includes(event.operation) ? event.operation : undefined;
+      onDelta?.({message:'',blocks:[],file:previewFile,...(operation && {operation,
+        progress:typeof event.progress === 'string' ? event.progress.slice(0,100) : ''})});
+      // end
       return;
     }
     if (event.type !== 'delta' || typeof event.delta !== 'string') throw Error('模型增量格式无效。');
@@ -134,7 +193,9 @@ async function readEditStream(url, token, data, signal, onDelta) {
       for (const line of lines) if (line.trim()) receive(line);
     }
     if (pending.trim()) receive(pending);
-    if (!result || typeof result.message !== 'string') throw Error('模型回复中断，未收到完整改稿。');
+    // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+    if (!result || typeof result.message !== 'string') throw Object.assign(Error('模型回复中断，未收到完整改稿。'),{disconnected:true});
+    // end
     return result;
   } finally {
     clearTimeout(timer);

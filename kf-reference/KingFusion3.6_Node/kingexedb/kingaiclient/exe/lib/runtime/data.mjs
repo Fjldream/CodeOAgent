@@ -146,7 +146,7 @@ export function runtimeData({bindings, sources, discover, permitOperation, reque
       const permission = await permitOperation(token,{...target,projectType:target.projectType ?? 3});
       const control = requiresControlPermission(query.operation);
       const mayControl = control && permission?.reason === 'CREATOR' && (kind!=='liveAlarm' || alarmGrant?.reason==='CREATOR');
-      if (kind==='liveAlarm' && control) {
+      if (kind==='liveAlarm' && ['ackAlarmCondition','deleteAlarmCondition'].includes(query.operation)) {
         target.selectedCondition=selectedCondition(await liveFrom(token,frozen),row.appId,query.args.eventId);
         target.operatorName=operatorName;
       }

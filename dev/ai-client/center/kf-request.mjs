@@ -44,7 +44,9 @@ export function createKfReader(settings, request = fetch) {
     if (!response.ok || code !== 0) {
       const reason = publicKfReason(result?.message,token) || publicKfReason(result?.msg,token) || publicKfReason(result?.errorMsg,token);
       const diagnostic = Number.isSafeInteger(code) ? 'KF ' + code : 'HTTP ' + response.status;
-      throw new ClientError(response.status === 504 ? 504 : 502, reason || 'KF 读取失败（' + diagnostic + '）。');
+      // modified by jinlong.feng at 2026-12-04 智能客户端更新自动重新部署
+      throw Object.assign(new ClientError(response.status === 504 ? 504 : 502, reason || 'KF 读取失败（' + diagnostic + '）。'), {kfCode: code});
+      // end
     }
     return result.data;
   };

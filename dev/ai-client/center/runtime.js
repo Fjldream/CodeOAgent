@@ -30,7 +30,9 @@ async function refresh() {
     const data = await query('/snapshot','POST');
     if (data.mode !== 'kf' || data.appId !== projectId || data.releaseId !== version) throw Error('运行版本已变化，请重新打开。');
     latest = data; deliver();
-    status.textContent = data.name + ' · ' + version;
+    // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+    status.textContent = data.name;
+    // end
     timer = setTimeout(refresh,2000);
   } catch (error) { failed(error); }
 }

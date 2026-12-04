@@ -77,3 +77,7 @@ KF 原有服务按本次功能的实际改动入库。保留从 `KingFusion3.6_C
 
 开发助手和智能客户端的推送目标为 `https://github.com/Fjldream/CodeOAgent.git` 的 `main` 分支。
 <!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-04 开发系统与运维中心源码同步 -->
+推送或合并 KF 源码时，按[源码推送与合并手册](docs/KF_SOURCE_SYNC_AND_MERGE.md)核对服务、完整文件范围、原目录映射和版本差异。新增服务、移动路径或更换发布入口时同步维护此手册。
+<!-- end -->

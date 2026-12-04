@@ -29,13 +29,19 @@ const userListStore = useUserListStore();
 const { getRoleList } = rolesStore;
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
 const emit = defineEmits(['update:dialogVisible', 'shareConfirm', 'confirm', 'replaceMembers']);
-const selectedMemberIds = ref([...(props.candidates ? (props.projectInfo?.shareUserIds || []) : [])]);
-const candidateOptions = computed(() => {
-  const options = (props.candidates || []).map(user => ({key:user.userId,label:user.userName}));
-  const visible = new Set(options.map(user => user.key));
-  for (const id of props.projectInfo.shareUserIds) if (!visible.has(id)) options.push({key:id,label:'用户 ' + id + '（已不在可选范围）'});
-  return options;
+// modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+const suppliedUsers = computed(() => {
+  if (!props.candidates) return null;
+  const users = [...props.candidates];
+  const available = new Set(users.map(user => user.userId));
+  for (const userId of props.projectInfo.shareUserIds) {
+    if (!available.has(userId)) users.push({userId, userName: '用户 ' + userId, description: '已不在可选范围'});
+  }
+  return users;
 });
+const membersReady = ref(false);
+const tableRef = ref();
+// end
 // end
 
 const tableData = ref([]);
@@ -57,9 +63,16 @@ const tableColumns = computed(() => {
         if (!row.roles) {
           return '';
         }
-        const roleIds = JSON.parse(row.roles);
+        // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+        let roleIds;
+        try { roleIds = Array.isArray(row.roles) ? row.roles : JSON.parse(row.roles); }
+        catch { return ''; }
+        if (!Array.isArray(roleIds)) return '';
+        // end
         const roleData = roleIds.map((item) => {
-          const roles = rolesStore.roleList.find((data) => data.roleId === item);
+          // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+          const roles = rolesStore.roleList?.find((data) => String(data.roleId) === String(item));
+          // end
           return roles?.roleName || '';
         });
 
@@ -76,6 +89,9 @@ const tableColumns = computed(() => {
 watch(
   searchKeyword,
   debounce((newKey) => {
+    // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+    tableRef.value?.handleCurrentPage(1);
+    // end
     filterTableData.value = newKey
       ? tableData.value.filter((item) => item.userName.indexOf(newKey) !== -1)
       : tableData.value;
@@ -84,7 +100,16 @@ watch(
 
 nextTick(async () => {
   // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-  if (props.candidates) return;
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  if (suppliedUsers.value) {
+    tableData.value = suppliedUsers.value;
+    filterTableData.value = tableData.value;
+    defaultSelect.value = props.projectInfo.shareUserIds;
+    membersReady.value = true;
+    await getRoleList();
+    return;
+  }
+  // end
   // end
   await getRoleList();
   if (mainLeftMenusStore.defaultIds.includes(mainLeftMenusStore.leftRowSelect.id)) {
@@ -102,6 +127,9 @@ nextTick(async () => {
   }
   filterTableData.value = tableData.value;
   defaultSelect.value = props.projectInfo.shareUserIds;
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  membersReady.value = true;
+  // end
 });
 
 const selectHandle = (row) => {
@@ -110,7 +138,15 @@ const selectHandle = (row) => {
 
 const confirmHandle = async () => {
   // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-  if (props.candidates) return emit('replaceMembers',selectedMemberIds.value);
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  if (!membersReady.value) return;
+  if (props.candidates) {
+    const userIds = selectRow.value.map(row => row.userId);
+    const original = new Set(props.projectInfo.shareUserIds);
+    if (original.size === userIds.length && userIds.every(id => original.has(id))) return emit('update:dialogVisible', false);
+    return emit('replaceMembers', userIds);
+  }
+  // end
   // end
   if (selectRow.value.length === 0) {
     return emit('shareConfirm', { operate: 'deleteShareAllUser', data: { guid: props.projectInfo.guid } });
@@ -144,10 +180,12 @@ const confirmHandle = async () => {
 </script>
 
 <template>
+  <!-- modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一 -->
   <CustomDialog
     :dialog-visible="dialogVisible"
     :title="title || t('sharedProject')"
     :width="1200"
+    :define-disable="!membersReady"
     @confirm="confirmHandle"
     @update:dialog-visible="emit('update:dialogVisible', $event)"
   >
@@ -155,7 +193,8 @@ const confirmHandle = async () => {
       <div class="shareEngineer-dialog-header">
         <span class="el-dialog__title">{{ props.title || t('sharedProject') }}</span>
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
-        <el-input v-if="!candidates"
+        <!-- modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一 -->
+        <el-input
           v-model="searchKeyword"
           :placeholder="t('plsInputKeywordSearch')"
           :suffix-icon="Search"
@@ -164,13 +203,15 @@ const confirmHandle = async () => {
           size="default"
         />
         <!-- end -->
+        <!-- end -->
       </div>
     </template>
     <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
-    <el-transfer v-if="candidates" v-model="selectedMemberIds" filterable :titles="['可选用户','已共享用户']" :data="candidateOptions" />
-    <CustomStyleTable v-else
+    <!-- modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一 -->
+    <CustomStyleTable
       ref="tableRef"
       :table-data="filterTableData"
+      :selection-data="tableData"
       max-height="40vh"
       rowKey="userId"
       :default-select="defaultSelect"
@@ -188,7 +229,9 @@ const confirmHandle = async () => {
       />
     </CustomStyleTable>
     <!-- end -->
+    <!-- end -->
   </CustomDialog>
+  <!-- end -->
 </template>
 
 <style lang="scss" scoped>

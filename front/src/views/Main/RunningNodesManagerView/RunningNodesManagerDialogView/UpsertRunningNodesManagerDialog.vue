@@ -9,6 +9,9 @@ import { Search } from '@element-plus/icons-vue';
 import { useI18n } from 'vue-i18n';
 import { regexValidator } from '@/utils/regexRules';
 import { getGuid } from '@/utils/nanoID';
+// modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
+import { selectableProjects } from '@/utils/aiClientReleases.js';
+// end
 import { fileResourceData } from '@/api/allRequest/verifyAPI.js';
 import { useOpsResourceStore } from '@/stores/opsResourceStore';
 import { useSystemConfigStore } from '@/stores/systemConfigStore.js';
@@ -216,16 +219,13 @@ const projectTreeData = computed(() => {
     (group) => group.groupName === groupName && groupTypeMap[group.groupType].text === appTypeName,
   );
   if (match) {
-    return match.projectList.filter(item => item.canOperate === true).map((item) => ({
-      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-      releaseKey: JSON.stringify([item.projectId, item.projectVersion]),
-      // end
-      // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-      label: Number(item.projectType) === 7 ? item.projectName + ' · ' + item.projectVersion : item.projectName,
-      // end
-      projectId: item.projectId,
+    // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
+    return selectableProjects(match).map(item => ({
       ...item,
+      label: item.projectName,
+      releaseKey: JSON.stringify([item.tenantId, item.projectId, match.groupType === 7 ? null : item.projectVersion]),
     }));
+    // end
   } else {
     return [];
   }

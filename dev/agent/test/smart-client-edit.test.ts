@@ -4,6 +4,33 @@ import test from 'node:test';
 import { editSmartClient } from '../src/smart-client-edit.ts';
 import { applyFragmentChanges } from '../../ai-client/src/chat.mjs';
 import type { Center } from '../src/center.ts';
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+test('共享助手单文件先问影响结果的选择，收到答复后先说明计划再流出改动', async () => {
+  const file = 'src/App.vue', source = '<h1>能源</h1>';
+  const request = {file,source,selection:'',revision:'a'.repeat(32),message:'调整能源标题',history:[],planEvents:true};
+  const project = {name:'能源',projectId:'energy',revision:request.revision,files:{[file]:source}};
+  const center = {call:async () => project} as unknown as Center;
+  const question = '要显示哪个时段？';
+  const plan = '我会把当前标题改为「本月用电」。';
+  const stages:string[] = [];
+  const notify = (_:string, event?:{activity?:string;file?:string}) => stages.push(event?.activity || event?.file || '');
+  const first = await editSmartClient(center,'user','owner','energy',request,'model',async input => {
+    assert.equal(input.stage,'brief');
+    return {intent:'clarify',message:question,choices:['本月','今日']};
+  },notify);
+  assert.equal(first.clarification.options[0].label,'本月');
+  assert.deepEqual(stages,[]);
+  const decisions = [{kind:'choice',key:question,picked:true,answer:'本月'}];
+  const final = await editSmartClient(center,'user','owner','energy',{...request,decisions},'model',async input => {
+    assert.match(String(input.message),/客户答复：本月/);
+    if (input.stage === 'brief') return {intent:'edit',message:plan};
+    assert.deepEqual(stages,['plan',file]);
+    assert.match(String(input.message),/本月用电/);
+    return {message:'已改标题',file,source:'<h1>本月用电</h1>'};
+  },notify);
+  assert.equal(final.source,'<h1>本月用电</h1>');
+});
+// end
 
 test('复用已有模型时只发送选区，写回草稿前再次核对 3.32 权限和版本', async () => {
   const fragment='<h2>进水</h2>', source='<main>'+fragment+'</main>';

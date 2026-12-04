@@ -9,6 +9,154 @@ const input={file:entry,source:project.files[entry],paths:Object.keys(project.fi
 const task=(file,kind)=>({file,kind,instruction:'完成该项修改',data:'none',points:[]});
 const plan={intent:'edit',message:'交接页',keep:[trend],tasks:[task(added,'create'),task(card,'patch'),task(entry,'patch')]};
 const call=(generate,request=input,signal)=>generateWorkspaceEdit(generate,request,project,undefined,signal);
+// modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
+test('规划的格式和工程校验共享尝试次数，保留非编辑文件，计划通过后才写目标文件',async () => {
+  const {ModelDocumentError} = await import('../src/chat.mjs');
+  const main = 'src/main.js', missing = 'src/pages/Missing.vue';
+  const draft = {...project,files:{...project.files,[main]:'// 工程入口'}};
+  const request = {...input,paths:Object.keys(draft.files)};
+  const receipt = {intent:'edit',message:'更新状态标题。',keep:[main],tasks:[task(card,'patch')]};
+  const stages = [], repairs = [];
+  const result = await generateWorkspaceEdit(async req => {
+    stages.push(req.stage);
+    if (stages.length === 1) throw new ModelDocumentError('规划 JSON 不完整。');
+    if (stages.length === 2) return {...receipt,read:[missing]};
+    if (stages.length === 3) {
+      assert.match(req.message,/read.*Missing\.vue/);
+      return receipt;
+    }
+    assert.equal(req.file,card);
+    return {changes:[{before:'原标题',after:'设备状态'}]};
+  },request,draft,(_,stage) => { if (stage?.activity === 'repair') repairs.push(stage); });
+  assert.deepEqual(stages,['plan','plan','plan','patch']);
+  assert.deepEqual(repairs.map(item => [item.attempt,item.previous.stage]),[[2,'plan'],[3,'plan']]);
+  assert.deepEqual(Object.keys(result.updated),[card]);
+  assert.equal(draft.files[main],'// 工程入口');
+});
+
+test('计划修正仍须保护已有文件，三次未通过交付逐次原因，取消和上游失败立即退出',async () => {
+  let count = 0;
+  await assert.rejects(call(async req => {
+    assert.equal(req.stage,'plan');
+    if (++count === 1) return {...plan,read:['src/pages/Unknown.vue'],keep:[card],tasks:[task(added,'create')]};
+    return {...plan,keep:[]};
+  }),error => {
+    assert.equal(error.repairExhausted,true);
+    assert.match(error.message,/尚未生成文件/);
+    assert.deepEqual(error.attempts.map(item => item.number),[1,2,3]);
+    assert.match(error.attempts[0].reason,/Unknown\.vue/);
+    assert.match(error.attempts[2].reason,/保留清单.*Status\.vue/);
+    return true;
+  });
+  assert.equal(count,3);
+  const controller = new AbortController();
+  let attempts = 0;
+  await assert.rejects(generateWorkspaceEdit(async () => {
+    attempts++;
+    return {...plan,tasks:[]};
+  },input,project,(_,event) => { if (event?.activity === 'repair') controller.abort(); },controller.signal),{name:'AbortError'});
+  assert.equal(attempts,1);
+  attempts = 0;
+  await assert.rejects(call(async () => { attempts++; throw Object.assign(Error('服务暂不可用'),{status:503}); }),{status:503});
+  assert.equal(attempts,1);
+});
+
+test('同一文件中的局部保留可经重排解决，原来的保留内容仍存在',async () => {
+  const stages = [];
+  const result = await call(async request => {
+    stages.push(request.stage);
+    if (request.stage === 'plan') return {intent:'edit',message:'只改标题并保留备注',
+      keep:stages.length === 1 ? [card] : [],tasks:[{...task(card,'patch'),instruction:'修改原标题，保留手工备注'}]};
+    return {changes:[{before:'原标题',after:'晨检'}]};
+  });
+  assert.deepEqual(stages,['plan','plan','patch']);
+  assert.equal(result.updated[card],'<p>晨检</p><!--未保存备注-->');
+});
+// end
+// modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+test('八个文件在第三个生成时服务被终止，接回及并发观察复用已落盘的计划和文件', {timeout:20000}, async t => {
+  const {fork} = await import('node:child_process');
+  const {once} = await import('node:events');
+  const {mkdtemp,rm} = await import('node:fs/promises');
+  const {tmpdir} = await import('node:os');
+  const {join} = await import('node:path');
+  const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');
+  const directory = await mkdtemp(join(tmpdir(),'kf-long-task-'));
+  t.after(() => rm(directory,{recursive:true,force:true}));
+  const pages = Array.from({length:8},(_,i) => 'src/pages/Shift'+i+'.vue');
+  const request = {...input,workspace:{...input.workspace,retainCompleted:true,taskId:'f'.repeat(32)}};
+  const plan = {intent:'edit',message:'新增八张交接页。',tasks:pages.map(file => task(file,'create'))};
+  const source = file => ({source:'<template><main>'+file+'</main></template>'});
+  const child = fork(new URL('./fixtures/long-workspace-worker.mjs',import.meta.url),[],{execArgv:[]});
+  t.after(() => { if (child.exitCode === null && !child.signalCode) child.kill(); });
+  async function advance(reply,expected) {
+    const next = once(child,'message');
+    child.send(reply);
+    const [step] = await next;
+    assert.equal(step.file || step.stage,expected);
+  }
+  await advance({directory,input:request,project},entry);
+  await advance(plan,pages[0]);
+  await advance(source(pages[0]),pages[1]);
+  await advance(source(pages[1]),pages[2]);
+  const exited = once(child,'exit');
+  child.kill('SIGKILL');
+  await exited;
+
+  const checkpoints = editCheckpoints(directory,['test','project']);
+  const run = (model,receive,original=request) => generateWorkspaceEdit(model,original,project,receive,undefined,checkpoints);
+  const started = Promise.withResolvers(), release = Promise.withResolvers(), joined = Promise.withResolvers();
+  const calls = [], counts = [];
+  const first = run(async ({file}) => {
+    calls.push(file);
+    if (file === pages[2]) { started.resolve(); await release.promise; }
+    return source(file);
+  });
+  await started.promise;
+  const observer = (_,stage) => {
+    if (stage?.activity === 'files-completed') { counts.push(stage.count); joined.resolve(); }
+  };
+  const unexpected = () => assert.fail('重新观察触发了模型调用');
+  const second = run(unexpected,observer);
+  await joined.promise;
+  await assert.rejects(run(unexpected,undefined,{...request,source:request.source+' '}),{status:409});
+  release.resolve();
+  const result = await first;
+  assert.deepEqual(await second,result);
+  assert.deepEqual(counts,[2,3,4,5,6,7,8]);
+  assert.deepEqual(calls,pages.slice(2));
+  assert.deepEqual(Object.keys(result.files),pages);
+  assert.deepEqual(await run(unexpected),result);
+  await assert.rejects(run(unexpected,undefined,{...request,message:'不同的需求'}),{status:409});
+});
+// end
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+test('只在明确范围后播报一次计划，各文件的进度紧跟实际生成', async () => {
+  const timeline = [];
+  const receive = (_,event) => timeline.push(event.activity || event.file);
+  const generate = async req => {
+    timeline.push(req.stage);
+    if (req.stage === 'plan') return {intent:'edit',message:'我会新增交接页并在首页添加入口。',
+      tasks:[task(added,'create'),task(entry,'patch')]};
+    return req.stage === 'create' ? {source:'<template>交接</template>'}
+      : {changes:[{before:'<Status/>',after:'<Status/><Brief/>'}]};
+  };
+  await generateWorkspaceEdit(generate,input,project,receive);
+  assert.deepEqual(timeline,['plan','plan',added,'create',entry,'patch']);
+  timeline.length = 0;
+  const clarify = await generateWorkspaceEdit(async () => ({intent:'clarify',message:'分析哪个指标？',
+    choices:['用电趋势','设备能耗对比']}),input,project,receive);
+  assert.equal(clarify.clarification.options[1].value,'设备能耗对比');
+  assert.deepEqual(timeline,[]);
+  const answered = {...input,workspace:{...input.workspace,decisions:[
+    {kind:'choice',key:'分析哪个指标？',answer:'设备能耗对比',picked:true}]}};
+  await generateWorkspaceEdit(req => {
+    if (req.stage === 'plan') assert.match(req.message,/客户答复：设备能耗对比/);
+    return generate(req);
+  },answered,project,receive);
+  assert.deepEqual(timeline,['plan','plan',added,'create',entry,'patch']);
+});
+// end
 
 test('仅对计划目标分文件生成，保留未保存原文和指定保留文件',async()=>{
   const stages=[];
@@ -150,5 +298,48 @@ test('工程变量澄清按真实来源列项，点击或手输后保持原需�
   assert(resolveQuestionPoints(message,points,[{kind:'point',key:'Tag1',answer:'我没想好',picked:false}]).question);
   const options=plannerQuestion({message:'使用哪页？',choices:[entry,'src/pages/不存在.vue',entry]},new Map([[entry,{}]]));
   assert.deepEqual(options.clarification.options.map(o=>o.value),[entry]);
+});
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+test('改稿连续失败后切换策略，到达上限保留输入并返回可继续的错误',async()=>{
+  const {repairDocument,ModelDocumentError}=await import('../src/chat.mjs');
+  const attempts=[],updates=[];
+  const source={file:card,message:'调整排版',source:'保留客户内容'};
+  await assert.rejects(repairDocument(async req=>{
+    attempts.push(req);
+    throw new ModelDocumentError('错误 '+attempts.length);
+  },source,(_,event)=>updates.push(event)),e=>e.repairExhausted && /三次/.test(e.message));
+  assert.deepEqual(updates.map(e=>[e.attempt,e.compact,e.reason]),[[2,false,'错误 1'],[3,true,'错误 2']]);
+  assert.match(attempts[1].message,/错误 1/);
+  assert.match(attempts[2].message,/错误 1；错误 2/);
+  assert.equal(attempts[2].compactRepair,true);
+  assert.equal(source.message,'调整排版');
+  assert(attempts.every(r=>r.source===source.source));
+});
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+test('单次应用 34 个独立改动，任一锚点冲突即保留原稿', async () => {
+  const changes = Array.from({length:34}, (_, index) => ({
+    before:'.channel-' + index + ' { color: green; }',
+    after:'.channel-' + index + ' { color: blue; }',
+  }));
+  const page = rules => '<template><main>值班台</main></template>\n<style>\n' + rules.join('\n') + '\n</style>';
+  const source = page(changes.map(item => item.before));
+  const fixture = {...project, files:{[entry]:source}};
+  const request = {...input, source, paths:[entry], workspace:{outline:[input.workspace.outline[0]], overrides:{}}};
+  let patchAttempts = 0;
+  const run = replacements => generateWorkspaceEdit(async step => {
+    if (step.stage === 'plan') return {intent:'edit',message:'调整配色',tasks:[task(entry,'patch')]};
+    patchAttempts++;
+    return {changes:replacements};
+  },request,fixture);
+  const result = await run([...changes].reverse());
+  assert.equal(result.source,page(changes.map(item => item.after)));
+  assert.equal(patchAttempts,1);
+  await assert.rejects(run([...changes,changes[0]]),/范围重叠/);
+  await assert.rejects(run([...changes,{before:'.not-present',after:''}]),/无法唯一定位/);
+  assert.equal(fixture.files[entry],source);
 });
 // end

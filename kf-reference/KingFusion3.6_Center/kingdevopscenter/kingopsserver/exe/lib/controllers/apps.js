@@ -333,6 +333,9 @@ class AppController {
           e.sendErr(errMsg.PARAM_IS_BLANK.code, errMsg.PARAM_IS_BLANK.msg));
         return;
       }
+      // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
+      const accessToken = A.headers.authorization?.replace(/^Bearer\s+/i, "");
+      // end
       var r = util.isJSON(_);
       if (r === !1) {
         (logger.log("fatal", errMsg.PARAM_IS_INVALID),
@@ -374,7 +377,9 @@ class AppController {
               break;
             }
           }
-        }));
+        // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
+        }, accessToken));
+        // end
     } catch (d) {
       ((o.context = `\u90E8\u7F72${t}APP\u5931\u8D25,${d.message}`),
         appLogger.system.error("\u90E8\u7F72APP", o));

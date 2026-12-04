@@ -7,7 +7,7 @@ import {industrialKinds,industrialRequest} from './industrial-queries.mjs';
 
 const kinds = new Map([...industrialKinds,['querySql','sql'],['changeSqlRow','sql'],['changeRedis','redis'],['changeMongo','mongo'],['queryRedis','redis'],['queryDocuments','mongo'],['callCalculation','calculation'],['mqttDeviceDirectory','calculation'],['changeMqttDevice','calculation']]);
 
-export const requiresControlPermission = name=>['changeRedis','changeMongo','changeSqlRow','appendHistory','changeMqttDevice','writePoint','writeField','acknowledgePointAlarm','ackAlarmCondition','deleteAlarmCondition'].includes(name);
+export const requiresControlPermission = name=>['updateAlarmField','changeRedis','changeMongo','changeSqlRow','appendHistory','changeMqttDevice','writePoint','writeField','acknowledgePointAlarm','ackAlarmCondition','deleteAlarmCondition'].includes(name);
 
 export function operationTarget(bindings, query) {
   const kind = kinds.get(query.operation);
@@ -78,25 +78,52 @@ export async function invokeSource(token,target,origin,query,request = fetch,bin
     if (query.confirmed !== true || target.mayControl !== true)
       throw new ClientError(403,'实际操作需要当前来源的控制权限和本次确认。');
   }
+  async function readAlarmField() {
+    const config = await invokeSource(token,target,origin,{
+      operation:'readAlarmConfig',args:{tag:args.tag,fields:[args.field]}
+    },request,bindings);
+    const fields = config?.datas ?? config;
+    if (!fields || !Object.hasOwn(fields,args.field)) throw new ClientError(409,'报警工程未返回选定字段，请重新读取。');
+    return fields[args.field];
+  }
+  if (query.operation === 'updateAlarmField' && await readAlarmField() !== args.expected)
+    throw new ClientError(409,'报警字段原值已经变化，请重新读取后确认。');
   const endpoint = origin + path;
   const response = await request(endpoint,{method,redirect:'error',signal:AbortSignal.timeout(15000),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',datasourcename:encodeURIComponent(target.dataSourceName)},
     body:JSON.stringify(body)});
   if ([401,403].includes(response.status)) throw new ClientError(response.status,'KF 拒绝当前账号调用 '+target.source+'。');
-  if (!response.ok) throw new ClientError(502,target.source+' 返回 HTTP '+response.status+'。');
   let length = 0;
   const chunks = [];
-  for await (const chunk of response.body) {
+  for await (const chunk of response.body || []) {
     length += chunk.length;
     if (length > 4*1024*1024) throw new ClientError(413,'回包过大，请缩小查询范围。');
     chunks.push(chunk);
   }
   let reply;
   try { reply = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-  catch { throw new ClientError(502,target.source+' 未返回有效的 JSON 回包。'); }
+  catch {
+    throw new ClientError(502,response.ok ? target.source+' 未返回有效的 JSON 回包。' : target.source+' 返回 HTTP '+response.status+'。');
+  }
+  if (!response.ok) {
+    const reason = publicKfReason(reply?.message,token) || publicKfReason(reply?.error,token);
+    throw new ClientError(response.status >= 400 && response.status < 500 ? response.status : 502,
+      target.source+' 返回 HTTP '+response.status+(reason ? '，'+reason : '。'));
+  }
+  const alarmOperation = ['updateAlarmField','ackAlarmCondition','deleteAlarmCondition','readAlarmConfig','listAlarmGroups'].includes(query.operation);
+  const nativeStatus = reply?.data?.error_code;
+  if (alarmOperation && nativeStatus !== undefined && ![0,200,'0','200'].includes(nativeStatus))
+    throw new ClientError(502,target.source+'：'+(publicKfReason(reply.data.message,token) || '报警工程未接受本次操作。'));
   if (reply?.errorCode !== undefined && Number(reply.errorCode) !== 0)
     throw new ClientError(502,target.source+'：'+(publicKfReason(reply.message,token) || '原生调用失败。'));
   if (['callCalculation','mqttDeviceDirectory','changeMqttDevice'].includes(query.operation)) return reply;
+  if (query.operation === 'updateAlarmField') {
+    if (reply?.errorCode !== 0 || reply.data == null)
+      throw new ClientError(502,'缺少报警工程回执，请先读取当前字段。');
+    const actual = await readAlarmField();
+    if (actual !== args.value) throw new ClientError(409,'回读的报警字段与新值不符，请核对现场配置。');
+    return {simulated:false,source:target.source,tag:args.tag,field:args.field,value:actual};
+  }
   if (query.operation === 'appendHistory') {
     if (reply?.errorCode!==0 || reply.data==null) throw new ClientError(502,'缺少 KH 补录回执，请先回读原始记录。');
     return {simulated:false,source:target.source,receipt:reply.data,requiresReadback:true};

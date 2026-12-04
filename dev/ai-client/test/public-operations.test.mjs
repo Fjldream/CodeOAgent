@@ -21,6 +21,8 @@ test('三个关系库驱动分别绑定值和保留空结果列',async ()=>{
   for (const [driver,marker] of [['mysql','?'],['sqlserver','@p0'],['dm',':1']])
     assert.ok(prepareSelect(driver,sql,query.args.params).includes('= '+marker));
   assert.throws(()=>prepareSelect('mysql',sql,[]));
+  assert.throws(()=>prepareSelect('mysql','SELECT * FROM foreign_schema.records',[],'plant'),/本数据源/);
+  assert.ok(prepareSelect('mysql','SELECT r.hours FROM plant.records AS r',[],'plant').includes('AS `r`'));
   assert.throws(()=>prepareSelect('mysql','UPDATE maintenance SET hours = ?', [2]));
   assert.throws(()=>prepareSelect('sqlserver','SELECT * FROM m; DELETE FROM m',[]));
   let released=false;
@@ -134,5 +136,29 @@ test('管理目录对普通账号拒绝，更名和取消不下发，管理员�
   q.args.apply=true;await assert.rejects(run(),{status:403});
   q.confirmed=true;q.args.expectedName='旧组';await assert.rejects(run(),{status:409});
   q.args.expectedName='夜班';assert.equal((await run()).accepted,true);assert.equal(calls,1);
+});
+
+test('本人改密、管理员创建和重置只在宿主中操作，普通账号撤权先于查目录',async()=>{
+  const {accountCredential}=await import('../runtime/native-identity.mjs');
+  const actor={userId:'7',userName:'tester',userType:'03'};
+  const directory=async()=>[{id:'12',name:'临时账号'}];
+  let count=0;
+  const send=async(method,options)=>{
+    count++;
+    if(method==='changePassword'){assert.equal(options.userId,'7');return {errorCode:0,data:{}};}
+    assert.equal(method,'resetPassword');assert.equal(options.userId,'12');return {errorCode:0,data:{password:'temporary-test-data'}};
+  };
+  for (const action of ['create','reset']) await assert.rejects(accountCredential(actor,{action,phase:'check'},directory,send),{status:403});
+  assert.deepEqual(await accountCredential(actor,{action:'password',phase:'check'},directory,send),{target:'tester',action:'password'});
+  assert.equal(count,0);
+  const change={action:'password',phase:'apply',confirmed:true,id:'12',previous:btoa('test-old'),next:btoa('test-new')};
+  assert.equal((await accountCredential(actor,change,directory,send)).completed,true);
+  await assert.rejects(accountCredential({...actor,userType:'02'},{action:'reset',phase:'apply',id:'12',name:'已更名',confirmed:true},directory,send),{status:409});
+  assert.equal((await accountCredential({...actor,userType:'02'},{action:'reset',phase:'apply',id:'12',name:'临时账号',confirmed:true},directory,send)).completed,true);
+  const frame={contentWindow:{}},result=[];
+  const receive=receiveHistory(()=>({frame,appId:'p',revision:'r',invoke:()=>{throw Error('不能转发内部账号请求')}}));
+  const port={postMessage:r=>result.push(r),close(){}};
+  await receive({source:frame.contentWindow,ports:[port],data:{channel:'kf-public-operation',operation:'hostAccountCredential',appId:'p',revision:'r',args:change}});
+  assert.match(result[0].error,/运行宿主/);
 });
 // end

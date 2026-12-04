@@ -47,7 +47,9 @@ const path = () => `projects/${project.value.projectId}`;
 async function load(id) {
   project.value = await request(`projects/${id}`);
   name.value = project.value.name;
-  release.value = project.value.releases.find((item) => item.revision === project.value.revision) ?? null;
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+  release.value = project.value.releases[0] ?? null;
+  // end
   runtimeUrl.value = project.value.runtimeUrl ?? '';
 }
 
@@ -78,19 +80,20 @@ function save() {
 function publish() {
   return perform(async () => {
     release.value = await request(`${path()}/publish`, 'POST', { revision: project.value.revision });
-  }, '已构建并发布版本。');
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+  }, '工程已发布。');
+  // end
 }
 
-function deploy(action) {
+// modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+function deploy() {
   return perform(async () => {
-    const result = await request(`${path()}/${action}`, 'POST', {
-      expected: project.value.deployment?.releaseId ?? null,
-      ...(action === 'deploy' && { releaseId: release.value.releaseId }),
-    });
+    const result = await request(path() + '/deploy', 'POST', { expected: project.value.deployment?.releaseId ?? null });
     project.value.deployment = result;
     runtimeUrl.value = result.url;
-  }, action === 'deploy' ? '版本已部署到本机节点。' : '已切回上一个部署版本。');
+  }, '工程已部署。');
 }
+// end
 
 function updatePressure() {
   return perform(() => request('fixture', 'POST', { value: pressure.value }), '已更新本机模拟输入。');
@@ -135,16 +138,20 @@ function updatePressure() {
           <button :disabled="pending || project.name === name.trim()">保存草稿</button>
         </form>
         <dl>
-          <dt>草稿版本</dt><dd>{{ project.revision }}</dd>
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容 -->
+          <!-- end -->
           <dt>压力绑定</dt><dd>{{ project.bindings.pressure.source }} / {{ project.bindings.pressure.tag }}</dd>
           <dt>报警绑定</dt><dd>{{ project.bindings.alarm.serverId }} / {{ project.bindings.alarm.tag }}</dd>
-          <dt>本次发布</dt><dd>{{ release?.releaseId ?? '尚未构建发布' }}</dd>
-          <dt>当前运行版本</dt><dd>{{ project.deployment?.releaseId ?? '未部署' }}</dd>
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容 -->
+          <dt>发布状态</dt><dd>{{ release ? '已发布' : '尚未发布' }}</dd>
+          <dt>部署状态</dt><dd>{{ project.deployment ? '已部署' : '未部署' }}</dd>
+          <!-- end -->
         </dl>
         <div class="row">
           <button :disabled="pending || project.name !== name.trim()" @click="publish">构建并发布</button>
-          <button :disabled="pending || !release" @click="deploy('deploy')">部署</button>
-          <button :disabled="pending || !project.deployment?.previous" @click="deploy('rollback')">回退</button>
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容 -->
+          <button :disabled="pending || !release" @click="deploy">{{ project.deployment ? '重新部署' : '部署' }}</button>
+          <!-- end -->
           <a v-if="runtimeUrl" :href="runtimeUrl" target="_blank" rel="noopener">打开运行 App</a>
         </div>
         <form class="row" @submit.prevent="updatePressure">

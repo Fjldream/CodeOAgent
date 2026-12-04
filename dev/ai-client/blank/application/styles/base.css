@@ -1,0 +1,5 @@
+/* modified by jinlong.feng at 2026-12-03 智能客户端多页工程 */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { min-width: 0; min-height: 100%; margin: 0; }
+body { background: var(--app-bg); color: var(--app-text); font: var(--app-font-size)/1.5 system-ui, sans-serif; }
+/* end */

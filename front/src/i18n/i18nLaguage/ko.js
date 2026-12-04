@@ -86,10 +86,10 @@ export default {
   selectProject: "프로젝트 선택",
   // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
   aiClientProject: "AI 클라이언트",
-  aiRelease: "릴리스 버전",
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
   aiRun: "실행 화면 열기",
-  aiInstalled: "배포된 버전",
-  aiSelectVersion: "버전을 배포하거나 복원",
+  aiLegacyApps: "이전 AI 클라이언트",
+  // end
   // end
   clientProject: "클라이언트 프로젝트",
   dataSourceProject: "데이터 소스 프로젝트",

@@ -10,8 +10,10 @@ import ClientProjectStudio from './ClientProjectStudio.vue';
 const route = useRoute(), router = useRouter(), login = useLoginUserStore(), menus = useMainLeftMenusStore();
 const group = computed(() => String(route.query.group || AI_CLIENT_GROUP));
 const rows = ref([]), project = ref(null), pending = ref(false), error = ref(''), search = ref('');
-const newName = ref(''), createDialog = ref(false);
-const visible = computed(() => rows.value.filter((row) => aiClientGroup(row) === group.value && row.name.includes(search.value.trim())));
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+const visible = computed(() => rows.value.filter(row => aiClientGroup(row) === group.value &&
+  row.name.toLowerCase().includes(search.value.trim().toLowerCase())));
+// end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
 const groupLabel = computed(() => menus.getLeftMenuByProjectType(7)?.children.find(row => row.groupId === group.value)?.name ||
   (group.value === AI_CLIENT_GROUP ? '默认工程组' : rows.value.find((item) => aiClientGroup(item) === group.value)?.groupName || group.value));
@@ -25,7 +27,9 @@ async function load() {
   request?.abort();
   const controller = new AbortController();
   request = controller;
-  project.value = null; rows.value = []; error.value = ''; pending.value = true; search.value = '';
+  // modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+  project.value = null; rows.value = []; error.value = ''; pending.value = true;
+  // end
   try {
     // modified by jinlong.feng at 2026-12-02 移除供水站示例入口
     const results = await api('projects', { signal: controller.signal });
@@ -52,25 +56,9 @@ async function load() {
     }
   }
 }
-async function create() {
-  const name = newName.value.trim();
-  if (!name || pending.value) return;
-  pending.value = true;
-  const controller = request;
-  try {
-    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-    const created = await api('projects', { method:'POST', data:{name, groupId:group.value, template:'blank'}, signal:controller.signal });
-    if (created.template !== 2) throw Error('工程服务版本与空工程不匹配，请刷新开发中心。');
-    // end
-    if (controller.signal.aborted) return;
-    createDialog.value = false;
-    await navigate({ project: created.projectId });
-  } catch (cause) {
-    if (!controller.signal.aborted) error.value = cause.message;
-  } finally {
-    if (!controller.signal.aborted) pending.value = false;
-  }
-}
+// modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
+watch(() => [login.tenantId, login.loginInfo.userId, group.value], () => { search.value = ''; });
+// end
 // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
 watch(() => [route.fullPath, login.tenantId, login.loginInfo.userId], load, { immediate: true });
 // end
@@ -84,12 +72,8 @@ onBeforeUnmount(() => request?.abort());
     <SmartClientProjectList :key="JSON.stringify([login.tenantId, login.loginInfo.userId, group])" v-model:search="search" :group-id="group" :group-label="groupLabel"
       :request="api" :rows="visible" :pending="pending" :error="error"
       @deleted="ids => { rows = rows.filter(row => !ids.includes(row.projectId)); menus.setAiClientLocation(rows, group) }"
-      @create="newName=''; createDialog=true"
       @open-project="id => navigate({ project: id })" @refresh="load" />
     <!-- end -->
-    <el-dialog v-model="createDialog" title="新建智能客户端工程" width="400px"><el-input v-model="newName" maxlength="80" placeholder="工程名称" @keyup.enter="create"/>
-      <template #footer><el-button @click="createDialog=false">取消</el-button><el-button type="primary" :loading="pending" :disabled="!newName.trim()" @click="create">确定</el-button></template>
-    </el-dialog>
   </template>
   <!-- end -->
 </template>

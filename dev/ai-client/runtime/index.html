@@ -92,9 +92,6 @@
     .submit:hover { background: #124dad; }
     .submit:disabled { background: #466f9d; cursor: progress; }
     .running { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: white; }
-    .running header { display: flex; align-items: center; gap: 16px; min-height: 48px; padding: 6px 18px; border-bottom: 1px solid #dce4ec; }
-    #runtime-status { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
-    #exit { flex: none; padding: 5px 14px; border: 1px solid #c3d0df; border-radius: 4px; background: white; color: #234b78; }
     iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
     @media (max-width: 700px) {
       .login-view { display: block; padding: 0; background: white; }
@@ -139,10 +136,9 @@
     </div>
   </main>
   <div id="running" class="running" hidden>
-    <header>
-      <span id="runtime-status" role="status"></span>
-      <button id="exit" type="button" hidden>退出</button>
-    </header>
+<!-- modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行 -->
+    <button id="exit" type="button" hidden>退出</button>
+<!-- end -->
     <iframe hidden title="已发布的 Vue 工程" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
   </div>
   <script src="./cryptico.js"></script>

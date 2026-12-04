@@ -6,7 +6,6 @@ const form = document.querySelector('form');
 const loginView = document.querySelector('#login-view');
 const runningView = document.querySelector('#running');
 const feedback = document.querySelector('#login-message');
-const status = document.querySelector('#runtime-status');
 const reveal = document.querySelector('#reveal');
 const submit = form.querySelector('[type=submit]');
 
@@ -18,6 +17,43 @@ function setPasswordVisible(visible) {
 reveal.addEventListener('click', () => setPasswordVisible(form.elements.password.type === 'password'));
 // end
 const exit = document.querySelector('#exit');
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+// A running process may still serve its cached login document. Reuse its logout control.
+const menu = document.createElement('details');
+menu.className = 'runtime-menu';
+const toggle = document.createElement('summary');
+toggle.textContent = '⋯';
+toggle.setAttribute('aria-label', '运行菜单');
+toggle.title = '运行菜单';
+menu.append(toggle, exit);
+runningView.querySelector('header')?.remove();
+runningView.prepend(menu);
+const menuStyle = document.createElement('style');
+menuStyle.textContent = `
+  .runtime-menu { position:fixed; z-index:2; top:max(8px,env(safe-area-inset-top)); right:max(8px,env(safe-area-inset-right)); }
+  .runtime-menu summary { list-style:none; cursor:pointer; border:1px solid #74869a; border-radius:6px; background:#213448; color:white;
+    width:32px; height:32px; display:grid; place-content:center; margin-left:auto; font:600 20px/1 system-ui; }
+  .runtime-menu summary::-webkit-details-marker { display:none; }
+  .runtime-menu summary:focus-visible { outline:3px solid #67aaff; outline-offset:2px; }
+  .runtime-menu #exit { margin-top:4px; padding:8px 18px; border:1px solid #b8c4d1; border-radius:5px; background:white; color:#203247; }
+`;
+document.head.append(menuStyle);
+menu.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.open) { menu.open = false; toggle.focus(); }
+});
+window.addEventListener('blur', () => { menu.open = false; });
+document.addEventListener('pointerdown', event => { if (!menu.contains(event.target)) menu.open = false; });
+
+// Earlier compiler output put this exact platform stylesheet ahead of the customer's Vue styles.
+// Only normalize that wrapper, leaving authored CSS and the saved release untouched.
+function customerDocument(source) {
+  const legacy = '<style>*{box-sizing:border-box}body{margin:0;padding:12px;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app">';
+  const body = source.indexOf('<script>');
+  const first = source.indexOf(legacy);
+  if (first < 0 || (body >= 0 && first > body)) return source;
+  return source.slice(0,first) + legacy.replace('padding:12px;', '') + source.slice(first + legacy.length);
+}
+// end
 const frame = document.querySelector('iframe');
 let session = '', active, latest, timer, generation = 0;
 async function query(path, method = 'GET', payload) {
@@ -27,13 +63,16 @@ async function query(path, method = 'GET', payload) {
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
   let result;
   try { result = await response.json(); }
-  catch { throw Object.assign(Error('KF 运行网关返回 HTTP '+response.status+'，请核对运行接口版本。'),{status:response.status}); }
+  catch { throw Object.assign(Error('KF 运行服务返回 HTTP '+response.status+'，请核对运行接口版本。'),{status:response.status}); }
   if (!response.ok) throw Object.assign(Error(result.error || '运行服务不可用。'),{status:response.status});
 // end
   return result;
 }
 // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
 function clear(message, kind = 'error') {
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+  accountDialog?.close();
+// end
   generation++;
   clearTimeout(timer);
   session = ''; active = latest = undefined;
@@ -42,7 +81,9 @@ function clear(message, kind = 'error') {
   loginView.hidden = false;
   form.elements.password.value = '';
   setPasswordVisible(false);
-  status.textContent = '';
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+  menu.open = false;
+// end
   feedback.dataset.kind = kind;
   feedback.textContent = message;
 }
@@ -61,19 +102,70 @@ async function refresh(current) {
       throw Object.assign(Error('运行实例或版本已变化，请重新登录。'),{status:409});
     }
     latest = result; deliver();
-    const failedVariables = Object.entries(result.variables || {}).filter(([,sample])=>sample?.error);
-    const first = failedVariables[0];
-    const message = first ? first[0]+' · '+first[1].error : result.pointError || result.alarmError;
-    status.textContent = [result.name,message].filter(Boolean).join(' · ');
   } catch (error) {
     if (generation !== current) return;
     if ([401,403,404,409].includes(error.status)) { clear(error.message); return; }
-    latest = {appId:active.appId,releaseId:active.releaseId,mode:'kf',point:null,variables:{},events:[],pointError:'运行数据暂不可读。'};
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+    latest = {appId:active.appId,releaseId:active.releaseId,mode:'kf',point:null,variables:{},events:[],
+      pointError:'运行数据暂不可读。',alarmError:'报警数据暂不可读，正在重试。'};
     deliver();
-    status.textContent = '运行数据暂不可读，正在重试。';
+// end
   }
   timer = setTimeout(()=>refresh(current),2000);
 }
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+let accountDialog;
+function showAccountDialog({action,target},submitAction) {
+  if (accountDialog) throw Error('已有账号操作正在进行。');
+  return new Promise(resolve=>{
+    const dialog=document.createElement('dialog'), panel=document.createElement('form');
+    dialog.setAttribute('aria-label','KF 账号操作');accountDialog=dialog;
+    Object.assign(dialog.style,{width:'min(360px,90vw)',border:'1px solid #b8c6d8',borderRadius:'8px',padding:'20px',color:'#1d293c'});
+    Object.assign(panel.style,{display:'grid',gap:'12px'});
+    const heading=document.createElement('h2');
+    heading.textContent=({password:'修改我的密码',create:'创建普通账号',reset:'重置账号密码'})[action];
+    heading.style.margin='0';
+    const subject=document.createElement('p');subject.textContent='KF 账号 '+target;
+    panel.append(heading,subject);
+    function password(label,autocomplete) {
+      const row=document.createElement('label'),input=document.createElement('input');
+      row.textContent=label;row.style.display='grid';row.style.gap='4px';
+      input.type='password';input.required=true;input.maxLength=256;input.autocomplete=autocomplete;row.append(input);panel.append(row);
+      return input;
+    }
+    const previous=action==='password' ? password('当前密码','current-password') : null;
+    const next=action!=='reset' ? password('新密码','new-password') : null;
+    const repeat=next ? password('再次输入新密码','new-password') : null;
+    const message=document.createElement('p');message.setAttribute('role','status');
+    const footer=document.createElement('div'),cancel=document.createElement('button'),accept=document.createElement('button');
+    footer.style.display='flex';footer.style.gap='8px';footer.style.justifyContent='flex-end';
+    cancel.type='button';cancel.textContent='取消';accept.type='submit';accept.textContent='确认';
+    footer.append(cancel,accept);panel.append(message,footer);dialog.append(panel);document.body.append(dialog);
+    let completed=false,busy=false;
+    cancel.onclick=()=>dialog.close();
+    dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault()});
+    dialog.addEventListener('close',()=>{
+      panel.reset();message.textContent='';dialog.remove();accountDialog=null;resolve(completed);
+    },{once:true});
+    panel.onsubmit=async event=>{
+      event.preventDefault();
+      if (busy || completed) return;
+      if (next && next.value!==repeat.value) {message.textContent='两次输入的新密码不同。';return;}
+      busy=true;accept.disabled=true;cancel.disabled=true;message.textContent='正在提交…';
+      try {
+        const result=await submitAction({...previous && {previous:btoa(previous.value)},...next && {next:btoa(next.value)}});
+        completed=result.completed===true;panel.reset();
+        if (result.temporaryPassword) {
+          message.textContent='临时密码 '+result.temporaryPassword;
+          accept.hidden=true;cancel.textContent='完成';
+        } else dialog.close();
+      } catch (error) {message.textContent=error.name==='InvalidCharacterError'?'KF 当前密码编码不支持输入的字符。':error.message;}
+      finally {busy=false;cancel.disabled=false;accept.disabled=false;}
+    };
+    dialog.showModal();
+  });
+}
+// end
 window.addEventListener('message',receiveHistory(()=>{
   if (!active || frame.hidden || !session) return;
   const version = active;
@@ -85,6 +177,16 @@ window.addEventListener('message',receiveHistory(()=>{
   return {frame,appId:version.projectId,revision:version.releaseId,
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
     invoke:params => history('operation', params),
+    accountDialog:async request=>{
+      const invokeAccount=args=>history('operation',{operation:'hostAccountCredential',revision:version.releaseId,args});
+      const checked=await invokeAccount({...request,phase:'check'});
+      if (active!==version) throw Error('工程已切换。');
+      return showAccountDialog(checked.value,async values=>{
+        if (active!==version || !session) throw Error('登录状态已变化。');
+        const response=await invokeAccount({...request,phase:'apply',confirmed:true,...values});
+        return response.value;
+      });
+    },
     logout:async ()=>{
       await query('logout','POST');
       if (active === version) clear('已退出运行 App。','info');
@@ -114,7 +216,9 @@ form.addEventListener('submit',async event=>{
     // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
     setPasswordVisible(false);
     form.hidden = true; loginView.hidden = true; runningView.hidden = false;
-    exit.hidden = false; frame.srcdoc = active.html; frame.hidden = false;
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+    exit.hidden = false; frame.srcdoc = customerDocument(active.html); frame.hidden = false;
+// end
     // end
     await refresh(++generation);
   // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页

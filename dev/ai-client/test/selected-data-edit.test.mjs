@@ -173,3 +173,11 @@ test('当前用户原话可校正规划 none，业务说法无需技术关键词
   assert.deepEqual(new Set(selectedReadContract({...inaccurate,readBasis:{realtime:'显示 TEMP2',history:'显示 TEMP2'}},'显示 TEMP2',['TEMP2']).reads),new Set(['realtime']));
 });
 // end
+
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+test('标题中的点位或报警文案不产生新绑定，独立的接入要求继续生效',()=>{
+  const task={data:'realtime', reads:['history','realtime'],readBasis:{realtime:'设备读数',history:'历史趋势'}};
+  assert.deepEqual(selectedReadContract(task,'仅把卡片标题从“设备读数”改为“泵房读数”，该标题字重改为 700。其他内容保持原样。',[]).reads,[]);
+  assert.deepEqual(selectedReadContract(task,'把标题改为“历史趋势”，同时绑定 Tag1 显示当前值',['Tag1']).reads,['realtime']);
+});
+// end

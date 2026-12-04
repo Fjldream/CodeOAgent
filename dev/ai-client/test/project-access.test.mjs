@@ -25,13 +25,25 @@ test('原生工程组、双账号共享/撤权与原生工程权限文件保持�
     Object.entries(users).map(([userName, row]) => ({ ...row, userName, tenantId: row.tenant }));
   const access = createProjectAccess(join(root, 'sdb'), store, directory);
   const registered = [];
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  const withdrawn = [];
+  // end
   const publisher = createNativePublication({
     sdbRoot: join(root, 'sdb'),
     solution: { GUID: 'unit', solutionName: '测试' },
+    // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+    unregister: async (_actor, record) => { withdrawn.push(record.projectVersion); },
+    // end
     sources: async () => ({ variables: [] }),
     register: async (_actor, record) => registered.push(record),
     groupName: access.groupName,
   });
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新自动重新部署
+  const redeployment = {
+    installed: async () => [],
+    update: async (_actor, _id, prepareRelease) => ({...await prepareRelease(), deployments: [{appId: 'demo', cmdId: 'cmd'}]}),
+  };
+  // end
   const service = createDevelopment({
     store,
     node: createNode(join(root, 'apps')),
@@ -44,7 +56,7 @@ test('原生工程组、双账号共享/撤权与原生工程权限文件保持�
       if (!actor) throw new ClientError(401, '需要登录');
       return actor;
     },
-    center: { projectAccess: access, nativePublication: publisher, serveShell: () => false, bindingCatalog: {} },
+    center: { redeployment, projectAccess: access, nativePublication: publisher, serveShell: () => false, bindingCatalog: {} },
   });
   const origin = await listen(service, 0);
   t.after(async () => {
@@ -82,6 +94,16 @@ test('原生工程组、双账号共享/撤权与原生工程权限文件保持�
   ).json();
   assert.ok(project.projectId);
   const path = 'projects/' + project.projectId;
+  // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+  const listRow = async () => (await (await request('owner', 'projects')).json()).find(row => row.projectId === project.projectId);
+  const initial = await listRow();
+  assert.equal(initial.ownerId, '2');
+  assert.equal(initial.modifiedBy, '2');
+  assert.ok(initial.createTime > 0);
+  assert.equal(initial.modifiedTime, initial.createTime);
+  assert.equal(initial.status, 'unPublished');
+  assert.equal(initial.hasProjectPermission, true);
+  // end
   const file = join(root, 'sdb', 'one', 'kingaiclient', project.projectId, 'project.json');
   const header = async () => JSON.parse(await readFile(file, 'utf8'));
   assert.equal((await header()).guid, project.projectId);
@@ -108,7 +130,9 @@ test('原生工程组、双账号共享/撤权与原生工程权限文件保持�
     request(actor, path + '/information', 'PUT', { revision, name, description });
   const current = (await (await request('owner', path)).json()).revision;
   assert.equal((await editInfo('shared', draft.revision, '旧标题', '旧版本编辑')).status, 409);
-  assert.equal((await editInfo('admin', current, '跳过共享', '管理员直接编辑')).status, 403);
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  assert.equal((await editInfo('admin', current, '跳过共享', '管理员直接编辑')).status, 404);
+  // end
   assert.equal(
     (
       await request('shared', path, 'PUT', {
@@ -132,6 +156,13 @@ test('原生工程组、双账号共享/撤权与原生工程权限文件保持�
   );
   assert.equal((await request('owner', path + '/publish', 'POST', { revision: saved.revision })).status, 201);
   assert.equal(registered[0].projectName, '仪表运行');
+  // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+  const released = await listRow();
+  assert.equal(released.status, 'published');
+  assert.equal(released.modifiedBy, '3');
+  assert.equal(released.createTime, initial.createTime);
+  assert.ok(released.modifiedTime >= initial.modifiedTime);
+  // end
   assert.equal(registered[0].projectGroupName, '仪表组');
   assert.equal(registered[0].projectDescription, '首版说明');
   assert.equal((await editInfo('shared', saved.revision, '已发后改名', '描述')).status, 409);
@@ -141,7 +172,26 @@ test('原生工程组、双账号共享/撤权与原生工程权限文件保持�
   );
   assert.equal((await groupApi('admin', 'group', 'PUT', { guid: group.guid, name: '运维组' })).errorCode, 0);
   const updated = await (await editInfo('owner', saved.revision, '仪表运行', '第二版说明')).json();
-  assert.equal((await request('owner', path + '/publish', 'POST', { revision: updated.revision })).status, 201);
+  // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+  assert.equal((await listRow()).status, 'unUpdated');
+  // end
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  const latest = {redeploy: true, revision: updated.revision, expectedReleaseId: released.publishedReleaseId};
+  assert.equal((await request('external', path + '/update', 'POST', latest)).status, 404);
+  assert.equal((await request('owner', path + '/update', 'POST', {...latest, expectedReleaseId: '0'.repeat(32)})).status, 409);
+  assert.equal((await request('owner', path + '/update', 'POST', latest)).status, 201);
+  const updatedRow = await listRow();
+  assert.equal(updatedRow.status, 'updated');
+  assert.equal((await request('owner', path + '/unpublish', 'POST', latest)).status, 409);
+  const expected = {...latest, expectedReleaseId: updatedRow.publishedReleaseId};
+  assert.equal((await request('external', path + '/unpublish', 'POST', expected)).status, 404);
+  assert.equal((await request('owner', path + '/unpublish', 'POST', expected)).status, 200);
+  assert.deepEqual(withdrawn, [released.publishedReleaseId, updatedRow.publishedReleaseId]);
+  assert.equal((await listRow()).status, 'unPublished');
+  assert.equal((await listRow()).revision, updated.revision);
+  assert.equal((await request('owner', path + '/publish', 'POST', {revision: updated.revision})).status, 201);
+  assert.notEqual((await listRow()).publishedReleaseId, updatedRow.publishedReleaseId);
+  // end
   assert.equal(registered[1].projectGroupName, '运维组');
   assert.equal(registered[1].projectDescription, '第二版说明');
   assert.equal((await request('shared', path + '/sharing')).status, 403);
@@ -154,7 +204,21 @@ test('原生工程组、双账号共享/撤权与原生工程权限文件保持�
   assert.equal((await request('external', path)).status, 404);
   assert.equal((await share([3], [])).status, 200);
   assert.deepEqual((await header()).shareUserIds, []);
-  assert.deepEqual(await (await request('shared', 'projects')).json(), []);
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  const denied = (await (await request('shared', 'projects')).json()).find(row => row.projectId === project.projectId);
+  assert.equal(denied.hasProjectPermission, false);
+  assert.equal(denied.canDelete, false);
+  assert.equal(denied.revision, undefined);
+  assert.equal(denied.runtimeUsers, undefined);
+  assert.equal(denied.publishedReleaseId, undefined);
+  assert.deepEqual(await (await request('outsider', 'projects')).json(), []);
+  assert.equal((await request('admin', path)).status, 404);
+  assert.equal((await share([], [1])).status, 200);
+  assert.equal((await request('admin', path)).status, 200);
+  assert.equal((await (await request('admin', 'projects')).json())[0].hasProjectPermission, true);
+  assert.equal((await share([1], [])).status, 200);
+  assert.equal((await request('admin', path)).status, 404);
+  // end
   assert.equal(
     (await request('shared', path, 'PUT', { name: '撤权后保存', revision: draft.revision })).status,
     404,

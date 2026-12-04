@@ -7,6 +7,53 @@ import {sendEditStream} from '../src/edit-stream.mjs';
 import {editPreview, requestStreamedEdit} from '../../../devFront/src/ai-client/streamed-edit.js';
 
 const file = 'src/App.vue';
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+test('确认过范围的计划先于实际文件阶段送达，旧版流只收到原有的文件事件', async t => {
+  const {serveEdit} = await import('../src/edit-stream.mjs');
+  const release = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const message = '我会给能源分析页添加导航入口。';
+  const server = createServer(async (req,res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    await serveEdit(req,res,JSON.parse(body),[],null,async notify => {
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+      notify('',{activity:'plan-preview',message:'先补能源页。'});
+      notify('',{activity:'plan-preview',message:''});
+      // end
+      notify('',{activity:'plan',message});
+      notify('',{file,operation:'patch',progress:'添加能源分析入口'});
+      await release.promise;
+      return {message:'完成',file,source:'新稿'};
+    });
+  });
+  const url = await listen(server,0);
+  t.after(() => { release.resolve(); server.closeAllConnections(); server.close(); });
+  const events = [];
+  const pending = requestStreamedEdit(url,'test',{file},undefined,event => {
+    events.push(event);
+    if (event.file) started.resolve();
+  });
+  try {
+    await started.promise;
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+    assert.deepEqual(events, [{activity:'plan-preview',message:'先补能源页。'},{activity:'plan-preview',message:''},{activity:'plan',message},
+    // end
+      {message:'',blocks:[],file,operation:'patch',progress:'添加能源分析入口'}]);
+  } finally { release.resolve(); }
+  assert.equal((await pending).source,'新稿');
+  const old = await fetch(url,{method:'POST',headers:{Accept:'application/x-ndjson'},
+    body:JSON.stringify({activityEvents:true})});
+  const records = (await old.text()).trim().split('\n').map(JSON.parse);
+  assert.deepEqual(records[0],{type:'stage',file});
+  assert.deepEqual(records.map(item => item.type),['stage','result']);
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+  const planOnly = await fetch(url,{method:'POST',headers:{Accept:'application/x-ndjson'},
+    body:JSON.stringify({planEvents:true})});
+  assert.deepEqual((await planOnly.text()).trim().split('\n').map(line=>JSON.parse(line).type),['plan','stage','result']);
+  // end
+});
+// end
 test('未闭合的字符串、转义和多文件补全都只提取展示字段', () => {
   assert.deepEqual(editPreview('{"message":"结果\\u4e', file), {message:'结果',blocks:[]});
   assert.deepEqual(editPreview('{"files":["无效文件"]}',file).blocks,[]);
@@ -100,5 +147,21 @@ test('同批切换文件及结束时交付最后一段流式代码，已显示�
     {message:'', blocks:[{file:last, code:'最后一份代码'}]},
   ]);
   assert.deepEqual(result, receipt);
+});
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+test('连续无效回包通过实际 NDJSON 通道传达修正原因、策略变化及继续操作', async t => {
+  const {repairDocument,ModelDocumentError}=await import('../src/chat.mjs');
+  const server=createServer((_req,res)=>sendEditStream(res, notify=>repairDocument(async ()=>{
+    throw new ModelDocumentError('原文锚点重复');
+  },{file,message:'调整间距'},notify),true));
+  const url=await listen(server,0);
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const events=[];
+  await assert.rejects(requestStreamedEdit(url,'test',{file},undefined,event=>events.push(event)),
+    e=>e.name==='RepairExhausted' && /原稿已保留/.test(e.message));
+  assert.deepEqual(events.map(({activity,reason,attempt,compact})=>[activity,reason,attempt,compact]),
+    [['repair','原文锚点重复',2,false],['repair','原文锚点重复',3,true]]);
 });
 // end

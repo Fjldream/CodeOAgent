@@ -13,7 +13,9 @@ import { elementRange as selectedRange } from './element-locations.js';
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-export async function editWithAssistant({ token, projectId, file, source, selection, revision, message, history, signal, paths, onDelta, workspace, referenceId }) {
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+export async function editWithAssistant({ token, projectId, file, source, selection, revision, message, history, signal, paths, onDelta, workspace, referenceId, decisions }) {
+// end
 // end
 // end
 // end
@@ -22,7 +24,9 @@ export async function editWithAssistant({ token, projectId, file, source, select
   const result = await requestStreamedEdit('/api/assistant/smart-client/'+encodeURIComponent(projectId)+'/edit',token,
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-    { file,source,selection,range,revision,message,history,paths,workspace,referenceId },signal,onDelta);
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+    { file,source,selection,range,revision,message,history,paths,workspace,referenceId,decisions },signal,onDelta);
+    // end
 // end
     // end
   // end

@@ -17,9 +17,10 @@ class HttpServer {
   }
   loadMiddleWares() {
     // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
     const smartClientPort = require('../config/config_app').appPort.AIClient || 43361;
     this.app.use('/api/ai-client', require('../lib/services/aiClientService/developmentProxy')(smartClientPort));
-    this.app.use('/api/ai-runtime', require('../lib/services/opsService/runtimeProxy'));
+// end
     // end
     if (commonConfig.sdSSOLogin) {
       this.app.use(

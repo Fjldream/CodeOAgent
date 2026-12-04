@@ -18,7 +18,17 @@ test('原生发布登记可重试，两个版本冻结各自的页面授权与�
   const draft = store.create(actor.tenant,id,'交接班',{schema:2,pressure:null,alarm:null},'default','18',2,'',true);
   let attempts = 0;
   const registered = [];
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  const removed = [];
+  let interruptWithdrawal = true;
+  // end
   const service = createNativePublication({sdbRoot, solution:{GUID:'unit',solutionName:'测试'},
+    // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+    unregister: async (_actor, version) => {
+      removed.push(version.projectVersion);
+      if (removed.length === 2 && interruptWithdrawal) throw Error('文件服务暂时离线');
+    },
+    // end
     sources: async () => ({schema:1,variables:[]}),
     register: async (_actor,row) => { registered.push(row); if (!attempts++) throw Error('文件服务暂时离线'); }});
   const build = async (_draft,site) => {mkdirSync(site); writeFileSync(join(site,'index.html'),'交接内容');};
@@ -40,5 +50,18 @@ test('原生发布登记可重试，两个版本冻结各自的页面授权与�
   assert.deepEqual(service.list(store,actor.tenant,id).map(x=>x.releaseId),[v2.releaseId,v1.releaseId]);
   assert.equal(readFileSync(join(second,'site/index.html'),'utf8'),'交接内容');
   assert.equal(registered.length,3);
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  const withdraw = () => service.withdraw(store,actor,id,next.revision,v2.releaseId,() => {});
+  await assert.rejects(withdraw(), /文件服务暂时离线/);
+  await assert.rejects(publish(next.revision), /先重试撤销/);
+  interruptWithdrawal = false;
+  await withdraw();
+  assert.deepEqual(removed, [v1.releaseId, v2.releaseId, v1.releaseId, v2.releaseId]);
+  assert.deepEqual(service.list(store,actor.tenant,id), []);
+  assert.equal(service.nameLocked(store,actor.tenant,id), false);
+  assert.equal(verifiedRelease(second).releaseId, v2.releaseId);
+  assert.equal(verifiedRelease(first).releaseId, v1.releaseId);
+  assert.equal(store.open(actor.tenant,id).revision, next.revision);
+  // end
 });
 // end

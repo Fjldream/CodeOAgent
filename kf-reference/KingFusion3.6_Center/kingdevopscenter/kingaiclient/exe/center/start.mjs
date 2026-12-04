@@ -51,11 +51,16 @@ const readField = fieldReader(settings, WebSocket, call);
 const engineeringStore = createStore(settings.projects, {sdbRoot: settings.sdbRoot});
 // end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-import { createNativePublication, fileServerRegistration } from './native-publication.mjs';
+// modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+import { createNativePublication, fileServerRegistration, fileServerWithdrawal } from './native-publication.mjs';
+// end
 const nativePublication = settings.nativePublication && createNativePublication({
   sdbRoot: settings.sdbRoot,
   solution: readJson(settings.nativePublication.commonConfig).solutions,
   register: fileServerRegistration(settings.nativePublication.fileServerOrigin),
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  unregister: fileServerWithdrawal(settings.nativePublication.fileServerOrigin),
+  // end
   groupName: (actor, id) => center.projectAccess.groupName(actor,id),
   sources: async (actor, bindings) => {
     const { freezeRuntimeSources } = await import('../runtime/freeze-sources.mjs');
@@ -63,8 +68,14 @@ const nativePublication = settings.nativePublication && createNativePublication(
   },
 });
 // end
+// modified by jinlong.feng at 2026-12-04 智能客户端更新自动重新部署
+import { createProjectRedeployment } from './project-redeployment.mjs';
+// end
 const center = {
   // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新自动重新部署
+  redeployment: createProjectRedeployment(call),
+  // end
   nativePublication,
   runtimeDirectory: actor => call(actor.token, '/api/user/userList'),
   // end

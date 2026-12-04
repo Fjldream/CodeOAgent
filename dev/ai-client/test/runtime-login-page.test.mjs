@@ -21,7 +21,11 @@ test('独立运行页用键盘登录，拒绝后可重试，375 像素可操作�
   const attempts = [];
   const instance = {
     appId: 'test-app', projectId: 'test-project', releaseId: '1'.repeat(32),
-    project: {name: '冷站巡检'}, html: '<h1>冷站巡检已发布 V1</h1>',
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+    project: {name: '冷站巡检'},
+    html: `<!doctype html><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app"><h1>冷站巡检已发布 V1</h1><section aria-label="报警详情" style="padding:12px"><p></p></section></div>
+      <script>window.addEventListener('message',e=>{if(e.source===parent && e.data.channel==='kf-live-snapshot')document.querySelector('section p').textContent=e.data.snapshot.alarmError;});</script>`,
+// end
   };
   // The browser exercises the real shell and HTTP host. These fixtures replace native KF identity and encryption.
   await writeFile(join(directory, 'cryptico.js'), "window.cryptico={encrypt:()=>({status:'success',cipher:'test-cipher'})}");
@@ -45,7 +49,10 @@ test('独立运行页用键盘登录，拒绝后可重试，375 像素可操作�
       return {ok: true};
     },
   };
-  const host = createInstanceHost(instance, identity, {snapshot: async () => ({variables: {}})});
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+  const alarmMessage = '工程尚未添加支持实时报警的来源。';
+  const host = createInstanceHost(instance, identity, {snapshot: async () => ({variables:{}, alarmError:alarmMessage})});
+// end
   const origin = await listen(host, 0);
   t.after(async () => {
     await new Promise(resolve => { host.close(resolve); host.closeAllConnections(); });
@@ -100,7 +107,24 @@ test('独立运行页用键盘登录，拒绝后可重试，375 像素可操作�
   assert.equal((await allowedLogin).status(), 200);
   await expect(page.frameLocator('iframe').getByRole('heading', {name: '冷站巡检已发布 V1'})).toBeVisible();
   await expect(form).toBeHidden();
-  await page.locator('#exit').click();
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+  await expect(page.getByText(alarmMessage, {exact:true})).toHaveCount(0);
+  const content = page.frameLocator('iframe');
+  await expect(content.getByRole('region',{name:'报警详情'})).toHaveText(alarmMessage);
+  await expect(content.locator('body')).toHaveCSS('padding','0px');
+  await expect(content.locator('section')).toHaveCSS('padding','12px');
+  assert.deepEqual(await frame.boundingBox(), {x:0, y:0, width:375, height:667});
+  await expect(page.locator('#exit')).toBeHidden();
+  const toggle = page.getByLabel('运行菜单', {exact:true});
+  await toggle.focus();
+  await toggle.press('Enter');
+  await expect(page.locator('#exit')).toBeVisible();
+  await toggle.press('Escape');
+  await expect(page.locator('#exit')).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await page.getByRole('button',{name:'退出',exact:true}).click();
+// end
   await expect(form).toBeVisible();
   await expect(frame).toBeHidden();
   await expect(password).toHaveValue('');

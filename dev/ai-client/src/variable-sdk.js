@@ -205,7 +205,7 @@ async function invokePublicOperation(operation, source, args) {
   const {port1, port2} = new MessageChannel();
   try {
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('KF 调用超时，请核对目标服务的实际结果。')), 25000);
+      const timer = operation==='accountDialog' ? undefined : setTimeout(() => reject(Error('KF 调用超时，请核对目标服务的实际结果。')), 25000);
       port1.onmessage = ({data}) => {
         clearTimeout(timer);
         if (data?.error) return reject(Error(data.error));
@@ -227,7 +227,11 @@ async function invokePublicOperation(operation, source, args) {
 
 export const printTable = (title,rows)=>invokePublicOperation('printTable',null,{title,rows});
 export const downloadTable = (filename,rows,sheetName='报表')=>invokePublicOperation('downloadTable',null,{filename,rows,sheetName});
+export const changeMyPassword = ()=>invokePublicOperation('accountDialog',null,{action:'password'});
+export const createRuntimeUser = (name,groupId=-1)=>invokePublicOperation('accountDialog',null,{action:'create',name,groupId});
+export const resetRuntimePassword = (id,name)=>invokePublicOperation('accountDialog',null,{action:'reset',id,name});
 export const manageDirectory = (kind,action,options={})=>invokePublicOperation('manageDirectory',null,{...options,kind,action});
+export const getProjectAccess = ()=>invokePublicOperation('projectAccess',null,{});
 export const listIdentityDirectory = kind=>invokePublicOperation('identityDirectory',null,{kind});
 export const logout = ()=>invokePublicOperation('logout',null,{});
 export const getClientCount = ()=>invokePublicOperation('onlineCount',null,{});
@@ -249,6 +253,18 @@ export function sendPageMessage(topic,payload) {
 }
 
 export const projectFiles = Object.freeze({
+  async upload(path,file,version) {
+    if (!(file instanceof Blob) || file.size>256*1024) throw Error('文件最多 256 KiB。');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    let binary='';
+    for (let offset=0;offset<bytes.length;offset+=8192) binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
+    return invokePublicOperation('uploadProjectFile',null,{path,version,base64:btoa(binary)});
+  },
+  async readBlob(path) {
+    const result=await invokePublicOperation('files',null,{action:'blob',path});
+    return new Blob([Uint8Array.from(atob(result.base64),ch=>ch.charCodeAt(0))],{type:result.mime});
+  },
+  find:(name,path='')=>invokePublicOperation('files',null,{action:'find',name,path}),
   async importText(path,file,version) {
     if (!(file instanceof Blob) || file.size>24*1024) throw Error('请选择 24 KiB 以内的文本文件。');
     const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
@@ -267,6 +283,38 @@ export const projectFiles = Object.freeze({
 
 export function changeSqlRow(source,table,action,{values={},where={},apply=false}={}) {
   return invokePublicOperation('changeSqlRow',source,{table,action,where,values,apply});
+}
+
+export function useSound() {
+  let context, source, generation=0;
+  function stop() {
+    generation++;
+    if (source) {try {source.stop();} catch {} source.disconnect();source=null;}
+    if (context) {void context.close().catch(()=>{});context=null;}
+  }
+  onBeforeUnmount(stop);
+  async function play(file,{loop=false}={}) {
+    stop();
+    const active=generation;
+    if (typeof AudioContext!=='function') throw Error('当前浏览器没有音频播放能力。');
+    const audio=new AudioContext();
+    context=audio;
+    try {
+      await audio.resume();
+      const asset=typeof file==='string' ? await projectFiles.readBlob(file) : file;
+      if (!(asset instanceof Blob) || asset.size>2*1024*1024) throw Error('请选择不超过 2 MiB 的音频文件。');
+      const buffer=await audio.decodeAudioData(await asset.arrayBuffer());
+      if (generation!==active) return;
+      const node=audio.createBufferSource();
+      source=node;node.buffer=buffer;node.loop=loop===true;node.connect(audio.destination);
+      node.onended=()=>{if(generation===active)stop()};
+      node.start();
+    } catch (error) {
+      if (generation!==active) return;
+      stop();throw error;
+    }
+  }
+  return {play,stop};
 }
 
 export function querySql(source, sql, params = []) {
@@ -304,6 +352,9 @@ export function queryHistoryByCount(source,aliases,start,count,options={}) {
 }
 export const ackAlarmCondition = (source,eventId,remark='',{apply=false}={})=>invokePublicOperation('ackAlarmCondition',source,{eventId,remark,apply});
 export const deleteAlarmCondition = (source,eventId,{apply=false}={})=>invokePublicOperation('deleteAlarmCondition',source,{eventId,apply});
+export function updateAlarmField(source,tag,field,expected,value,{apply=false}={}) {
+  return invokePublicOperation('updateAlarmField',source,{tag,field,expected,value,apply});
+}
 export const readAlarmConfig = (source,filter={}) => invokePublicOperation('readAlarmConfig',source,filter);
 export const listAlarmGroups = source => invokePublicOperation('listAlarmGroups',source,{});
 export const readFields = (source,aliases,fields) => invokePublicOperation('readFields',source,{aliases,fields});

@@ -8,6 +8,27 @@ import { projectConversation } from '../src/project-conversation.mjs';
 import { topicContext, summarizeRound } from '../../../devFront/src/ai-client/studio-topic-context.js';
 
 const topic = 'initial';
+// modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+test('失败回执先落库，慢速进度同步不会挡住立即刷新的续改入口', async () => {
+  const {useStudioConversation} = await import('../../../devFront/src/ai-client/studio-conversation.js');
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const statuses = [];
+  const conversation = useStudioConversation({put:async record => {
+    statuses.push(record.answer.status);
+    if (record.answer.status === 'active') { started.resolve(); await finish.promise; }
+  }});
+  const round = conversation.begin('补齐四个页面');
+  const answer = {role:'assistant',text:'',status:'active',steps:[]};
+  const first = round.snapshot(answer);
+  await started.promise;
+  const progress = round.snapshot({...answer,fileProgress:{count:2,total:5}});
+  await round.snapshot({...answer,status:'failed',resume:{checkpoint:{files:['a','b']}}});
+  assert.deepEqual(statuses,['active','failed']);
+  finish.resolve();
+  await Promise.all([first,progress]);
+  assert.deepEqual(statuses,['active','failed']);
+});
+// end
 const key = index => String(1800000000000 + index) + '-' + '0'.repeat(32);
 function round(index) {
   const id = key(index);

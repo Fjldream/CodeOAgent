@@ -34,6 +34,9 @@ const {
   searchKeyword,
   editRowData,
   rowInfoData,
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+  selectedRuntimeApp,
+// end
   selectedCollect,
   enabled,
   isOpen,
@@ -391,6 +394,9 @@ const {
                 </el-icon>
                 {{ t('deploy') }}
               </el-button>
+<!-- modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行 -->
+              <AiClientAppActions v-if="selectedRuntimeApp" :app="selectedRuntimeApp" :address="currentRunningNodeEngineer.address" />
+<!-- end -->
               <el-button :disabled="projectIdStatus || selectStatus || deployStatus" @click="reDeployProject">
                 <el-icon class="mr-6">
                   <IEpRefreshRight />
@@ -440,17 +446,22 @@ const {
             @selectAll="handleSelectAll"
           >
             <el-table-column align="left" type="selection" width="55" :selectable="handleSelectable" />
+            <!-- modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽 -->
             <el-table-column
               v-for="row of tableColumns"
               :key="row.label"
               :label="row.label"
+              :width="row.width"
               :min-width="row.minWidth"
               :prop="row.props"
               :formatter="row.formatter"
               align="left"
               show-overflow-tooltip
             />
-            <el-table-column :label="t('runtime')" align="center" min-width="12%" show-overflow-tooltip>
+            <!-- end -->
+            <!-- modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽 -->
+            <el-table-column :label="t('runtime')" align="center" min-width="174" show-overflow-tooltip>
+            <!-- end -->
               <template #default="{ row }">
                 <el-row :gutter="16" align="middle">
                   <el-col :span="24">
@@ -465,7 +476,9 @@ const {
                 </el-row>
               </template>
             </el-table-column>
-            <el-table-column :label="t('status')" align="center" min-width="20%" show-overflow-tooltip>
+            <!-- modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽 -->
+            <el-table-column :label="t('status')" align="center" min-width="234" show-overflow-tooltip>
+            <!-- end -->
               <template #default="{ row }">
                 <div v-if="row.projectId">
                   <el-tag :type="row.appDeployStatus === 1 ? 'success' : 'info'" round>
@@ -480,14 +493,9 @@ const {
                 </div>
               </template>
             </el-table-column>
-            <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
-            <el-table-column v-if="tableData.some(row => row.projectType === 7)" :label="t('aiClientProject')" align="center" min-width="145">
-              <template #default="{ row }">
-                <AiClientAppActions v-if="row.projectType === 7" :app="row" />
-              </template>
-            </el-table-column>
+            <!-- modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽 -->
+            <el-table-column :label="t('loadOrProxy')" align="center" width="132" show-overflow-tooltip>
             <!-- end -->
-            <el-table-column :label="t('loadOrProxy')" align="center" min-width="8%" show-overflow-tooltip>
               <template #default="{ row }">
                 <div v-if="row.projectId">
                   <el-button
@@ -505,14 +513,16 @@ const {
                 </div>
               </template>
             </el-table-column>
+            <!-- modified by jinlong.feng at 2026-12-04 运维节点应用表格列宽 -->
             <el-table-column
               :label="t('dataMonitor')"
               align="center"
-              min-width="10%"
+              width="132"
               show-overflow-tooltip
               class="monitor-btn"
               style="text-overflow: unset"
             >
+            <!-- end -->
               <template #default="{ row }">
                 <div v-if="row.projectId">
                   <el-button

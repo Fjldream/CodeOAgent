@@ -51,6 +51,14 @@ export function receiveHistory(getHost) {
         if (pending >= 6) throw Error('KF 请求正在进行，请稍后重试。');
         pending++;
         acquired = true;
+        if (operation === 'hostAccountCredential') throw Error('此操作仅能在 KF 运行宿主内发起。');
+        if (operation === 'accountDialog') {
+          if (!host.accountDialog) throw Error('请在已部署的 App 中打开账号操作。');
+          const {action,id,name,groupId}=args || {};
+          const result=await host.accountDialog({action,id,name,groupId});
+          port.postMessage({result:{completed:result===true}});
+          return;
+        }
         if (operation === 'logout') {
           if (!host.logout) throw Error('退出当前运行账号请在已部署的 App 中操作。');
           if (!window.confirm('退出当前运行账号并返回登录页？')) throw Error('已取消退出。');
@@ -58,14 +66,16 @@ export function receiveHistory(getHost) {
           port.postMessage({result:{loggedOut:true}});
           return;
         }
-        const controls = {manageDirectory:'修改 KF 管理目录',changeRedis:'修改一个 Redis 键',changeMongo:'修改一条 MongoDB 文档',appendHistory:'向 KH 补录历史记录',changeMqttDevice:'修改 MQTT 设备',ackAlarmCondition:'确认当前报警条件',deleteAlarmCondition:'删除当前报警条件的实时记录',changeSqlRow:'修改一条数据库记录',writePoint:'写入点值',writeField:'修改变量域',acknowledgePointAlarm:'按点确认当前报警'};
+        const controls = {updateAlarmField:'修改报警字段',manageDirectory:'修改 KF 管理目录',changeRedis:'修改一个 Redis 键',changeMongo:'修改一条 MongoDB 文档',appendHistory:'向 KH 补录历史记录',changeMqttDevice:'修改 MQTT 设备',ackAlarmCondition:'确认当前报警条件',deleteAlarmCondition:'删除当前报警条件的实时记录',changeSqlRow:'修改一条数据库记录',writePoint:'写入点值',writeField:'修改变量域',acknowledgePointAlarm:'按点确认当前报警'};
         const real = Object.hasOwn(controls,operation) && args?.apply === true;
         if (real) {
           const target = String(args.aliases?.[0] ?? '').slice(0,128);
           const detail = operation === 'acknowledgePointAlarm' ? String(args.remark || '') :
             (operation === 'writeField' ? String(args.field)+' = ' : '') + String(args.value);
           const conditionControl = operation === 'ackAlarmCondition' || operation === 'deleteAlarmCondition';
-          const prompt = operation==='manageDirectory' ? '确认修改 KF 的'+(args.kind==='groups'?'用户组':'用户')+'？\n'+JSON.stringify(args) :
+          const prompt = operation==='updateAlarmField'
+            ? '修改报警工程字段？\n来源 '+source+'\n点名 '+args.tag+' · '+args.field+'\n原值 '+args.expected+' → 新值 '+args.value
+            : operation==='manageDirectory' ? '确认修改 KF 的'+(args.kind==='groups'?'用户组':'用户')+'？\n'+JSON.stringify(args) :
             operation==='changeRedis' || operation==='changeMongo' ? controls[operation]+'？\n来源 '+source+'\n'+JSON.stringify(args) :
             operation === 'appendHistory' ? '向 KH 补录 '+args.records.length+' 条记录？\n来源 '+source+'\n工程变量 '+target+'\n'+JSON.stringify(args.records) :
             operation === 'changeMqttDevice' ? '设备操作 '+args.action+'？\n来源 '+source+'\n'+JSON.stringify(args.input) :
@@ -89,7 +99,7 @@ export function receiveHistory(getHost) {
         else if (download) {
           const {filename,base64} = reply.value;
           const binary = atob(base64);
-          const type=filename.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : filename.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8';
+          const type=operation==='downloadProjectFile' ? reply.value.mime || 'application/octet-stream' : filename.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : filename.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8';
           const url=URL.createObjectURL(new Blob([Uint8Array.from(binary,ch=>ch.charCodeAt(0))],{type}));
           const link=document.createElement('a');
           link.download=filename;link.href=url;document.body.append(link);link.click();link.remove();

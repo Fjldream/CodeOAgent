@@ -28,7 +28,9 @@ export function createNode(root) {
       // modified by jinlong.feng at 2026-12-02 智能客户端运维调度
       ...operationState(active, command),
       // end
-      revision: release.revision, previous: active?.releaseId ?? null, activatedAt: new Date().toISOString(),
+      // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+      revision: release.revision, activatedAt: new Date().toISOString(),
+      // end
     };
     atomicJson(join(directory, 'active.json'), deployment);
     return deployment;
@@ -106,23 +108,8 @@ export function createNode(root) {
         // end
       });
     },
-    // modified by jinlong.feng at 2026-12-02 智能客户端运维调度
-    rollback(tenant, projectId, appId, expected, command) {
+    // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
     // end
-      const directory = appPath(tenant, appId);
-      return withInstanceLock(directory, () => {
-        const active = current(directory);
-        // modified by jinlong.feng at 2026-12-02 智能客户端运维调度
-        compare(active, projectId, expected, command);
-        // end
-        if (!active?.previous) throw new ClientError(409, '此 App 没有上一个已部署版本。');
-        const release = verifiedRelease(installed(directory, active.previous));
-        verifyIdentity(release, tenant, projectId, active.previous);
-        // modified by jinlong.feng at 2026-12-02 智能客户端运维调度
-        return activate(directory, appId, release, active, command);
-        // end
-      });
-    },
   };
 }
 // end

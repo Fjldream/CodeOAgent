@@ -1,0 +1,122 @@
+// modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+import {createHash, randomUUID} from 'node:crypto';
+import {mkdir, readFile, rename, unlink, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {ClientError} from './project-store.mjs';
+
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+// modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+const running = new Map();
+
+export function workspaceTaskId(input) {
+  const id = input?.workspace?.taskId;
+  if (id === undefined) return;
+  if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id) || input.workspace.retainCompleted !== true ||
+      input.selection || input.range || input.workspace.repairFile) throw new ClientError(400,'工程改稿任务编号或范围无效。');
+  return id;
+}
+
+async function replaceRecord(folder, name, content) {
+  await mkdir(folder,{recursive:true,mode:0o700});
+  const temporary = join(folder,randomUUID());
+  try {
+    await writeFile(temporary,content,{flag:'wx',mode:0o600});
+    await rename(temporary,join(folder,name));
+  } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+}
+
+// Authorization and editBase are checked for every attachment, including completed tasks.
+async function observeTask(folder, id, base, receive, signal, generate) {
+  const name = 'task-'+id;
+  const key = join(folder,name);
+  signal?.throwIfAborted();
+  let task = running.get(key);
+  if (task && task.base !== base) throw new ClientError(409,'工程草稿或本轮需求已有变化，请重新发起改稿。');
+  if (!task) {
+    task = {base, controller:new AbortController(), listeners:new Set(), replay:new Map()};
+    running.set(key,task);
+    const publish = (delta,stage) => {
+      if (['plan','files-completed'].includes(stage?.activity)) task.replay.set(stage.activity,stage);
+      if (stage?.file && stage.operation) task.replay.set('file',stage);
+      for (const listener of task.listeners) listener(delta,stage);
+    };
+    task.done = (async () => {
+      let saved;
+      try { saved = JSON.parse(await readFile(key,'utf8')); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+      if (saved && saved.base !== base) throw new ClientError(409,'工程草稿或本轮需求已有变化，请重新发起改稿。');
+      if (saved?.result) {
+        if (saved.planMessage) publish('',{activity:'plan',message:saved.planMessage});
+        if (saved.total) publish('',{activity:'files-completed',count:saved.total,total:saved.total});
+        return saved.result;
+      }
+      if (saved?.failure) throw Object.assign(new ClientError(saved.failure.status,saved.failure.message),saved.failure);
+      const write = async record => {
+        await replaceRecord(folder,name,JSON.stringify({base,...record}));
+        saved = record;
+      };
+      if (!saved) await write({});
+      let result;
+      try { result = await generate(publish,task.controller.signal,saved,write); }
+      catch (error) {
+        const {message,repairExhausted,checkpoint,attempts} = error;
+        if (!error.code) await write({...saved,failure:{status:error.status || 502,message,repairExhausted,checkpoint,attempts}});
+        throw error;
+      }
+      task.controller.signal.throwIfAborted();
+      await write({result,planMessage:saved?.plan?.message,total:saved?.plan?.tasks?.length});
+      return result;
+    })().finally(() => running.delete(key));
+  }
+  const stop = () => task.controller.abort(signal.reason);
+  signal?.addEventListener('abort',stop,{once:true});
+  if (receive) {
+    task.listeners.add(receive);
+    for (const stage of task.replay.values()) receive('',stage);
+  }
+  try { return await task.done; }
+  finally { task.listeners.delete(receive); signal?.removeEventListener('abort',stop); }
+}
+// end
+
+export function editBase(input, project, files) {
+  const data = [project.revision, project.bindings, files, input.file, input.message, input.history,
+    input.selection, input.range, input.referenceId, input.workspace.selectedInstance, input.workspace.decisions];
+  return digest(JSON.stringify(data, (_, value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key,value[key]]));
+  }));
+}
+
+export function editCheckpoints(directory, scope) {
+  const folder = join(directory, 'edit-checkpoints', digest(JSON.stringify(scope)));
+  return {
+    // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+    observe:(id,base,receive,signal,generate) => observeTask(folder,id,base,receive,signal,generate),
+    // end
+    async save(record) {
+      // Immutable snapshots also allow concurrent resumes to finish in either order.
+      const content = JSON.stringify(record);
+      const id = digest(content);
+      // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+      await replaceRecord(folder,id,content);
+      // end
+      return id;
+    },
+    async load(id, base) {
+      if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new ClientError(400,'续改编号无效。');
+      let content;
+      try { content = await readFile(join(folder,id),'utf8'); }
+      catch (error) {
+        if (error.code === 'ENOENT') throw new ClientError(404,'当前账号的工程中找不到这次保留的文件。');
+        throw error;
+      }
+      if (digest(content) !== id) throw new ClientError(409,'保留的文件未通过完整性检查。');
+      const saved = JSON.parse(content);
+      if (saved.base !== base) throw new ClientError(409,'工程草稿、未保存源码或本轮需求已有变化。请按当前工程重新发起改稿。');
+      return saved;
+    },
+  };
+}
+// end

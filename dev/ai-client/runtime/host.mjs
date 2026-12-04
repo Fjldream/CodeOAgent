@@ -90,12 +90,19 @@ export function createInstanceHost(instance, identity, data, nativeLoginArtwork)
     if (req.method === 'POST' && route === '/operation') {
       const actor = await identity.authorize(req);
       const query = await body(req,524288);
-      if (!['downloadTable','printTable'].includes(query.operation) && Buffer.byteLength(JSON.stringify(query))>32768) throw new ClientError(413,'操作请求过大。');
+      if (!['downloadTable','printTable','uploadProjectFile'].includes(query.operation) && Buffer.byteLength(JSON.stringify(query))>32768) throw new ClientError(413,'操作请求过大。');
       if (query.revision !== releaseId) throw new ClientError(409,'运行版本已变化。');
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+      if (query.operation === 'hostAccountCredential') return json(res,{value:await identity.credential(actor,query.args),appId,revision:releaseId});
       if (query.operation === 'manageDirectory') return json(res,{value:await identity.manageDirectory(actor,query),appId,revision:releaseId});
       if (query.operation === 'identityDirectory') {
         return json(res,{value:await identity.directory(actor,query.args?.kind),appId,revision:releaseId});
+      }
+      if (query.operation === 'projectAccess') {
+        const admin=['01','02'].includes(actor.userType);
+        const roles=(instance.policy?.roleResourceList || []).filter(role=>role.status!==false &&
+          (admin || role.user?.some(id=>String(id)===String(actor.userId))));
+        return json(res,{appId,revision:releaseId,value:roles.map(role=>({id:role.id,name:role.name,resources:role.resourceAuthInfo || []}))});
       }
       if (query.operation === 'onlineCount') return json(res,{value:await identity.onlineCount(actor.token),appId,revision:releaseId});
       if (['loginHistory','appLoginHistory'].includes(query.operation)) {
@@ -103,7 +110,7 @@ export function createInstanceHost(instance, identity, data, nativeLoginArtwork)
         if (!Number.isInteger(limit) || limit<1 || limit>100) throw new ClientError(400,'每次可查 1 至 100 条登录记录。');
         return json(res,{value:query.operation==='appLoginHistory' ? await identity.appHistory(actor,limit) : await identity.history(actor.userId,limit),appId,revision:releaseId});
       }
-      const value = query.operation === 'printTable' ? printableTable(query.args || {}) : query.operation === 'downloadTable' ? await exportTable(query.args || {}) : query.operation === 'currentUser' ? {id:String(actor.userId),name:actor.userName || '',type:actor.userType || ''} : ['files','downloadProjectFile'].includes(query.operation) ? runtimeFiles(instance.appRoot,actor.userId,query.operation === 'downloadProjectFile' ? {action:'download',path:query.args?.path} : query.args)
+      const value = query.operation === 'printTable' ? printableTable(query.args || {}) : query.operation === 'downloadTable' ? await exportTable(query.args || {}) : query.operation === 'currentUser' ? {id:String(actor.userId),name:actor.userName || '',type:actor.userType || ''} : ['files','downloadProjectFile','uploadProjectFile'].includes(query.operation) ? runtimeFiles(instance.appRoot,actor.userId,query.operation === 'uploadProjectFile' ? {...query.args,action:'upload'} : query.operation === 'downloadProjectFile' ? {action:'download',path:query.args?.path} : query.args)
         : await data.invoke(actor.token,query,actor.userName);
 // end
       return json(res,{value,appId,revision:releaseId});

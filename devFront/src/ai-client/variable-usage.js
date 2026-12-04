@@ -281,8 +281,127 @@ function repeatedLabels(descriptor) {
   return groups;
 }
 // end
+// modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
+export function mountedVueFiles(files, entry) {
+  const visited = new Set([entry]);
+  for (const file of visited) {
+    if (typeof files[file] !== 'string' || !/\.(?:js|vue)$/.test(file)) continue;
+    for (const child of inspectFile(file, files, undefined, 'usePoint').dependencies) visited.add(child);
+  }
+  return visited;
+}
+
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+import { applicationModule } from '../../../dev/ai-client/src/project-assets.mjs';
+
+function registeredPages(files, entry, descriptor) {
+  const script = descriptor.scriptSetup || descriptor.script;
+  if (!script) return;
+  const body = babelParse(script.content,moduleOptions).program.body;
+  const registration = body.find(node => node.type === 'ImportDeclaration' &&
+    node.specifiers.some(spec => spec.imported?.name === 'pages') &&
+    node.specifiers.some(spec => spec.imported?.name === 'defaultPageId'));
+  if (!registration) return;
+  const registry = dependency(entry, registration.source.value, files);
+  if (!registry) return;
+  const definitions = babelParse(files[registry],moduleOptions).program.body;
+  const declarations = definitions.flatMap(node => node.type === 'ExportNamedDeclaration' ? node.declaration?.declarations || [] : []);
+  const list = declarations.find(decl => decl.id.name === 'pages')?.init;
+  const defaultLiteral = declarations.find(decl => decl.id.name === 'defaultPageId')?.init;
+  const defaultId = defaultLiteral?.value;
+  if (list?.type !== 'ArrayExpression') return;
+  const components = new Map();
+  for (const node of definitions.filter(node => node.type === 'ImportDeclaration')) {
+    const file = dependency(registry, node.source.value, files);
+    for (const spec of node.specifiers) if (spec.type === 'ImportDefaultSpecifier' && file?.endsWith('.vue')) components.set(spec.local.name,file);
+  }
+  const pages = [];
+  for (const item of list.elements) {
+    if (item?.type !== 'ObjectExpression') return;
+    const field = key => item.properties.find(prop => (prop.key?.name || prop.key?.value) === key)?.value;
+    const id = field('id')?.value, title = field('title')?.value, file = components.get(field('component')?.name);
+    if (!file || typeof id !== 'string' || !id.trim() || typeof title !== 'string' || !title.trim() || pages.some(page => page.id === id)) return;
+    pages.push({id,title,file});
+  }
+  const home = pages.find(page => page.id === defaultId)?.file;
+  if (home) return {entry,home,registry,defaultId,pages,defaultRange:[defaultLiteral.start,defaultLiteral.end]};
+}
+// end
+
+// Resolve conventional Vue startup and a pure single-page shell. A business App remains its own page.
+export function projectPageLayout(files) {
+  let entry = 'src/App.vue';
+  try {
+    const program = babelParse(files['src/main.js'] || '',moduleOptions).program.body;
+    const imports = program.filter(node=>node.type === 'ImportDeclaration');
+    const factories = new Set(imports.filter(node=>node.source.value === 'vue').flatMap(node=>node.specifiers)
+      .filter(spec=>spec.imported?.name === 'createApp').map(spec=>spec.local.name));
+    const roots = new Set();
+    for (const statement of program) {
+      const expressions = statement.type === 'VariableDeclaration' ? statement.declarations.map(decl=>decl.init) : [statement.expression];
+      for (let expr of expressions) {
+        while (isCall(expr) && isMember(expr.callee)) expr = expr.callee.object;
+        if (isCall(expr) && factories.has(expr.callee.name)) roots.add(expr.arguments[0]?.name);
+      }
+    }
+    if (roots.size === 1) {
+      const source = imports.find(node=>node.specifiers.some(spec=>spec.type === 'ImportDefaultSpecifier' && roots.has(spec.local.name)));
+      const path = dependency('src/main.js',source?.source.value,files);
+      if (path?.endsWith('.vue')) entry = path;
+    }
+    if (typeof files[entry] === 'string') {
+      const {descriptor,errors} = parse(files[entry],{filename:entry});
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+      const registered = !errors.length && registeredPages(files,entry,descriptor);
+      if (registered) return registered;
+      // end
+      if (!errors.length && descriptor.scriptSetup && !descriptor.script && !descriptor.styles.length) {
+        const body = babelParse(descriptor.scriptSetup.content,moduleOptions).program.body;
+        const children = descriptor.template?.ast?.children.filter(node=>node.type !== 3 && !(node.type===2 && !node.content.trim())) || [];
+        const root = children[0];
+        if (children.length===1 && root.type===1 && root.tagType===1 && !root.props.length && !root.children.length &&
+            body.length===1 && body[0].type==='ImportDeclaration') {
+          const spec = body[0].specifiers[0];
+          const local = root.tag.replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase());
+          const path = dependency(entry,body[0].source.value,files);
+          if (spec?.type==='ImportDefaultSpecifier' && spec.local.name.toLowerCase()===local.toLowerCase() &&
+              path?.endsWith('.vue') && path!==entry) return {entry,home:path};
+        }
+      }
+    }
+  } catch { /* A draft may contain an incomplete edit. Keep its entry available. */ }
+  return {entry,home:entry};
+}
+// end
+// modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划
+function navigationOutline(template) {
+  const landmarks = [];
+  let hasNavigation = false;
+  function visit(node) {
+    if (!node || landmarks.length >= 8) return;
+    if (node.props?.some(prop => prop.name === 'if' && prop.exp?.content?.trim() === 'false')) return;
+    const isNav = node.tag === 'nav' || node.props?.some(prop => prop.name === 'role' && prop.value?.content === 'navigation');
+    if (isNav) {
+      hasNavigation = true;
+      const attributes = node.props.filter(prop => ['class','aria-label'].includes(prop.name)).map(prop => prop.loc.source);
+      const buttons = node.children.filter(child => ['button','el-button','a','router-link'].includes(child.tag));
+      const controls = buttons.slice(0,2).map(child => [child.tag,child.props.find(prop => prop.name === 'for')?.loc.source].filter(Boolean).join(' '));
+      landmarks.push([node.tag,...attributes,...controls].join(' ').slice(0,240));
+    } else if (node.tag === 'slot') landmarks.push('slot');
+    for (const child of node.children || []) visit(child);
+  }
+  visit(template);
+  return hasNavigation ? landmarks : [];
+}
+// end
 export function workspaceOutline(files) {
-  return Object.keys(files).filter(file => file.endsWith('.vue') && file !== 'src/KfLocalForm.vue').map(file => {
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+  return Object.keys(files).filter(file => applicationModule(file) || (file.endsWith('.vue') && file !== 'src/KfLocalForm.vue')).map(file => {
+    if (applicationModule(file)) {
+      const info = file.endsWith('.js') ? inspectFile(file,files) : null;
+      return {file,labels:[],uses:[...(info?.dependencies || [])],points:[...(info?.literalAliases || [])].slice(0,32)};
+    }
+    // end
     const {dependencies, literalAliases} = inspectFile(file,files);
     const labels = [];
     function visit(node) {
@@ -295,7 +414,10 @@ export function workspaceOutline(files) {
     if (descriptor.template?.ast) visit(descriptor.template.ast);
     const visibleLabels = [...new Set(labels)];
     const choiceGroups = repeatedLabels(descriptor);
-    return {file, labels:visibleLabels, ...(choiceGroups.length && {choiceGroups}), uses:[...dependencies], points:[...literalAliases].slice(0,32)};
+    // modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划
+    const navigation = navigationOutline(descriptor.template?.ast);
+    return {file, labels:visibleLabels, ...(navigation.length && {navigation}), ...(choiceGroups.length && {choiceGroups}), uses:[...dependencies], points:[...literalAliases].slice(0,32)};
+    // end
     // end
   });
 }

@@ -43,3 +43,17 @@ export async function aiClientRequest(token, path, { method = 'GET', data, signa
   return result.errorCode === 0 ? result.data : result;
 }
 // end
+
+// modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
+export async function publishClientProject(token, projectId, revision, signal) {
+  const response = await fetch('/api/ops/publish', {
+    method: 'POST', signal,
+    headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+    body: JSON.stringify({projectType: 7, guid: projectId, revision}),
+  });
+  const result = await response.json();
+  if (!response.ok || result?.errorCode !== 0 || result.data?.revision !== revision ||
+      result.data?.projectId !== projectId) throw Error(result?.message || '未取得当前草稿的发布回执。');
+  return result.data;
+}
+// end

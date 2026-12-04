@@ -158,7 +158,18 @@ function writeRevision(directory, revision, previous, project, files, bindings, 
   try {
     cpSync(previous ?? template, staging, { recursive: true, errorOnExist: true, force: false });
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-    if (!previous && project.template === 2) cpSync(blankTemplate, staging, {recursive:true});
+    // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
+    if (!previous && project.template === 2) {
+      // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+      cpSync(join(blankTemplate,'application'), join(staging,'src'), {recursive:true});
+      for (const name of ['client-data.js','local-form.js','KfLocalForm.vue']) {
+        copyFileSync(join(blankTemplate,'src',name), join(staging,'src',name));
+      }
+      project.folders = ['src/views','src/views/home','src/layouts','src/router','src/components','src/composables','src/styles','src/assets'];
+      // end
+      for (const folder of project.folders) mkdirSync(join(staging, folder), {recursive:true});
+    }
+    // end
     atomicJson(join(staging, 'project.json'), project);
     // end
     // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
@@ -247,6 +258,11 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
       if (templateVersion === 2) project.defaultMode = 'code';
       if (ownerId !== undefined) project.ownerId = resourceKey(ownerId);
+      // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+      project.createTime = Date.now();
+      project.modifiedTime = project.createTime;
+      project.modifiedBy = project.ownerId;
+      // end
 // end
       // end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
@@ -262,7 +278,9 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
         return { ...project, revision };
       });
     },
-    save(tenant, projectId, expectedRevision, changes = {}) {
+    // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+    save(tenant, projectId, expectedRevision, changes = {}, operatorId) {
+    // end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
       const {directory} = open(tenant, projectId);
 // end
@@ -289,6 +307,10 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
           // end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
         const project = { ...current.project, name: title(name) };
+        // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+        project.modifiedTime = Date.now();
+        project.modifiedBy = operatorId;
+        // end
         // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
         if (changes.description !== undefined) {
           if (typeof changes.description !== 'string' || changes.description.length > 1000) throw new ClientError(400,'工程描述最多 1000 个字符。');
@@ -375,10 +397,17 @@ export function verifiedRelease(directory) {
 }
 
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-export async function publish(store, tenant, projectId, expectedRevision, build, prepareRuntime) {
+// modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+export async function publish(store, tenant, projectId, expectedRevision, build, prepareRuntime, expectedReleaseId) {
+// end
 // end
   const draft = store.open(tenant, projectId);
   if (draft.revision !== revisionKey(expectedRevision)) throw new ClientError(409, '请发布当前打开的草稿版本。');
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  const initialRelease = projectReleases(store, tenant, projectId)[0]?.releaseId;
+  if (expectedReleaseId !== undefined && initialRelease !== expectedReleaseId)
+    throw new ClientError(409, '发布版本已变化，请刷新工程列表。');
+  // end
   const releaseId = newRevision();
   const releases = join(draft.directory, 'releases');
   const staging = join(releases, '.' + releaseId);
@@ -388,10 +417,25 @@ export async function publish(store, tenant, projectId, expectedRevision, build,
     for (const name of ['project.json', 'bindings.json']) copyFileSync(join(draft.draftPath, name), join(staging, name));
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
     if (prepareRuntime) await prepareRuntime(staging, draft);
+    // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+    // 同一毫秒内完成的两次发布也能按完成顺序找到最新内容。
+    // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+    const previous = storedReleases(draft.directory)[0];
+    if (draft.project.lifecycle !== 'native' && (store.open(tenant, projectId).revision !== expectedRevision ||
+        projectReleases(store, tenant, projectId)[0]?.releaseId !== initialRelease))
+      throw new ClientError(409, '草稿或发布版本已变化，请刷新工程列表。');
+    // end
+    const publishedAt = new Date(Math.max(Date.now(), previous ? Date.parse(previous.publishedAt) + 1 : 0)).toISOString();
     const release = {
       schema: 1, tenant, projectId, revision: draft.revision, releaseId, sdk: draft.project.sdk,
+    // end
 // end
-      publishedAt: new Date().toISOString(), files: fileHashes(staging),
+      // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+      // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+      ...(expectedReleaseId !== undefined && {status: 'updated'}),
+      // end
+      publishedAt, files: fileHashes(staging),
+      // end
     };
     atomicJson(join(staging, 'manifest.json'), release);
     verifiedRelease(staging);
@@ -401,6 +445,17 @@ export async function publish(store, tenant, projectId, expectedRevision, build,
     rmSync(staging, { recursive: true, force: true });
   }
 }
+
+// modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+export function latestPublishedId(store, tenant, projectId, requestedId) {
+  const latest = projectReleases(store, tenant, projectId)[0];
+  if (!latest) throw new ClientError(409, '请先发布工程，再部署。');
+  if (requestedId !== undefined && requestedId !== latest.releaseId) {
+    throw new ClientError(409, '请刷新后部署工程的最新发布内容。');
+  }
+  return latest.releaseId;
+}
+// end
 
 export function publishedRelease(store, tenant, projectId, releaseId) {
   const directory = join(store.open(tenant, projectId).directory, 'releases', revisionKey(releaseId));
@@ -412,13 +467,37 @@ export function publishedRelease(store, tenant, projectId, releaseId) {
   return { directory, release };
 }
 
+// modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+export function withdrawProject(store, tenant, projectId, revision, expectedReleaseId) {
+  const {directory} = store.open(tenant, projectId);
+  return withInstanceLock(directory, () => {
+    const current = store.open(tenant, projectId);
+    if (current.deleted || current.project.lifecycle === 'native' || current.revision !== revisionKey(revision))
+      throw new ClientError(409, '工程或草稿版本已变化。');
+    const latest = projectReleases(store, tenant, projectId)[0];
+    if (!latest || latest.releaseId !== revisionKey(expectedReleaseId))
+      throw new ClientError(409, '发布版本已变化，请刷新工程列表。');
+    atomicJson(join(directory, 'publication-withdrawn.json'), {through: latest.publishedAt});
+    return {projectId, revision, withdrawnReleaseId: latest.releaseId};
+  });
+}
+
 export function projectReleases(store, tenant, projectId) {
-  const root = join(store.open(tenant, projectId).directory, 'releases');
+  const {directory} = store.open(tenant, projectId);
+  const path = join(directory, 'publication-withdrawn.json');
+  const through = existsSync(path) ? readJson(path).through : null;
+  return storedReleases(directory).filter(item => !through || item.publishedAt > through);
+}
+function storedReleases(directory) {
+  const root = join(directory, 'releases');
+  // end
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory() && revisionPattern.test(entry.name))
     .map(({ name }) => {
-      const { releaseId, revision, publishedAt } = readJson(join(root, name, 'manifest.json'));
-      return { releaseId, revision, publishedAt };
+      // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+      const { releaseId, revision, publishedAt, status } = readJson(join(root, name, 'manifest.json'));
+      return { releaseId, revision, publishedAt, ...(status && {status}) };
+      // end
     }).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 // end

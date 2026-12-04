@@ -3,7 +3,7 @@ import {ClientError} from './project-store.mjs';
 import {historyRange, nativeHistoryRequest, stationTime} from '../center/history.mjs';
 
 export const industrialKinds = [
-  ['ackAlarmCondition','liveAlarm'], ['deleteAlarmCondition','liveAlarm'], ['readAlarmConfig','liveAlarm'], ['listAlarmGroups','liveAlarm'],
+  ['ackAlarmCondition','liveAlarm'], ['deleteAlarmCondition','liveAlarm'], ['readAlarmConfig','liveAlarm'], ['updateAlarmField','liveAlarm'], ['listAlarmGroups','liveAlarm'],
   ['writePoint','point'],['writeField','point'],['acknowledgePointAlarm','point'],
   ['appendHistory','history'], ['queryHistoryByCount','history'], ['historyAtTimes','history'],['readFields','point'], ['queryRawHistory','history'], ['querySampledHistory','history'],
   ['listHistoryGroups','history'], ['listHistoryTags','history'],
@@ -32,6 +32,20 @@ export function industrialRequest(bindings,target,operation,args) {
     if (operation==='deleteAlarmCondition') return {method:'DELETE',path:'/api/v2/deletealarm',body};
     if (!target.operatorName || typeof args.remark!=='string' || args.remark.length>200) throw new ClientError(400,'缺少运行用户或确认备注无效。');
     return {method:'POST',path:'/api/v2/confirmtagalarm',body:{...body,operator_name:target.operatorName,operation_remark:args.remark}};
+  }
+  if (operation === 'updateAlarmField') {
+    if (target.driver !== 'events') throw new ClientError(409,'请选择已登记的报警工程。');
+    const [tag] = names([args.tag],'报警点名');
+    const {field, expected, value} = args;
+    const match = typeof field === 'string' && /^(?:HiHi|Hi|LoLo|Lo)(Limit|Priority|String)$/.exec(field);
+    if (!match) throw new ClientError(400,'请选择高低限、优先级或报警文本字段。');
+    function accepts(input) {
+      if (match[1] === 'String') return typeof input === 'string' && input.length <= 64;
+      if (match[1] === 'Priority') return Number.isInteger(input) && input >= 1 && input <= 999;
+      return Number.isInteger(input) && input >= -2147483648 && input <= 2147483647;
+    }
+    if (!accepts(expected) || !accepts(value)) throw new ClientError(400,'原值或新值与报警字段类型不符。');
+    return {method:'POST',path:'/api/v2/setalarmconfigoftag',body:[{tag_name:tag,attribute:[field],value:[value]}]};
   }
   if (operation === 'readAlarmConfig' || operation === 'listAlarmGroups') {
     if (target.driver !== 'events') throw new ClientError(409,'请选择已登记的报警工程数据源。');

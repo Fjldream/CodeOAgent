@@ -1851,7 +1851,7 @@
 | [dev/agent/src/server.ts](../dev/agent/src/server.ts) | `556c925f8d7f47b5` |
 | [dev/agent/src/shared.ts](../dev/agent/src/shared.ts) | `40bfd1a0dd1ad0d4` |
 | [dev/agent/src/skills.ts](../dev/agent/src/skills.ts) | `4dca15f12356113f` |
-| [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `f55c9e5577ed0299` |
+| [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `9180de96c83d3844` |
 | [dev/agent/src/solution-overview.ts](../dev/agent/src/solution-overview.ts) | `31cbd87610ab7f68` |
 | [dev/agent/src/solution-script.ts](../dev/agent/src/solution-script.ts) | `d2331a41d8d30f22` |
 | [dev/agent/src/solution-start.ts](../dev/agent/src/solution-start.ts) | `40311338c7779b28` |
@@ -1959,7 +1959,7 @@
 | [dev/agent/test/script-delivery.test.ts](../dev/agent/test/script-delivery.test.ts) | `d2586537749709f0` |
 | [dev/agent/test/script-variables.test.ts](../dev/agent/test/script-variables.test.ts) | `0f982ee7fd6a39c5` |
 | [dev/agent/test/selected-script.test.ts](../dev/agent/test/selected-script.test.ts) | `ca278e847cd17cdb` |
-| [dev/agent/test/smart-client-edit.test.ts](../dev/agent/test/smart-client-edit.test.ts) | `60f9caad0dede3bd` |
+| [dev/agent/test/smart-client-edit.test.ts](../dev/agent/test/smart-client-edit.test.ts) | `cc3e7798bf616811` |
 | [dev/agent/test/solution-overview.test.ts](../dev/agent/test/solution-overview.test.ts) | `07834da0616a0371` |
 | [dev/agent/test/solution-script.test.ts](../dev/agent/test/solution-script.test.ts) | `c4d0adcc5346546e` |
 | [dev/agent/test/solution-start.test.ts](../dev/agent/test/solution-start.test.ts) | `71fc4f4511bb16c5` |

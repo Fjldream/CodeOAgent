@@ -50,7 +50,7 @@ const bindings={schema:2,pressure:null,alarm:null,variables:[],dataSources:sourc
 const projectId='manual-device', releaseId='manual-v1';
 const snapshot={appId:projectId,releaseId,mode:'kf',name:'手写验收',variables:{设备温度:{value:0,quality:192,unit:'℃',sourceTime:'2026-12-03T07:00:00.000Z'}}};
 const files={'src/main.js':fs.readFileSync(base+'/blank/src/main.js','utf8')};
-for(const f of ['App.vue','MaintenancePage.vue'])files['src/'+f]=fs.readFileSync(base+'/test/fixtures/manual-device/'+f,'utf8');
+for(const f of ['App.vue','MaintenancePage.vue','AlarmText.vue'])files['src/'+f]=fs.readFileSync(base+'/test/fixtures/manual-device/'+f,'utf8');
 const compiled=buildPreviewDocument(files,releaseId,bindings,snapshot);assert.deepEqual(compiled.issues,[]);
 const {createInstanceHost}=await import(rel(base+'/runtime/host.mjs'));
 const {runtimeData}=await import(rel(base+'/runtime/data.mjs'));

@@ -81,7 +81,8 @@ export async function initializeIdentity(instance, root) {
   };
   const directory = (actor,kind)=>readIdentityDirectory(actor,kind,operation=>invoke(users,operation,actor.token));
   const manageDirectory = (actor,query)=>manageIdentityDirectory(actor,query,directory,(method,options)=>invoke(users,method,options,actor.token));
-  return {appHistory,manageDirectory,directory,onlineCount,...runtimeSessions(instance,{oauth,users,seats,checker,permissions,browserCrypto:join(native,'public/javascripts/ThirdParty/cryptico-master')}),history};
+  const credential = (actor,input)=>accountCredential(actor,input,directory,(method,params)=>invoke(users,method,params,actor.token));
+  return {credential,appHistory,manageDirectory,directory,onlineCount,...runtimeSessions(instance,{oauth,users,seats,checker,permissions,browserCrypto:join(native,'public/javascripts/ThirdParty/cryptico-master')}),history};
 // end
 }
 
@@ -135,6 +136,46 @@ export async function manageIdentityDirectory(actor,query,directory,submit) {
   const reply=await submit(method,body);
   if (reply?.errorCode!==0) throw new ClientError(403,'KF 未确认目录变更，请重新读取核对。');
   return {simulated:false,kind,action,accepted:true};
+}
+// end
+// modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+export async function accountCredential(actor,input,directory,send) {
+  const {action,phase,name,id,groupId=-1}=input || {};
+  if (!['password','create','reset'].includes(action) || !['check','apply'].includes(phase))
+    throw new ClientError(400,'无效的账号操作。');
+  if (action!=='password' && !['01','02'].includes(actor.userType)) throw new ClientError(403,'需要 KF 管理员权限。');
+  let target=actor.userName;
+  if (action!=='password') {
+    if (typeof name!=='string' || !name.trim() || name.length>128 || /[\x00-\x1f]/.test(name)) throw new ClientError(400,'请指定有效账号名。');
+    const rows=await directory(actor,'users');
+    if (action==='create') {
+      if (rows.some(row=>row.name===name)) throw new ClientError(409,'该账号已存在。');
+      if (String(groupId)!=='-1' && !(await directory(actor,'groups')).some(row=>row.id===String(groupId)))
+        throw new ClientError(409,'目标用户组不存在。');
+    } else if (!rows.some(row=>row.id===String(id) && row.name===name)) throw new ClientError(409,'目标账号已变化，请重新选择。');
+    target=name;
+  }
+  if (phase==='check') return {target,action};
+  if (input.confirmed!==true) throw new ClientError(403,'账号操作需要在运行宿主中确认。');
+  const valid=value=>typeof value==='string' && value.length>0 && value.length<=512 && /^[A-Za-z0-9+/]+={0,2}$/.test(value) &&
+    Buffer.from(value,'base64').toString('base64')===value;
+  let method,params;
+  if (action==='password') {
+    if (!valid(input.previous) || !valid(input.next) || input.previous===input.next)
+      throw new ClientError(400,'请核对当前密码和新密码。');
+    method='changePassword'; params={userId:actor.userId,oldPassword:input.previous,newPassword:input.next};
+  } else if (action==='create') {
+    if (!valid(input.next)) throw new ClientError(400,'新账号需要初始密码。');
+    method='createUser';params={userName:name,nickName:name,password:input.next,description:'',groupId,userType:'03',
+      extendField:{},isMultiLogin:false,isSSO:false,roles:'[]',passwordValidTime:'0'};
+  } else {method='resetPassword';params={userId:id};}
+  const reply=await send(method,params);
+  if (reply?.errorCode!==0) throw new ClientError(400,'KF 未确认账号操作，请核对当前密码、账号策略和执行权限。');
+  if (action==='reset') {
+    if (typeof reply.data?.password!=='string' || !reply.data.password) throw new ClientError(502,'未取得 KF 重置回执，请先核对账号状态。');
+    return {completed:true,temporaryPassword:reply.data.password};
+  }
+  return {completed:true};
 }
 // end
 export function runtimeSessions(instance,{oauth,users,seats,checker,permissions,browserCrypto}) {

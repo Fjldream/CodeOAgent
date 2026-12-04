@@ -1,6 +1,8 @@
 // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
 import {buildPreviewDocument} from './preview-build.js';
-import {pointNamesInFile} from './variable-usage.js';
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+import {pointNamesInFile,projectPageLayout,mountedVueFiles} from './variable-usage.js';
+// end
 import probe from './delivery-probe.js?raw';
 
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
@@ -26,6 +28,26 @@ function alarmLayoutSamples(sources, start, end, history, failedSourceId) {
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
 export async function reviewDelivery(files, changed, bindings, tasks, signal, original = {}, selectedInstance) {
 // end
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+  const layout = projectPageLayout(files);
+  if (!layout.pages || layout.pages.length === 1) return reviewPage(files,changed,bindings,tasks,signal,original,selectedInstance);
+  const findings = [], notes = [];
+  const catalogue = files[layout.registry], [start,end] = layout.defaultRange;
+  for (const page of layout.pages) {
+    const owners = mountedVueFiles(files,page.file);
+    const pageTasks = tasks.filter(task => owners.has(task.file));
+    if (page.id !== layout.defaultId && !pageTasks.length && !changed.some(file => owners.has(file) || /^(?:src\/(?:styles|layouts|router)\/)/.test(file))) continue;
+    const candidate = {...files,[layout.registry]:catalogue.slice(0,start)+JSON.stringify(page.id)+catalogue.slice(end)};
+    const report = await reviewPage(candidate,changed,bindings,pageTasks,signal,original,owners.has(selectedInstance?.file) ? selectedInstance : undefined);
+    findings.push(...report.findings);
+    notes.push(...report.notes);
+    if (findings.length) break;
+  }
+  return {findings,notes};
+}
+
+async function reviewPage(files, changed, bindings, tasks, signal, original, selectedInstance) {
+  // end
   signal.throwIfAborted();
   const aliases = new Set((bindings.variables || []).map(point=>point.alias));
   const findings = [];

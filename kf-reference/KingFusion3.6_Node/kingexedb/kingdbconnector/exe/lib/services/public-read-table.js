@@ -5,7 +5,7 @@
 // including read-only joins and aggregates, and bind every value with the target driver's parameter API.
 class QueryInputError extends Error {}
 
-function prepareSelect(driver, sql, params) {
+function prepareSelect(driver, sql, params, databaseName) {
   if (typeof sql !== 'string' || sql.length > 12000 || !Array.isArray(params) || params.length > 128 ||
       params.some(value => value !== null && !(typeof value === 'string' && value.length <= 8000) &&
         typeof value !== 'boolean' && !Number.isFinite(value))) throw new QueryInputError('SQL 或绑定参数无效。');
@@ -47,7 +47,10 @@ function prepareSelect(driver, sql, params) {
     return aggregate+'('+field+')';
   }
   function table() {
+    const qualifier = words[index];
     const id = qualified();
+    if (driver === 'mysql' && id.includes('.') && qualifier !== databaseName)
+      throw new QueryInputError('请使用本数据源配置的数据库。');
     return take('AS') ? id + (driver === 'oracle' ? ' ' : ' AS ') + name() : id;
   }
   requireWord('SELECT');
@@ -117,7 +120,7 @@ function prepareSelect(driver, sql, params) {
 async function readTable(connection, sql, params) {
   const driver = {DatasourceMysql:'mysql',DatasourceSQLServer:'sqlserver',DatasourceDM:'dm',DatasourcePG:'postgresql',DatasourceOracle:'oracle'}[connection?.constructor.name];
   if (!driver || !connection.getConnStatus?.()) throw new QueryInputError('查询需要已连接的 MySQL、PostgreSQL、Oracle、SQL Server 或达梦数据源。');
-  const statement = prepareSelect(driver,sql,params);
+  const statement = prepareSelect(driver,sql,params,connection.connectionInfo?.dbName);
   const pool = connection.connectionHandle;
   let rows, columns;
   if (driver === 'mysql') {

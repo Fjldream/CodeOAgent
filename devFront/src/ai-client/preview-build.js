@@ -333,6 +333,8 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
       if (element) notify('select', { file: element.dataset.kfFile || 'src/App.vue', label: element.dataset.kfLabel || element.dataset.kfEditId });
     }, true);
     import('kf/src/main.js').then(() => notify('ready')).catch(error => notify('error', runtimeIssue(error)));`;
-  return { issues, html: '<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; form-action \'none\'; base-uri \'none\'"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app"></div><script>' + boot + '<' + '/script></html>' };
+// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
+  return { issues, html: '<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; form-action \'none\'; base-uri \'none\'"><style>*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app"></div><script>' + boot + '<' + '/script></html>' };
+// end
 }
 // end

@@ -31,6 +31,10 @@ test('默认工作台使用 KF 草稿、编辑器分组、改稿回包和预览�
   let emitPreview;
   // end
   const canReply = new Promise(resolve => { finishEdit = resolve; });
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+  const sendDraft = Promise.withResolvers(), finishPlan = Promise.withResolvers();
+  t.after(() => { sendDraft.resolve(); finishPlan.resolve(); });
+  // end
   t.after(finishEdit);
   // end
   // modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件
@@ -44,6 +48,16 @@ test('默认工作台使用 KF 草稿、编辑器分组、改稿回包和预览�
   const service = createDevelopment({
     store, tenant, authorize: tokenGate(token), node: {read: () => null}, fixture,
     generateEdit: async payload => {
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+      if (payload.stage === 'brief') {
+        await sendDraft.promise;
+        payload.onPlanPreview('我会修改当前页面的标题。');
+        await finishPlan.promise;
+        return {intent:'edit',message:'我会把当前页面的标题改成「助手续改」。'};
+      }
+      // end
+      // end
       input = payload;
       // modified by jinlong.feng at 2026-12-02 智能客户端对话与预览联动
       // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
@@ -162,6 +176,15 @@ test('默认工作台使用 KF 草稿、编辑器分组、改稿回包和预览�
   // end
   // modified by jinlong.feng at 2026-12-02 智能客户端对话与预览联动
   try {
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+    const currentTurn = page.getByRole('log').locator('article').last();
+    await expect(currentTurn.locator('.query-activity:last-child')).toBeVisible();
+    await expect(currentTurn.locator('.edit-plan')).toHaveCount(0);
+    sendDraft.resolve();
+    await expect(currentTurn.getByLabel('本轮修改计划')).toHaveText('我会修改当前页面的标题。');
+    assert.equal(input, undefined);
+    finishPlan.resolve();
+    // end
     await expect.poll(() => Boolean(input)).toBe(true);
     // modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件
     await prompt.fill('下一轮草稿');
@@ -170,13 +193,17 @@ test('默认工作台使用 KF 草稿、编辑器分组、改稿回包和预览�
     await expect(page.getByRole('button',{name:'停止',exact:true})).toBeEnabled();
     // end
     // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
-    const progress = page.getByRole('log').getByRole('button', {name:/正在等待模型回复/});
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+    await expect(page.getByLabel('本轮修改计划')).toHaveText('我会把当前页面的标题改成「助手续改」。');
+    const progress = page.getByRole('log').getByRole('button', {name:/正在修改当前页面/});
+    // end
     await expect(progress).toContainText(/已用 [1-9]/);
     await progress.click();
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
     input.onDelta('', {activity:'processing'});
-    const processing = page.getByRole('button', {name:/模型正在处理.*已用/});
-    await expect(processing).toBeVisible();
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+    await expect(progress).toBeVisible();
+    // end
     await expect(page.getByRole('log').getByText('正在编辑页面')).toHaveCount(0);
     // end
     await expect(page.getByRole('log').getByText('准备工程上下文')).toBeVisible();
@@ -214,7 +241,10 @@ test('默认工作台使用 KF 草稿、编辑器分组、改稿回包和预览�
     await page.getByText('AI 开发',{exact:true}).click();
     await expect(divider).toHaveAttribute('aria-valuenow',String(before + 16));
     // modified by jinlong.feng at 2026-12-03 智能客户端回复原位更新
-    const fileCard = partial.locator('.query-activity ~ .reply-body ~ .result-file');
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+    const fileCard = partial.locator('.reply-body ~ .result-file');
+    await expect(partial.locator('.result-file ~ .query-activity:last-child')).toBeVisible();
+    // end
     // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
     await fileCard.getByRole('button', {name:'查看全部代码'}).click();
     // end
@@ -252,8 +282,14 @@ test('默认工作台使用 KF 草稿、编辑器分组、改稿回包和预览�
   const receipt = history.locator('.edit-receipt');
   await expect(receipt.getByText('本轮改稿完成')).toBeVisible();
   await expect(receipt.getByText(/要保留这次修改/)).toBeVisible();
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+  await expect(receipt.getByText('可在「运行预览」查看本轮效果。')).toBeVisible();
+  // end
   // modified by jinlong.feng at 2026-12-03 智能客户端回复原位更新
-  const completedFile = history.locator('.query-activity ~ .reply-body.edit-receipt ~ .result-file');
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+  const completedFile = history.locator('.reply-body.edit-receipt ~ .result-file');
+  await expect(history.locator('.reply-body.edit-receipt ~ .result-file ~ .query-activity:last-child')).toBeVisible();
+  // end
   await expect(completedFile.getByRole('button', {name:'收起代码'})).toHaveAttribute('aria-expanded', 'true');
   await expect(completedFile.locator('.code-lines')).toContainText('助手续改');
   assert.equal(await streamingNodes.evaluate(({body, file, code}) =>
@@ -310,8 +346,17 @@ test('默认工作台使用 KF 草稿、编辑器分组、改稿回包和预览�
   // end
   // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
   const failedSummary = failure.getByRole('button', {name:/未完成.*等待模型回复/});
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+  await expect(failure.locator('.reply-body ~ .query-activity:last-child')).toBeVisible();
+  // end
   await expect(failedSummary).toHaveAttribute('aria-expanded', 'false');
   await failedSummary.click();
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+  const failedTimeline = failure.locator('.query-activity ul');
+  await expect(failedTimeline).toBeVisible();
+  const timelineBounds = await failedTimeline.boundingBox();
+  assert.ok((await failedSummary.boundingBox()).y >= timelineBounds.y + timelineBounds.height - 1);
+  // end
   // end
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
   await expect(failure.locator('small').filter({hasText:editFailure})).toBeVisible();

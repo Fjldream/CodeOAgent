@@ -30,7 +30,9 @@ test('旧协议读值保留零、坏质量和时间，报警按点、源、条�
   assert.equal(recovered.recovery, '2026-12-01T07:02:00.000Z');
 });
 
-test('供水站独立开发服务与运行节点可保存、重开、构建、更新、回退并核对模拟压力和报警',
+// modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+test('供水站独立开发服务与运行节点可保存、重开、发布和部署最新内容并核对模拟压力和报警',
+// end
   { timeout: 50_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'kf-ai-client-'));
   const devToken = 'local-development-fixture';
@@ -109,7 +111,9 @@ test('供水站独立开发服务与运行节点可保存、重开、构建、�
   assert.deepEqual(reopened.bindings, before.bindings);
 
   const first = await dev(path + '/publish', 'POST', { revision: saved.revision }, 201);
-  const firstApp = await dev(path + '/deploy', 'POST', { releaseId: first.releaseId, expected: null });
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+  const firstApp = await dev(path + '/deploy', 'POST', { expected: null });
+  // end
   assert.match(await bundle(firstApp.url), /供水站压力报警/);
   assert.equal((await runtime(firstApp.appId, first.releaseId, 'status')).revision, saved.revision);
   await runtime(firstApp.appId, first.releaseId, 'snapshot', devToken, 401);
@@ -134,7 +138,10 @@ test('供水站独立开发服务与运行节点可保存、重开、构建、�
     await workbench.getByLabel('开发令牌').fill(devToken);
     await workbench.getByRole('button', { name: '打开', exact: true }).click();
     await workbench.getByRole('button', { name: '供水站一期', exact: true }).click();
-    await workbench.getByText(first.releaseId, { exact: true }).first().waitFor();
+    // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+    await workbench.getByText('已部署', { exact: true }).waitFor();
+    assert.equal(await workbench.getByRole('button',{name:/回退/}).count(),0);
+    // end
     assert.equal(await workbench.getByRole('link', { name: '打开运行 App' }).getAttribute('href'), firstApp.url);
     runtimePage = await browser.newPage();
     await runtimePage.goto(firstApp.url);
@@ -168,7 +175,9 @@ test('供水站独立开发服务与运行节点可保存、重开、构建、�
   const second = await dev(path + '/publish', 'POST', { revision: next.revision }, 201);
   assert.equal((await dev(path)).releases.at(0).releaseId, second.releaseId);
   await dev(path + '/deploy', 'POST', { releaseId: second.releaseId, expected: null }, 409);
-  const secondApp = await dev(path + '/deploy', 'POST', { releaseId: second.releaseId, expected: first.releaseId });
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+  const secondApp = await dev(path + '/deploy', 'POST', { expected: first.releaseId });
+  // end
   assert.match(await bundle(secondApp.url), /供水站压力事件/);
   await runtime(firstApp.appId, first.releaseId, 'status', runToken, 409);
 
@@ -176,33 +185,28 @@ test('供水站独立开发服务与运行节点可保存、重开、构建、�
   await dev(path + '/publish', 'POST', { revision: bad.revision }, 422);
   assert.equal((await runtime(firstApp.appId, second.releaseId)).name, '供水站二期');
 
-  const installedPage = join(root, 'node', 'tenants', 'local-test', 'apps', firstApp.appId,
-    'releases', first.releaseId, 'site', 'index.html');
-  const original = await readFile(installedPage);
-  await writeFile(installedPage, '损坏');
-  await dev(path + '/rollback', 'POST', { expected: second.releaseId }, 409);
-  assert.equal((await runtime(firstApp.appId, second.releaseId, 'status')).releaseId, second.releaseId);
-  await writeFile(installedPage, original);
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+  await dev(path + '/rollback', 'POST', { expected: second.releaseId }, 404);
+  await dev(path + '/deploy', 'POST', { expected: second.releaseId, releaseId:first.releaseId }, 409);
+  const current = await dev(path + '/deploy', 'POST', { expected: second.releaseId });
+  assert.equal(current.releaseId,second.releaseId);
+  assert.match(await bundle(current.url), /供水站压力事件/);
 
-  const reverted = await dev(path + '/rollback', 'POST', { expected: second.releaseId });
-  assert.equal(reverted.releaseId, first.releaseId);
-  assert.match(await bundle(reverted.url), /供水站压力报警/);
-  assert.equal((await runtime(firstApp.appId, first.releaseId)).name, '供水站一期');
-  console.info('本机版本回执', JSON.stringify({ project: created.projectId, app: firstApp.appId,
-    deployed: [first.releaseId, second.releaseId], rolledBack: reverted.releaseId }));
-
-  const staged = join(root, 'center', 'tenants', 'local-test', 'projects', created.projectId, 'ai-client', 'releases', first.releaseId);
+  const staged = join(root, 'center', 'tenants', 'local-test', 'projects', created.projectId, 'ai-client', 'releases', second.releaseId);
   const manifest = JSON.parse(await readFile(join(staged, 'manifest.json'), 'utf8'));
-  assert.deepEqual(manifest.files, first.files);
-  assert.deepEqual(JSON.parse(await readFile(join(staged, 'bindings.json'), 'utf8')), before.bindings);
+  assert.deepEqual(manifest.files,second.files);
+  assert.deepEqual(JSON.parse(await readFile(join(staged,'bindings.json'),'utf8')),before.bindings);
   await writeFile(join(staged, 'site', 'index.html'), '损坏');
-  await dev(path + '/deploy', 'POST', { releaseId: first.releaseId, expected: first.releaseId }, 409);
-  assert.equal((await runtime(firstApp.appId, first.releaseId)).name, '供水站一期');
+  await dev(path + '/deploy', 'POST', { expected: second.releaseId }, 409);
+  assert.equal((await runtime(firstApp.appId, second.releaseId)).name, '供水站二期');
+  // end
   // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
   await dev(path, 'DELETE', {confirm: true, groupId: created.groupId, revision: bad.revision});
   assert.equal((await dev('projects')).some(row => row.projectId === created.projectId), false);
   await dev(path, 'GET', undefined, 404);
-  assert.equal((await runtime(firstApp.appId, first.releaseId)).name, '供水站一期');
+  // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
+  assert.equal((await runtime(firstApp.appId, second.releaseId)).name, '供水站二期');
+  // end
   // end
 });
 // end

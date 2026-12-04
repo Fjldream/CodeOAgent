@@ -138,20 +138,18 @@ export function createProjectAccess(sdbRoot, store, usersForActor) {
   const findGroup = (catalog, id) =>
     id === 'default' ? defaultGroup : catalog.groups.find((item) => item.guid === id);
   function canEdit(project, actor) {
-    return (
-      actor.admin ||
-      project.ownerId === actor.userId ||
-      projectHeader(actor, project)?.shareUserIds.includes(Number(actor.userId))
-    );
+    // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+    return project.ownerId === actor.userId ||
+      !!projectHeader(actor, project)?.shareUserIds.some(id => String(id) === actor.userId);
+    // end
   }
   function canManage(project, actor) {
     return project.ownerId === actor.userId;
   }
   function canEditInfo(project, actor) {
-    return (
-      project.lifecycle === 'native' &&
-      (canManage(project, actor) || projectHeader(actor, project)?.shareUserIds.includes(Number(actor.userId)))
-    );
+    // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+    return project.lifecycle === 'native' && canEdit(project, actor);
+    // end
   }
 
   function uniqueName(actor, name, projectId) {
@@ -200,7 +198,9 @@ export function createProjectAccess(sdbRoot, store, usersForActor) {
             ...changes,
             name: next.name,
             description: next.description,
-          });
+          // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+          }, actor.userId);
+          // end
         } catch (error) {
           atomicJson(target, previous);
           throw error;
@@ -215,7 +215,9 @@ export function createProjectAccess(sdbRoot, store, usersForActor) {
     const known = new Set([defaultGroup.guid, ...catalog.groups.map((group) => group.guid)]);
     for (const project of store.list(actor.tenant)) {
       const guid = project.groupId;
-      if (!known.has(guid) && canEdit(project, actor)) {
+      // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+      if (!known.has(guid) && (actor.admin || canEdit(project, actor))) {
+      // end
         result.push({ guid, name: guid, description: '', roleIds: [], createBy: project.ownerId, legacy: true });
         known.add(guid);
       }
@@ -304,6 +306,9 @@ export function createProjectAccess(sdbRoot, store, usersForActor) {
     canEdit,
     canManage,
     canEditInfo,
+    // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
+    projectHeader,
+    // end
     saveInfo,
     groups,
     changeGroup,

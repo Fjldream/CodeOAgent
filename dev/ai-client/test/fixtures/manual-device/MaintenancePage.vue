@@ -1,8 +1,22 @@
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力 -->
 <script setup>
 import { ref } from 'vue'
-import { callCalculation, querySql, getCurrentUser, projectFiles, changeSqlRow, downloadTable, printTable, getLoginHistory, listIdentityDirectory } from '@kf/client'
+import { callCalculation, querySql, getCurrentUser, projectFiles, changeSqlRow, downloadTable, printTable, getLoginHistory, listIdentityDirectory, changeMyPassword, getProjectAccess } from '@kf/client'
 
+import { readDocxParagraphs } from '@kf/documents'
+import AlarmText from './AlarmText.vue'
+
+const documentStatus = ref('')
+async function openDocument(event) {
+  const file=event.target.files[0]
+  if (!file) return
+  try {
+    const saved=await projectFiles.stat('维修手册.docx')
+    await projectFiles.upload('维修手册.docx',file,saved?.version)
+    const uploaded=await projectFiles.readBlob('维修手册.docx')
+    documentStatus.value=(await readDocxParagraphs(uploaded)).join('\n')
+  } catch(error) {documentStatus.value=error.message}
+}
 const device = ref('P-01')
 const records = ref([])
 const columns = ref([])
@@ -40,6 +54,16 @@ async function updateHours() {
 const reportStatus = ref('')
 async function report(action) {
   try {
+    if (action === 'password') {
+      const result=await changeMyPassword()
+      reportStatus.value=result.completed ? '账号操作已完成' : '已取消账号操作'
+      return
+    }
+    if (action === 'access') {
+      const roles=await getProjectAccess()
+      reportStatus.value='当前工程角色 '+roles.map(role=>role.name).join('、')
+      return
+    }
     if (action === 'directory') {
       const roles = await listIdentityDirectory('roles')
       reportStatus.value = 'KF 角色目录 ' + roles.length + ' 项'
@@ -110,10 +134,15 @@ async function run(action) {
     <div class="actions">
       <el-button @click="report('xlsx')">导出交接记录</el-button>
       <el-button @click="report('print')">打印交接记录</el-button>
+      <el-button @click="report('password')">修改我的密码</el-button>
+      <el-button @click="report('access')">查看工程角色</el-button>
       <el-button @click="report('directory')">查询角色目录</el-button>
       <el-button @click="report('history')">查看本账号登录记录</el-button>
     </div>
     <p role="status">{{ reportStatus }}</p>
+    <label>上传维修手册 <input type="file" accept=".docx" @change="openDocument"></label>
+    <p role="status" style="white-space: pre-wrap">{{ documentStatus }}</p>
+    <details><summary>报警字段核对</summary><AlarmText /></details>
   </section>
 </template>
 <style scoped>

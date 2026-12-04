@@ -1,5 +1,9 @@
-<!-- modified by jinlong.feng at 2026-12-02 智能客户端空工程开发 -->
+<!-- modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架 -->
+<script setup>
+import HomePage from './pages/HomePage.vue'
+</script>
+
 <template>
-  <main aria-label="空白页面"></main>
+  <HomePage />
 </template>
 <!-- end -->

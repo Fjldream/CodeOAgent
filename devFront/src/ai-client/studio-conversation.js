@@ -15,7 +15,9 @@ function restore(record) {
   const restored = {...answer, role:'assistant', roundId, topicId};
   if (restored.status === 'active') {
     restored.status = 'interrupted';
-    restored.text = '这轮回复的最终结果尚未同步。';
+    // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+    restored.text = restored.resume?.taskId ? '点「接回任务」查看进度和结果。' : '这轮回复的最终结果尚未同步。';
+    // end
   }
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
   return [{role:'user', roundId, topicId, text:question, ...(record.reference && {reference:record.reference})}, restored];
@@ -41,9 +43,22 @@ export function useStudioConversation(store) {
     }
     unsaved.value = failed.size;
   }
+  // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+  const writes = new Map();
   function persist(record) {
-    void save(JSON.parse(JSON.stringify(record)));
+    const snapshot = JSON.parse(JSON.stringify(record));
+    if (snapshot.answer?.status !== 'active') {
+      // Both history stores protect terminal receipts from late active snapshots.
+      writes.delete(record.id);
+      return save(snapshot);
+    }
+    const next = (writes.get(record.id) || Promise.resolve()).then(() => {
+      if (writes.get(record.id) === next) return save(snapshot);
+    });
+    writes.set(record.id,next);
+    return next.finally(() => { if (writes.get(record.id) === next) writes.delete(record.id); });
   }
+  // end
   function flush() {
     for (const record of failed.values()) {
       if (pending.get(record.id) === record) void save(record);
@@ -82,7 +97,9 @@ export function useStudioConversation(store) {
       snapshot(reply) {
         if (reply.status !== 'active') reply.summary = summarizeRound(previous, question, reply);
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-        persist({kind:'round', id, topicId, question, answer:reply, ...(reference && {reference})});
+        // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+        return persist({kind:'round', id, topicId, question, answer:reply, ...(reference && {reference})});
+        // end
 // end
       },
     };

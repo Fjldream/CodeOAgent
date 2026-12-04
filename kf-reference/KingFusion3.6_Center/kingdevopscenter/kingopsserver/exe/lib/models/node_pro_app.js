@@ -338,7 +338,9 @@ class NodeProAppMngModel {
     else return;
     (this.save(), p(0));
   }
-  async deployApps(s, r, p) {
+  // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
+  async deployApps(s, r, p, accessToken) {
+    // end
     try {
       var e = {},
         t = !1;
@@ -436,15 +438,17 @@ class NodeProAppMngModel {
           // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
           if (A.projectType === 7) {
             if (r.debug || r.isUploadProject || A.isLoadApp || String(A.tenantId) !== String(s)) return p(1, "智能客户端部署目标无效");
-            const releaseId = r.projectVersion ?? A.projectVersion;
-            if (!/^[a-f0-9]{32}$/.test(releaseId)) return p(1, "请选择有效发布版本");
+            // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
             if (r.expectedVersion !== undefined && r.expectedVersion !== null && !/^[a-f0-9]{32}$/.test(r.expectedVersion)) return p(1, "当前版本无效");
             const fileService = require("../services/interface/project_service_interface");
-            const publication = await fileService.getProject({projectId:A.projectId,projectVersion:releaseId});
-            const record = publication.data?.data?.project;
-            if (publication.code !== 0 || publication.data.code !== 0 || !record || record.projectStatus !== 0 ||
-                record.projectType !== 7 || record.projectId !== A.projectId || record.projectVersion !== releaseId ||
-                String(record.tenantId) !== String(s)) return p(1, "目标版本尚未发布或与当前工程不符");
+            const {resolveRelease} = require("../services/ai_client_release");
+            let releaseId;
+            try {
+              releaseId = await resolveRelease(fileService, A, r.projectVersion, accessToken);
+            } catch (error) {
+              return p(1, error.message || "无法读取工程发布记录");
+            }
+            // end
             const installedVersion = Number(A.appDeployStatus) === 1 ? A.projectVersion : null;
             if (r.expectedVersion !== undefined && r.expectedVersion !== installedVersion) return p(1, "运行版本已变化，请刷新后重试");
             A = {...A, projectVersion:releaseId, expectedVersion:installedVersion};

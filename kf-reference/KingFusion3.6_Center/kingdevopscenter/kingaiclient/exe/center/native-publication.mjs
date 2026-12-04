@@ -1,5 +1,7 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+// modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+// end
 import { join, posix } from 'node:path';
 import { atomicJson, ClientError, projectReleases, publish, publishedRelease, readJson, resourceKey, revisionKey, verifiedRelease } from '../src/project-store.mjs';
 
@@ -10,17 +12,33 @@ export function runtimeRoles(project) {
   }]};
 }
 
-export function createNativePublication({sdbRoot, solution, register, sources, groupName}) {
+// modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+export function createNativePublication({sdbRoot, solution, register, unregister, sources, groupName}) {
+// end
   if (!sdbRoot || !solution?.GUID || !solution.solutionName) throw Error('缺少 KF 工程目录或解决方案配置。');
   const inProgress = new Set();
   function marker(directory, releaseId) {
     return join(directory, 'native-publications', revisionKey(releaseId) + '.json');
   }
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  function withdrawalState(directory) {
+    const path = join(directory, 'native-withdrawal.json');
+    return existsSync(path) ? readJson(path) : {};
+  }
+  function eligible(store, tenant, id, directory) {
+    const {through} = withdrawalState(directory);
+    return projectReleases(store, tenant, id).filter(item => !through || item.publishedAt > through);
+  }
   function listed(store, tenant, id) {
     const {directory} = store.open(tenant, id);
-    return projectReleases(store, tenant, id).filter(item => existsSync(marker(directory, item.releaseId)));
+    return eligible(store, tenant, id, directory).flatMap(item => {
+      const receipt = marker(directory, item.releaseId);
+      if (!existsSync(receipt)) return [];
+      return [{...item, status: readJson(receipt).updated ? 'updated' : 'published'}];
+    });
   }
-  async function publishProject(store, actor, id, revision, build, reauthorize) {
+  async function publishProject(store, actor, id, revision, build, reauthorize, expectedReleaseId) {
+  // end
     const tenant = resourceKey(actor.tenant);
     resourceKey(id);
     const state = store.open(tenant, id);
@@ -29,7 +47,16 @@ export function createNativePublication({sdbRoot, solution, register, sources, g
     if (inProgress.has(key)) throw new ClientError(409, '工程正在发布，请稍后核对发布版本。');
     inProgress.add(key);
     try {
-      const previous = projectReleases(store, tenant, id).find(row => row.revision === revision);
+      // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+      if (withdrawalState(state.directory).pending) throw new ClientError(409, '撤销发布尚未完成，请先重试撤销。');
+      if (expectedReleaseId !== undefined) {
+        const latest = listed(store, tenant, id)[0];
+        if (!latest || latest.releaseId !== revisionKey(expectedReleaseId))
+          throw new ClientError(409, '发布版本已变化，请刷新工程列表。');
+        if (latest.revision === revision) throw new ClientError(409, '当前草稿已经发布。');
+      }
+      const previous = eligible(store, tenant, id, state.directory).find(row => row.revision === revision);
+      // end
       const descriptor = previous ?? await publish(store, tenant, id, revision, build, async (directory, draft) => {
         atomicJson(join(directory, 'authManager.json'), runtimeRoles(draft.project));
         const bindings = readJson(join(draft.draftPath, 'bindings.json'));
@@ -67,17 +94,45 @@ export function createNativePublication({sdbRoot, solution, register, sources, g
       };
       await register(actor, row);
       mkdirSync(join(state.directory, 'native-publications'), {recursive: true});
-      atomicJson(receipt, {projectId: id, releaseId: release.releaseId, revision, publishedAt: release.publishedAt});
+      // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+      atomicJson(receipt, {projectId: id, releaseId: release.releaseId, revision, updated: expectedReleaseId !== undefined, publishedAt: release.publishedAt});
+      // end
       return release;
     } finally { inProgress.delete(key); }
   }
   // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-  function nameLocked(store,tenant,id) {
-    if (inProgress.has(tenant + '/' + id)) return true;
-    const receipts = join(store.open(tenant,id).directory,'native-publications');
-    return existsSync(receipts) && readdirSync(receipts).some(name => /^[a-f0-9]{32}\.json$/.test(name));
+  // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+  async function withdraw(store, actor, id, revision, expectedReleaseId, reauthorize) {
+    const {tenant} = actor;
+    const state = store.open(tenant, id);
+    const key = tenant + '/' + id;
+    if (inProgress.has(key)) throw new ClientError(409, '工程发布操作正在进行，请稍后重试。');
+    if (state.deleted || state.project.lifecycle !== 'native' || state.revision !== revisionKey(revision))
+      throw new ClientError(409, '工程或草稿版本已变化。');
+    const latest = listed(store, tenant, id)[0];
+    if (!latest || latest.releaseId !== revisionKey(expectedReleaseId))
+      throw new ClientError(409, '发布版本已变化，请刷新工程列表。');
+    if (!unregister) throw new ClientError(503, 'KF 文件服务尚未配置撤销发布。');
+    inProgress.add(key);
+    try {
+      await reauthorize();
+      const path = join(state.directory, 'native-withdrawal.json');
+      const previous = withdrawalState(state.directory);
+      const versions = eligible(store, tenant, id, state.directory);
+      atomicJson(path, {...previous, pending: true});
+      // Revoke oldest first so a partial failure cannot promote an older release to latest.
+      for (const item of [...versions].reverse()) {
+        await unregister(actor, {projectId: id, projectVersion: item.releaseId});
+      }
+      atomicJson(path, {through: versions[0].publishedAt});
+      return {projectId: id, revision, withdrawnReleaseId: latest.releaseId};
+    } finally { inProgress.delete(key); }
   }
-  return {publish: publishProject, list: listed, nameLocked};
+  function nameLocked(store, tenant, id) {
+    return inProgress.has(tenant + '/' + id) || listed(store, tenant, id).length > 0;
+  }
+  return {publish: publishProject, withdraw, list: listed, nameLocked};
+  // end
   // end
 }
 
@@ -94,6 +149,23 @@ export function fileServerRegistration(origin) {
     };
     await post('publishProjectBegin', row);
     await post('publishProjectEnd', {projectId: row.projectId, projectVersion: row.projectVersion});
+  };
+}
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
+export function fileServerWithdrawal(origin) {
+  return async (actor, version) => {
+    const response = await fetch(new URL('/api/v1/deleteProject', origin), {
+      method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: {Authorization: 'Bearer ' + actor.token, 'Content-Type': 'application/json'},
+      body: JSON.stringify(version),
+    });
+    const result = await response.json();
+    // 20601 is PROJECT_NOT_EXITS on deleteProject, including a retry after a lost reply.
+    if (response.status === 400 && result.code === 20601) return;
+    if (!response.ok || result.code !== 0)
+      throw new ClientError(502, 'KF 文件服务未确认撤销发布，请重试。');
   };
 }
 // end

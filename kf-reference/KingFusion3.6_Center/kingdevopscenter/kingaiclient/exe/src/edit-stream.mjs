@@ -2,6 +2,9 @@
 // JSON clients keep their existing response. Only the terminal result authorizes an edit.
 // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
 import {ClientError} from './project-store.mjs';
+// modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+import {workspaceTaskId} from './edit-checkpoints.mjs';
+// end
 
 const activeEdits = new Map();
 const earlyStops = new Map();
@@ -36,7 +39,11 @@ export async function serveEdit(req, res, input, scope, json, generate) {
   const controller = new AbortController();
   let finish;
   const done = new Promise(resolve => { finish = resolve; });
-  const close = () => controller.abort(stopped());
+  // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+  const background = workspaceTaskId(input);
+  const close = () => { if (!background) controller.abort(stopped()); };
+  if (background) res.setHeader('X-KF-Edit-Task',background);
+  // end
   if (res.destroyed) return;
   if (id) activeEdits.set(key,{controller,done});
   res.once('close',close);
@@ -44,7 +51,11 @@ export async function serveEdit(req, res, input, scope, json, generate) {
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
     if (req.headers.accept === 'application/x-ndjson') {
       const includeActivity = input?.activityEvents === true;
-      return await sendEditStream(res, delta => generate(delta, controller.signal), includeActivity);
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+      return await sendEditStream(res, delta => generate(delta, controller.signal), includeActivity, input?.planEvents === true, input?.planPreviewEvents === true);
+      // end
+      // end
     }
     // end
     return json(res,await generate(undefined,controller.signal));
@@ -56,7 +67,12 @@ export async function serveEdit(req, res, input, scope, json, generate) {
 }
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
-export async function sendEditStream(res, generate, includeActivity = false) {
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+export async function sendEditStream(res, generate, includeActivity = false, includePlan = false, includePlanPreview = false) {
+  let draft = '';
+// end
+// end
 // end
   function send(record) {
     if (res.destroyed || res.writableEnded) return;
@@ -74,7 +90,40 @@ export async function sendEditStream(res, generate, includeActivity = false) {
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
     const result = await generate((delta, stage) => {
+      // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+      if (stage?.activity === 'files-completed') {
+        if (includeActivity) send({type:'activity',state:stage.activity,count:stage.count,total:stage.total});
+        return;
+      }
+      // end
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+      if (stage?.activity === 'plan-preview') {
+        if (includePlan && includePlanPreview && draft !== stage.message) {
+          draft = stage.message;
+          send({type:'plan-preview', message:draft});
+        }
+        return;
+      }
+      // end
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+      if (stage?.activity === 'plan') {
+        if (includePlan) send({type:'plan', message:stage.message});
+        return;
+      }
+      if (includePlan && stage?.file && ['create','patch'].includes(stage.operation)) {
+        send({type:'stage', file:stage.file, operation:stage.operation, progress:stage.progress});
+        return;
+      }
+      // end
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+      if (stage?.activity === 'repair') {
+        // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+        if (includeActivity) send({type:'activity',state:'repair',attempt:stage.attempt,reason:stage.reason,compact:stage.compact,previous:stage.previous});
+        // end
+        return;
+      }
       if (stage?.activity === 'processing') {
+// end
         if (includeActivity) {
           const operation = ['plan','answer','create','patch'].includes(stage.operation) ? stage.operation : undefined;
           send({type:'activity', state:'processing', operation});
@@ -88,7 +137,12 @@ export async function sendEditStream(res, generate, includeActivity = false) {
     send({type:'result', result});
   } catch (error) {
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-    send({type:'error', status:error.status, message:error.message || '模型回复中断。'});
+// modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+    // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
+    send({type:'error', status:error.status, ...(error.repairExhausted && {repairExhausted:true}),
+      checkpoint:error.checkpoint,attempts:error.attempts,message:error.message || '模型回复中断。'});
+    // end
+// end
   } finally { clearInterval(keepAlive); res.end(); }
   // end
 }

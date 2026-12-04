@@ -8,7 +8,17 @@ export function validDataReads(reads) {
 
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
 const alarmWords = /报警|告警|警报|预警|越限事件|异常事件|alarms?/iu;
-const visualTerms = /字号|字体|颜色|配色|样式|排版|间距|位置|宽度|高度|圆角|加粗|放大|缩小|居中|对齐|背景色|[红橙黄绿青蓝紫黑白灰棕金银]色|#[a-f0-9]{3,8}\b|font|style|color|spacing/iu;
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+const visualTerms = /字重|字号|字体|颜色|配色|样式|排版|间距|位置|宽度|高度|圆角|加粗|放大|缩小|居中|对齐|背景色|[红橙黄绿青蓝紫黑白灰棕金银]色|#[a-f0-9]{3,8}\b|font|style|color|spacing/iu;
+// Quoted old/new labels in a rename are display copy. Keep adjacent commands as data intent.
+function dataClauses(text) {
+  const literal = '[“「『"‘][^”」』"’\\n]{1,120}[”」』"’]';
+  const rename = '(?:改(?:为|成)|换(?:为|成)|修改为|更名为|重命名为|改名为|设为)';
+  const label = '(?:标题|文案|文字|标签|名称|按钮名)(?:文字|文本)?';
+  const displayCopy = new RegExp('(?:'+label+'\\s*(?:(?:从|由)?\\s*'+literal+')?|'+literal+')\\s*'+rename+'\\s*'+literal,'gu');
+  return text.replace(displayCopy,'文字样式').split(/[，,。；;\n]|并且|同时/u);
+}
+// end
 function presentationOnly(clause) {
   return visualTerms.test(clause) && !/(?:另外|同时|并|还要|再)?(?:接入|绑定|查询|查出|改用|订阅|接上|读取|增加|新增|添加|补上)(?!原有样式)/u.test(clause) &&
     !/(?:另|再|还|并)(?:显示|展示|查看|绘制)|趋势看|查看最近|拉取/iu.test(clause);
@@ -21,7 +31,9 @@ const alarmChoice = {kind:'choice', key:'本次要接入哪种报警？', option
 function requestedData(text,pointNames) {
   const reads=new Set(), windows=new Set();
   let alarmMention=false;
-  for (const clause of text.split(/[，,。；;\n]|并且|同时/u)) {
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+  for (const clause of dataClauses(text)) {
+  // end
     if (presentationOnly(clause) || /(?:保留|保持|维持|沿用原|不要|不(?:修改|调整|需要|动|改|加|接))/u.test(clause)) continue;
     const alarm=alarmWords.test(clause);
     const historical= /趋势|走势|曲线|时序|历史(?:点值|采样|数据|记录)|queryHistory|trend|history chart/iu.test(clause);
@@ -53,7 +65,9 @@ export function selectedReadContract(task, message, pointNames, history=[],decis
     d.kind==='choice' && d.key===alarmChoice.key && /(?:两种|两个|全部|都)(?:都)?(?:要|看|接|显示)/u.test(d.answer)
       ? '实时和历史报警' : d.answer);
   const customerText=[message,...answers].join('\n');
-  const clauses=customerText.split(/[，,。；;\n]|并且|同时/u).map(clause=>clause.trim()).filter(Boolean);
+// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
+  const clauses=dataClauses(customerText).map(clause=>clause.trim()).filter(Boolean);
+  // end
   const allPresentation = clauses.some(presentationOnly) && clauses.every(clause =>
     presentationOnly(clause) || /^(?:其余|其他)?(?:保留|维持|保持|不改|不动|不要动)/u.test(clause));
   if (allPresentation) return {reads:[]};

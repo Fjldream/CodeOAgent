@@ -7,6 +7,9 @@ const props = defineProps({
   // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
   emptyText: String,
   // end
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  selectionData: Array,
+  // end
   tableData: {
     type: Array,
     default: () => [],
@@ -129,10 +132,12 @@ watch(
 );
 
 watch(
-  () => props.tableData,
+  // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+  () => props.selectionData ?? props.tableData,
   () => {
     nextTick(() => {
-      const existingIds = new Set(props.tableData.map((item) => item[props.rowKey]));
+      const existingIds = new Set((props.selectionData ?? props.tableData).map(item => item[props.rowKey]));
+  // end
       for (const key of selectedMap.keys()) {
         if (!existingIds.has(key)) {
           selectedMap.delete(key);
@@ -147,14 +152,17 @@ watch(
   () => props.defaultSelect,
   () => {
     nextTick(async () => {
-      if (props.defaultSelect.length) {
-        for (const row of props.tableData) {
-          if (props.defaultSelect.includes(row[props.rowKey])) {
-            tableRef.value.toggleRowSelection(row, true);
-            selectedMap.set(row[props.rowKey], row);
-          }
-        }
+      // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+      if (!tableRef.value || !props.defaultSelect.length) return;
+      const initialIds = new Set(props.defaultSelect);
+      for (const row of props.selectionData ?? props.tableData) {
+        if (initialIds.has(row[props.rowKey])) selectedMap.set(row[props.rowKey], row);
       }
+      for (const row of displayTableData.value) {
+        if (initialIds.has(row[props.rowKey])) tableRef.value.toggleRowSelection(row, true);
+      }
+      emits('selectionChange', Array.from(selectedMap.values()));
+      // end
     });
   },
   { immediate: true },

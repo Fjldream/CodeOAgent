@@ -12,12 +12,14 @@
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端开发态与运行态源码同步 -->
 ## 智能客户端
 
+<!-- modified by jinlong.feng at 2026-12-04 开发系统与运维中心源码同步 -->
 | 环节 | 源码 | KF 安装位置或入口 |
 | --- | --- | --- |
 | 开发中心工作台 | [Vue 工作台](devFront/src/ai-client/) | 开发中心的智能客户端工程组 |
 | 开发态服务 | [工程、预览与发布](dev/ai-client/center/) | `KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe` |
 | 独立运行态 | [节点宿主与登录页](dev/ai-client/runtime/) | Center 和 Node 各自的 `kingexedb/kingaiclient/exe` |
-| 运维中心 | [完整前端](front/) · [构建说明](front/RECOVERY.md) | 选择节点、实例和版本，打开已部署 App |
+| 运维中心 | [完整前端](front/) · [构建说明](front/RECOVERY.md) | 选择节点和实例，部署最新发布内容，从节点端口打开运行中的 App |
+<!-- end -->
 
 两端的组装命令见 [智能客户端说明](dev/ai-client/README.md)。配套网关、运维服务、数据连接器和节点代理按原层级收录在 [Center](kf-reference/KingFusion3.6_Center/) 和 [Node](kf-reference/KingFusion3.6_Node/)。
 <!-- end -->
@@ -43,6 +45,10 @@ npm run dev
 运行前将两处配置指向同一个有权访问的 KF Center。助手默认监听 `127.0.0.1:43170`，开发中心默认监听 `127.0.0.1:5175`。模型默认关闭，模型和 KF 凭据由部署者在本地提供。
 
 ## 验证与阅读
+
+<!-- modified by jinlong.feng at 2026-12-04 开发系统与运维中心源码同步 -->
+维护推送和合并时，从[服务范围、文件清单与 KF 合并步骤](docs/KF_SOURCE_SYNC_AND_MERGE.md)开始。
+<!-- end -->
 
 - 在 `dev/agent` 执行 `npm test`，运行本地服务、权限、脚本与源码样本回归。
 - 完整的原生属性面板与运维权限回归还会读取同版 KF Center 的三个原文件。请在本机的 `kf-reference/KingFusion3.6_Center/kingdevopscenter/` 下按安装路径提供 `kingclient/exe/public/javascripts/Common/Global/kmui_zh_resource.js`、`kingopsserver/exe/lib/services/redundancy/constants.js` 和同目录的 `errors.js`。`node --test scripts/kf-operations-permissions.test.cjs` 运行权限回归。
