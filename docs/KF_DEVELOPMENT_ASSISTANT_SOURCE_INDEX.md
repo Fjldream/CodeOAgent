@@ -1819,7 +1819,7 @@
 | [dev/agent/src/model-answer.ts](../dev/agent/src/model-answer.ts) | `30d00b5a89767dbf` |
 | [dev/agent/src/model-connection.ts](../dev/agent/src/model-connection.ts) | `1188cca3e4936aff` |
 | [dev/agent/src/next-step.ts](../dev/agent/src/next-step.ts) | `a9968417e85586cf` |
-| [dev/agent/src/opencode.ts](../dev/agent/src/opencode.ts) | `ec36227b78b827f5` |
+| [dev/agent/src/opencode.ts](../dev/agent/src/opencode.ts) | `752f31d051f16011` |
 | [dev/agent/src/page-trace.ts](../dev/agent/src/page-trace.ts) | `ad490599a50126a9` |
 | [dev/agent/src/physical-deletion.ts](../dev/agent/src/physical-deletion.ts) | `8b2d7cfded0ea140` |
 | [dev/agent/src/plan-background-turn.ts](../dev/agent/src/plan-background-turn.ts) | `95fb59e8da6d7f0b` |
@@ -1831,7 +1831,7 @@
 | [dev/agent/src/plan-technical-scope.ts](../dev/agent/src/plan-technical-scope.ts) | `f6e2e57fd2a7b365` |
 | [dev/agent/src/project-overview.ts](../dev/agent/src/project-overview.ts) | `3487bd4a9f42c27e` |
 | [dev/agent/src/quality-probe.ts](../dev/agent/src/quality-probe.ts) | `7476a9ecf6dbf5f0` |
-| [dev/agent/src/query-activity.ts](../dev/agent/src/query-activity.ts) | `9607d13a8e7773ec` |
+| [dev/agent/src/query-activity.ts](../dev/agent/src/query-activity.ts) | `db6de24f201eb8b7` |
 | [dev/agent/src/query-tools.ts](../dev/agent/src/query-tools.ts) | `c344666c50d6c8e1` |
 | [dev/agent/src/reference-names.ts](../dev/agent/src/reference-names.ts) | `89eb71f72962411b` |
 | [dev/agent/src/report-journal.ts](../dev/agent/src/report-journal.ts) | `cb9c83da93396867` |
@@ -1849,7 +1849,7 @@
 | [dev/agent/src/script-delivery.ts](../dev/agent/src/script-delivery.ts) | `8be6911664bd08f9` |
 | [dev/agent/src/script-variables.ts](../dev/agent/src/script-variables.ts) | `c6fdad57a3a4996a` |
 | [dev/agent/src/selected-script.ts](../dev/agent/src/selected-script.ts) | `9cc4f401b1608044` |
-| [dev/agent/src/server.ts](../dev/agent/src/server.ts) | `daaab2a4302c54e9` |
+| [dev/agent/src/server.ts](../dev/agent/src/server.ts) | `d0afc3c8595bd2e9` |
 | [dev/agent/src/shared.ts](../dev/agent/src/shared.ts) | `40bfd1a0dd1ad0d4` |
 | [dev/agent/src/skills.ts](../dev/agent/src/skills.ts) | `4dca15f12356113f` |
 | [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `5325314bf9804513` |
@@ -1870,7 +1870,7 @@
 | [dev/agent/runtime-observer/worker.js](../dev/agent/runtime-observer/worker.js) | `f1bc05873aea2396` |
 | [devFront/src/assistant/AssistantCodeBlock.vue](../devFront/src/assistant/AssistantCodeBlock.vue) | `56ef9b2e179eb789` |
 | [devFront/src/assistant/AssistantItemMenu.vue](../devFront/src/assistant/AssistantItemMenu.vue) | `6ff049fa1d8ad3f3` |
-| [devFront/src/assistant/AssistantPanel.vue](../devFront/src/assistant/AssistantPanel.vue) | `ded1e86a84eb233a` |
+| [devFront/src/assistant/AssistantPanel.vue](../devFront/src/assistant/AssistantPanel.vue) | `29347de540bcb2d1` |
 | [devFront/src/assistant/AssistantReply.vue](../devFront/src/assistant/AssistantReply.vue) | `7646e5e0ba739e91` |
 | [devFront/src/assistant/AssistantSidebar.vue](../devFront/src/assistant/AssistantSidebar.vue) | `b3edcdc50bc59d87` |
 | [devFront/src/assistant/CalcCapture.vue](../devFront/src/assistant/CalcCapture.vue) | `0c3d3da2836cc972` |
@@ -1878,7 +1878,7 @@
 | [devFront/src/assistant/HandoffProjectPicker.vue](../devFront/src/assistant/HandoffProjectPicker.vue) | `707e81036ff213ba` |
 | [devFront/src/assistant/PlanGoal.vue](../devFront/src/assistant/PlanGoal.vue) | `dfd46b576f9a161b` |
 | [devFront/src/assistant/PlanHandoff.vue](../devFront/src/assistant/PlanHandoff.vue) | `45d13dc97b160b6e` |
-| [devFront/src/assistant/QueryActivity.vue](../devFront/src/assistant/QueryActivity.vue) | `9a994b88fc38af24` |
+| [devFront/src/assistant/QueryActivity.vue](../devFront/src/assistant/QueryActivity.vue) | `532433f349d7bb1f` |
 | [devFront/src/assistant/ReportCapture.vue](../devFront/src/assistant/ReportCapture.vue) | `fac4a84d64aad1d2` |
 | [devFront/src/assistant/SceneCapture.vue](../devFront/src/assistant/SceneCapture.vue) | `f16fef2888bb4e4f` |
 | [devFront/src/assistant/TurnNavigator.vue](../devFront/src/assistant/TurnNavigator.vue) | `49d2f985d2456890` |
@@ -1930,12 +1930,13 @@
 | [dev/agent/test/editor-usage.test.ts](../dev/agent/test/editor-usage.test.ts) | `6c7c4838b9ea2381` |
 | [dev/agent/test/engineering-calculation.test.ts](../dev/agent/test/engineering-calculation.test.ts) | `881e6cc6e8c12f19` |
 | [dev/agent/test/engineering-query.test.ts](../dev/agent/test/engineering-query.test.ts) | `2644eae97f79784a` |
-| [dev/agent/test/engineering-read-recovery.test.ts](../dev/agent/test/engineering-read-recovery.test.ts) | `5463bc5e541ce8e7` |
+| [dev/agent/test/engineering-read-recovery.test.ts](../dev/agent/test/engineering-read-recovery.test.ts) | `b501b99be7516455` |
 | [dev/agent/test/engineering.test.ts](../dev/agent/test/engineering.test.ts) | `308d7be7e7bd5704` |
 | [dev/agent/test/field-evidence.test.ts](../dev/agent/test/field-evidence.test.ts) | `0827ea6504ed8548` |
 | [dev/agent/test/final-delivery.test.ts](../dev/agent/test/final-delivery.test.ts) | `6de56e715a3a3be8` |
 | [dev/agent/test/formula.test.ts](../dev/agent/test/formula.test.ts) | `670e7733abb43645` |
 | [dev/agent/test/js-bindings.test.ts](../dev/agent/test/js-bindings.test.ts) | `49f534cbe1dd5b42` |
+| [dev/agent/test/live-reasoning.test.ts](../dev/agent/test/live-reasoning.test.ts) | `ef326adc7a0781c9` |
 | [dev/agent/test/memory-plan.test.ts](../dev/agent/test/memory-plan.test.ts) | `59b5c2fc5b65b2e2` |
 | [dev/agent/test/model-answer.test.ts](../dev/agent/test/model-answer.test.ts) | `9e329ca22317b407` |
 | [dev/agent/test/model-catalog.test.ts](../dev/agent/test/model-catalog.test.ts) | `9add373e7a2a0235` |

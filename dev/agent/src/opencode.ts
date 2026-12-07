@@ -91,6 +91,10 @@ import {toolActivity,type Track} from './query-activity.ts';
 // end
 // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
 export type ModelRun = {
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+  progress?: ReturnType<typeof import('./query-activity.ts').turnProgress>;
+  draftVersion?: number;
+// end
   // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
   providerToolReasoning?: Map<string,string>;
   standaloneScript?:import('./script-delivery.ts').ScriptDelivery;
@@ -332,7 +336,16 @@ export async function invokeQueryTool(run: ModelRun, name: QueryTool, args: Quer
 // modified by jinlong.feng at 2026-11-23 KF计算工程业务总览
   const inspect=()=>run.inspect(name,args);
 // modified by jinlong.feng at 2026-11-23 KF方案级业务总览
-  const lookup=Promise.resolve().then(()=>run.track && !['inspect_project_overview','inspect_solution_overview'].includes(name) ? run.track(toolActivity(name),inspect) : inspect());
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+  let label = toolActivity(name);
+  if (name === 'check_script_drafts') {
+    const version = run.standaloneScript && run.draftVersion ? run.draftVersion :
+      run.trace!.filter(entry => entry.tool === 'check_script_drafts').length;
+    run.draftVersion = version;
+    label = '校验第 ' + version + ' 版脚本';
+  }
+// end
+  const lookup=Promise.resolve().then(()=>run.track && !['inspect_project_overview','inspect_solution_overview'].includes(name) ? run.track(label,inspect) : inspect());
 // end
   // end
 // modified by jinlong.feng at 2026-11-25 计算取证分项与任务收尾
@@ -893,7 +906,10 @@ export async function relay(
   for (let attempt = 0; attempt < 2; attempt++) {
     const provider = await fetchRound();
     if (!provider.ok || !provider.body) throw new HttpError(502, '模型服务未能完成请求');
-    const round = await readProviderRound(provider.body);
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+    const round = await readProviderRound(provider.body, run.progress?.thinking);
+// end
+
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
 // modified by jinlong.feng at 2026-11-24 内存变量与脚本同轮交付
     if (jsonDrafting) {
@@ -973,7 +989,10 @@ export async function relay(
     messages[0].content+='\n本次取证结束，只返回最终文本。依据本轮已取得的资料交付；单个业务决定会改变算法时，返回 {"kind":"clarify_goal","question":"带具体选项的一个问题"}。用户允许模拟时可拟建内存量，不能把它说成现场输入。';
     const provider=await fetchRound(true);
     if (!provider.ok || !provider.body) throw new HttpError(502,'取证已完成，模型收尾请求未成功。');
-    const final=await readProviderRound(provider.body);
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+    const final = await readProviderRound(provider.body, run.progress?.thinking);
+// end
+
     if (!final.calls.length && final.text.trim() && !nativeCallMarkup.test(final.text)) {
       response.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});
       response.end(final.events.join('')+'data: [DONE]\n\n');
@@ -984,7 +1003,12 @@ export async function relay(
   run.toolProtocolStopped = true;
   throw new HttpError(422, '模型未能利用已有材料继续，已停止重复工具请求。');
 }
-export async function readProviderRound(body: ReadableStream<Uint8Array>) {
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+export async function readProviderRound(body: ReadableStream<Uint8Array>,
+  onThinking?: () => import('./query-activity.ts').FinishActivity) {
+  let finishThinking: import('./query-activity.ts').FinishActivity | undefined;
+  let thinkingObserved = false;
+// end
   const decoder = new TextDecoder();
   const reader = body.getReader();
   // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
@@ -1004,6 +1028,18 @@ export async function readProviderRound(body: ReadableStream<Uint8Array>) {
     for (const choice of event.choices ?? []) {
       const delta = choice.delta;
       if (!delta) continue;
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+      if (onThinking && !thinkingObserved && [delta.reasoning_content, delta.reasoning].some(
+        value => typeof value === 'string' && value.trim().length > 0)) {
+        thinkingObserved = true;
+        finishThinking = onThinking();
+      }
+      if (finishThinking && (delta.content || delta.tool_calls?.length)) {
+        finishThinking('done');
+        finishThinking = undefined;
+      }
+// end
+
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
       if ((choice.index ?? 0) === 0 && typeof delta.content === "string") text += delta.content;
       // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
@@ -1040,6 +1076,9 @@ export async function readProviderRound(body: ReadableStream<Uint8Array>) {
     // end
 // end
   } finally {
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+    finishThinking?.(finished ? 'done' : 'failed');
+// end
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }

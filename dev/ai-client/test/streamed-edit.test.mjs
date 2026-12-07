@@ -104,6 +104,10 @@ test('活动标记仅向声明支持的流客户端发送', async t => {
     for await (const part of req) raw += part;
     await sendEditStream(res, async notify => {
       notify('', {activity:'processing', operation:'plan', privateText:'不应下发'});
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+      notify('', {activity:'thinking', operation:'dialogue', privateText:'不应下发'});
+      notify('', {activity:'validate', operation:'patch', version:2, file, privateText:'不应下发'});
+// end
       return {message:'完成'};
     }, raw && JSON.parse(raw).activityEvents === true);
   });
@@ -111,7 +115,10 @@ test('活动标记仅向声明支持的流客户端发送', async t => {
   t.after(() => { server.closeAllConnections(); server.close(); });
   const events = [];
   await requestStreamedEdit(url, 'test', {file}, undefined, event => events.push(event));
-  assert.deepEqual(events, [{activity:'processing', operation:'plan'}]);
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+  assert.deepEqual(events, [{activity:'processing',operation:'plan'},
+    {activity:'thinking',operation:'dialogue'},{activity:'validate',operation:'patch',version:2,file}]);
+// end
   const legacy = await fetch(url);
   assert.deepEqual((await legacy.text()).trim().split('\n').map(JSON.parse),
     [{type:'result',result:{message:'完成'}}]);
@@ -160,7 +167,11 @@ test('同批切换文件及结束时交付最后一段流式代码，已显示�
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
 test('连续无效回包通过实际 NDJSON 通道传达修正原因、策略变化及继续操作', async t => {
   const {repairDocument,ModelDocumentError}=await import('../src/chat.mjs');
-  const server=createServer((_req,res)=>sendEditStream(res, notify=>repairDocument(async ()=>{
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+  const server=createServer((_req,res)=>sendEditStream(res, notify=>repairDocument(async request=>{
+    request.onThinking();
+    request.onValidate();
+    // end
     throw new ModelDocumentError('原文锚点重复');
   },{file,message:'调整间距'},notify),true));
   const url=await listen(server,0);
@@ -168,7 +179,12 @@ test('连续无效回包通过实际 NDJSON 通道传达修正原因、策略变
   const events=[];
   await assert.rejects(requestStreamedEdit(url,'test',{file},undefined,event=>events.push(event)),
     e=>e.name==='RepairExhausted' && /原稿已保留/.test(e.message));
-  assert.deepEqual(events.map(({activity,reason,attempt,compact})=>[activity,reason,attempt,compact]),
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+  assert.deepEqual(events.map(event => event.activity),
+    ['thinking','validate','repair','thinking','validate','repair','thinking','validate']);
+  assert.deepEqual(events.filter(event => event.activity === 'validate').map(event => event.version), [1,2,3]);
+  assert.deepEqual(events.filter(event => event.activity === 'repair').map(({activity,reason,attempt,compact})=>[activity,reason,attempt,compact]),
+  // end
     [['repair','原文锚点重复',2,false],['repair','原文锚点重复',3,true]]);
 });
 // end

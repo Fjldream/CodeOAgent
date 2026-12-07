@@ -325,6 +325,9 @@ async function generateCandidate(model,originalInput,project,onDelta,signal,chec
   if (intent.question && decisions.length && !input.workspace.repairFile) return intent.question;
   // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
   const context = {name:project.name,message:intent.goal || input.message,history:input.history,selection:input.selection,signal,configuredSources:savedSourceNames(project.bindings)};
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+  context.onThinking = () => onDelta?.('', {activity:'thinking'});
+// end
   context.onProcessing = operation => onDelta?.('', {activity:'processing', operation});
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
   if (onDelta) context.onPlanPreview = message => onDelta('', {activity:'plan-preview', message});
@@ -458,8 +461,14 @@ async function generateCandidate(model,originalInput,project,onDelta,signal,chec
   const storedPlan = saved?.plan ?? (repair && {intent:'edit',message:'修正组件',
     tasks:[{file:repair,kind:'patch',data:'none',points:[],instruction:input.message.slice(0,2400)}]});
   const retainedFiles = new Set();
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+  let previousPlan;
+// end
   const {rawPlan,plan} = storedPlan ? validatePlan(storedPlan) : await repairDocument(async request => {
-    const document = await model(request);
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+    const document = await model(previousPlan ? {...request,draftRepair:{document:previousPlan}} : request);
+    previousPlan = document;
+// end
     signal?.throwIfAborted();
     try {
       // A file listed in both keep and tasks may contain a region to preserve.
@@ -573,7 +582,16 @@ async function generateCandidate(model,originalInput,project,onDelta,signal,chec
     let visualSections;
     if (!selected && !creating && task.data === 'none' && task.sourceScope === 'presentation' && task.file.endsWith('.vue'))
       visualSections = await presentationSourceSections(task.file, source);
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+    let previousDocument, failedChanges;
     const writeOnce = async request => {
+      if (previousDocument) {
+        const draftRepair = failedChanges
+          ? {pending:failedChanges.map(({index,reason}) => ({change:previousDocument.changes[index],reason}))}
+          : {document:previousDocument};
+        request = {...request,draftRepair};
+      }
+// end
       begin();
       const sections = visualSections;
       // On repair, patch against the complete authoritative file, as with older plans.
@@ -595,13 +613,33 @@ async function generateCandidate(model,originalInput,project,onDelta,signal,chec
       signal?.throwIfAborted();
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
       if (!raw || raw.files) throw new ModelDocumentError('应返回当前文件的改动，不能附带其他文件。');
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+      if (failedChanges) {
+        if (!Array.isArray(raw.changes) || raw.changes.length !== failedChanges.length)
+          throw new ModelDocumentError('请按顺序修正上版的 ' + failedChanges.length + ' 项：' + failedChanges[0].reason);
+        const changes = previousDocument.changes.slice();
+        failedChanges.forEach(({index}, i) => {
+          const correction = raw.changes[i];
+          changes[index] = {...correction};
+          if (!Object.hasOwn(changes[index], 'after')) changes[index].after = previousDocument.changes[index]?.after;
+        });
+        raw = {...previousDocument,...raw,changes};
+        failedChanges = undefined;
+      }
+      previousDocument = raw;
+// end
       if (creating && typeof raw.source !== 'string') throw new ModelDocumentError('新文件缺少 source 源码字段。');
       if (!creating && !Array.isArray(raw.changes)) throw new ModelDocumentError('缺少 changes 数组，请用 before 和 after 描述本文件改动。');
       if (!creating && !raw.changes.length) throw new ModelDocumentError('changes 是空数组，尚未给出实际修改。');
 // end
       let updated;
       try { updated = creating ? raw.source : applyFragmentChanges(source,raw.changes); }
-      catch (error) { throw new ModelDocumentError(error.message); }
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+      catch (error) {
+        failedChanges = error.failedChanges;
+        throw new ModelDocumentError(error.message);
+      }
+// end
       if (!updated.trim() || updated === source || Buffer.byteLength(updated)>128000)
         throw new ModelDocumentError('文件没有可应用改动或超出单文件大小限制。');
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据

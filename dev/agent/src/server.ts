@@ -572,7 +572,9 @@ function summary(e: Evidence) {
 import {selectedHost, explainSelection} from './selected-script.ts';
 // end
 // modified by jinlong.feng at 2026-11-23 KF计算工程业务总览
-import {trackActivity,type Track} from './query-activity.ts';
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+import {trackActivity, turnProgress, type Track} from './query-activity.ts';
+// end
 // modified by jinlong.feng at 2026-11-23 KF方案级业务总览
 // modified by jinlong.feng at 2026-11-23 KF方案计算脚本衔接
 // modified by jinlong.feng at 2026-11-23 KF计算需求确认校验
@@ -702,7 +704,9 @@ async function execute(
   const settings = bound?.settings || null;
   // end
   const capability = randomBytes(32).toString('hex');
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
+  // modified by jinlong.feng at 2026-12-07 开发助手长对话中断修复
+  const signal = controller.signal;
+  // end
   let evidence: Evidence | null = null;
   // modified by jinlong.feng at 2026-11-20 KF助手模型统一答复
   let attemptedModel: ModelRun | undefined;
@@ -1984,6 +1988,9 @@ async function execute(
 // modified by jinlong.feng at 2026-11-25 方案层逐轮意图与取证
       inheritedAlarmPoint:Boolean(alarmTask && point),
       track,
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+      progress: turnProgress(event => { if (!signal.aborted) store.event(id, event); }),
+// end
 // end
 // end
 // end
@@ -3319,6 +3326,11 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
           properties:{name:{type:'string'},input:{type:'object',description:'直接传给脚本 InParam 的业务对象。传输层的 RequestType、RequestID、InParam 外包装由服务生成。'},expected:{type:'object',description:'脚本输出的 OutParam 对象，不能含额外响应包装。'},dynamic:{type:'boolean'}}}})}};
       const diagnostics:string[][]=[];
       const result=await completeScriptDelivery(spec,async feedback=>{
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+        if (feedback) run.progress?.revision('第 ' + run.draftVersion + ' 版退回重写', feedback.issues);
+        run.draftVersion = (run.draftVersion ?? 0) + 1;
+// end
+
 // modified by jinlong.feng at 2026-11-27 工程变量脚本按需交付
         if (!feedback && spec.bodyOnly && spec.returnField && scriptVariables.length===1) {
           const field=spec.returnField;
@@ -3377,9 +3389,16 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
           return {bodyMatches:true,covered:spec.items.map(()=>true),issues:[]};
 
 // end
-        const verdict=await planningJson(settings!,signal,exampleReviewInstruction,{...materials,answer:candidate,allowNotesRepair});
+        // modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+        const verdict = await track('复核第 ' + run.draftVersion + ' 版脚本的交付内容', () =>
+          planningJson(settings!, signal, exampleReviewInstruction, {...materials,answer:candidate,allowNotesRepair}));
+// end
         return verdict??{};
       },async (body,call,issues)=>{
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+        if (issues?.length) run.progress?.revision('第 ' + run.draftVersion + ' 版仅修订说明', issues);
+// end
+
         const result=await planningJson(settings!,signal,
           '你正在完成 KF 用户要求的配套操作。checkedBody 和 call 是将要原样展示给用户的已核对成品。围绕这份真实正文写简明中文，最多一小段或几个必要步骤，仅返回 {"notes":"..."}。'+
           '如果成品本身已经覆盖问题，可以返回空 notes。使用成品里看得见的变量名、间隔和菜单；不要增加代码或复述整个 HTTP 报文，不要提工具字段、原始草稿或占位绑定。'+
@@ -3537,6 +3556,9 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
     if(rejected() && canUseTool(run,'check_script_drafts') && run.requests<7){
       // modified by jinlong.feng at 2026-11-25 多项交付与接口补查
       const diagnostics=(run.observations.check_script_drafts as {diagnostics?:{errors:string[]}[]}).diagnostics;
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+      run.progress?.revision('第 ' + run.draftVersion + ' 版退回重写', diagnostics?.flatMap(item => item.errors) ?? []);
+// end
       const missingContract=diagnostics?.some(item=>item.errors.some(error=>
         /未找到声明|本地声明或 KC 登记|脚本入口参数数量|需要接收结果的数组|参需要回调函数/.test(error)));
       if (missingContract && canUseTool(run,'lookup_calc_runtime')) {

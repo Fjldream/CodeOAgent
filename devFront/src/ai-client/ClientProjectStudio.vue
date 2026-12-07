@@ -17,7 +17,9 @@ import { browserHistory, withProjectHistory } from './studio-history-store.js';
 // end
 // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
 // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-import { attemptEvidence, canResumeTurn, runStudioReply } from './studio-chat-progress.js';
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+import { attemptEvidence, canResumeTurn, liveStudioPhase, runStudioReply } from './studio-chat-progress.js';
+// end
 // end
 // end
 // end
@@ -985,8 +987,15 @@ async function send(option, resume) {
       // end
       function onDelta(preview) {
         // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
         if (signal.aborted) return;
+        if (preview.activity === 'thinking') {
+          answer[liveStudioPhase] = '模型正在思考';
+          return;
+        }
+        if (preview.activity !== 'task-link') delete answer[liveStudioPhase];
         // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+// end
         if (preview.activity === 'task-link') {
           canDetach.value = preview.supported;
           if (!preview.supported) {
@@ -1027,6 +1036,16 @@ async function send(option, resume) {
         }
         // end
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+        if (preview.activity === 'validate') {
+          const subject = {brief:'需求说明',plan:'修改计划',answer:'答复'}[preview.operation] || '文件草稿';
+          showPhase('校验' + subject, preview.file);
+          persistProgress();
+          return;
+        }
+// end
+// end
         if (preview.activity === 'repair') {
           // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
           delete answer.planDraft;
@@ -1035,8 +1054,14 @@ async function send(option, resume) {
           // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
           // modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
           correctingPlan = preview.previous?.stage === 'plan';
-          step((correctingPlan ? '重新规划修改范围' : '自动修正')+' · 第 '+preview.attempt+' 次尝试',
-            [correctingPlan ? undefined : preview.previous?.file,preview.reason,attemptEvidence(preview.previous)].filter(Boolean).join(' · '));
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+          const subject = correctingPlan ? '修改计划' : '改稿';
+          step(subject + '第 ' + (preview.attempt - 1) + ' 版校验未通过，修正第 ' + preview.attempt + ' 版',
+            [preview.previous?.file,preview.reason,attemptEvidence(preview.previous)].filter(Boolean).join(' · '), 'failed');
+// end
+          persistProgress();
+// end
           // end
           // end
           // end
@@ -1276,7 +1301,9 @@ async function send(option, resume) {
       // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
       if (reply.workspaceResult) {
         // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
-        step('运行候选画面交付检查');
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+        step('校验第 1 版候选画面');
+// end
         // end
         const {reviewDelivery} = await import('./delivery-review.js');
         // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
@@ -1294,8 +1321,10 @@ async function send(option, resume) {
           }
           for (const target of targets) {
             checkCurrent();
-            step('按检查结果修正组件',target);
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
             const feedback = report.findings.filter(item=>item.file===target).map(describe).join('\n');
+            step('第 1 版候选画面退回修订',feedback,'failed');
+// end
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
             // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
             // The candidate may have added a guarded v-if branch before the old leaf.
@@ -1316,7 +1345,9 @@ async function send(option, resume) {
             edits[target] = candidate[target] = fix.source;
           }
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
-          step('重新检查修正后的候选画面');
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+          step('校验第 2 版候选画面');
+// end
           report = await review();
 // end
           if (report.findings.length) throw Error(report.findings.map(describe).join('\n')+' 原稿已保留。');

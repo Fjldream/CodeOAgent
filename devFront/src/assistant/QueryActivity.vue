@@ -7,6 +7,10 @@ import { ArrowRight, Check, Loading, Warning } from '@element-plus/icons-vue';
 const props = defineProps({
   steps: { type: Array, required: true },
   status: String,
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+  showLiveSteps: Boolean,
+// end
+
   created: String,
   completedAt: Number,
   clockOffset: { type: Number, default: 0 },
@@ -22,7 +26,9 @@ const active = computed(() => props.status === 'active');
 const expanded = ref(false);
 const now = ref(Date.now());
 watch(active, (isActive, previous, onCleanup) => {
-  expanded.value = false;
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+  if (isActive || !previous || !props.showLiveSteps) expanded.value = isActive && props.showLiveSteps;
+// end
   if (!isActive) return;
   now.value = Date.now();
   const timer = setInterval(() => { now.value = Date.now(); }, 1000);
@@ -39,7 +45,11 @@ const duration = computed(() => elapsed(active.value ? now.value + props.clockOf
 const phase = computed(() => {
   if (active.value) {
     const running = props.steps.find(step => step.state === 'running');
-    if (running) return '正在' + running.label;
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+    if (running) return running.label === '模型正在思考' ? running.label : '正在' + running.label;
+    const latest = props.steps.at(-1);
+    if (props.showLiveSteps && latest?.state === 'failed' && latest.detail) return latest.label;
+// end
     if (props.steps.length && props.progress === '正在核对本轮入口') return '正在处理回复';
     return props.progress || '正在处理回复';
   }
@@ -83,10 +93,9 @@ const phase = computed(() => {
           aria-hidden="true"
         />
         <Warning v-else aria-hidden="true" />
-        <span
-          >{{ active && step.state === 'running' ? '正在' : ''
-          }}{{ step.label }}</span
-        >
+        <!-- modified by jinlong.feng at 2026-12-07 开发助手实时处理状态 -->
+        <span>{{ active && step.state === 'running' && step.label !== '模型正在思考' ? '正在' : '' }}{{ step.label }}</span>
+        <!-- end -->
         <small v-if="step.detail">{{ step.detail }}</small>
         <small v-else-if="step.state === 'failed'">未成功</small>
         <small v-else-if="!active && step.state === 'running'">已中断</small>

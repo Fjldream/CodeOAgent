@@ -293,9 +293,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/chat.mjs",
-      "sha256": "927db89559c06457251f570b59cbad7879ef376d308c3544c1a0a3c94d64ea79",
+      "sha256": "ea7e1ce2fc511ba93ef6b17db4b95d5d6a72b1de292375970b835d3f847a0235",
       "sourcePath": "dev/ai-client/src/chat.mjs",
-      "sourceSha256": "927db89559c06457251f570b59cbad7879ef376d308c3544c1a0a3c94d64ea79"
+      "sourceSha256": "ea7e1ce2fc511ba93ef6b17db4b95d5d6a72b1de292375970b835d3f847a0235"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/document-sdk.js",
@@ -305,9 +305,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/edit-checkpoints.mjs",
-      "sha256": "960a65aa10b0df8da2c41b6b6581693f6f2957d73198373b649400f80fe9cf0a",
+      "sha256": "5c39af873f9d20a0487fd200a3ed2cbe4edc07d52de7e24ca9b32f853089ac2c",
       "sourcePath": "dev/ai-client/src/edit-checkpoints.mjs",
-      "sourceSha256": "960a65aa10b0df8da2c41b6b6581693f6f2957d73198373b649400f80fe9cf0a"
+      "sourceSha256": "5c39af873f9d20a0487fd200a3ed2cbe4edc07d52de7e24ca9b32f853089ac2c"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/edit-clarification.mjs",
@@ -317,9 +317,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/edit-stream.mjs",
-      "sha256": "9f87c6b980112f17948e828a180b2e302bfd15e69a1f472cf8b4bb7299304ac3",
+      "sha256": "8c503d7b5a693a8ddff543b866ccfdca637535dd6b506b6423c1017c31492dfc",
       "sourcePath": "dev/ai-client/src/edit-stream.mjs",
-      "sourceSha256": "9f87c6b980112f17948e828a180b2e302bfd15e69a1f472cf8b4bb7299304ac3"
+      "sourceSha256": "8c503d7b5a693a8ddff543b866ccfdca637535dd6b506b6423c1017c31492dfc"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/history-edit.mjs",
@@ -344,6 +344,12 @@
       "sha256": "81b7e4ff3419fc258f3e03eb7a3316c8f41b4118f890770bfc6ebe9d2fcf8f22",
       "sourcePath": "dev/ai-client/src/model-catalog.mjs",
       "sourceSha256": "81b7e4ff3419fc258f3e03eb7a3316c8f41b4118f890770bfc6ebe9d2fcf8f22"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/model-progress.mjs",
+      "sha256": "4d0c1ae7761e261d3d70092aad6086949441532b2640cbd46446f86aac2058e6",
+      "sourcePath": "dev/ai-client/src/model-progress.mjs",
+      "sourceSha256": "4d0c1ae7761e261d3d70092aad6086949441532b2640cbd46446f86aac2058e6"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/model-provider.mjs",
@@ -467,15 +473,15 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/studio-dialogue.mjs",
-      "sha256": "47c33188d2ae7c849e5fa787122ca5602be1c2197380c0d37e3b9848e3fc0f95",
+      "sha256": "8724b9b34fe0e2758e1d8805b208800a42dc1f34dc2f025b063788faf86d5b3b",
       "sourcePath": "dev/ai-client/src/studio-dialogue.mjs",
-      "sourceSha256": "47c33188d2ae7c849e5fa787122ca5602be1c2197380c0d37e3b9848e3fc0f95"
+      "sourceSha256": "8724b9b34fe0e2758e1d8805b208800a42dc1f34dc2f025b063788faf86d5b3b"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/studio-source-reads.mjs",
-      "sha256": "2037ee31a684bd10c4946480b082db993dee73117267a6274397eb134c5c4c96",
+      "sha256": "3dcf31724116c17ea9fec178e3595f3764e52d8ef977f03d792e643b726be896",
       "sourcePath": "dev/ai-client/src/studio-source-reads.mjs",
-      "sourceSha256": "2037ee31a684bd10c4946480b082db993dee73117267a6274397eb134c5c4c96"
+      "sourceSha256": "3dcf31724116c17ea9fec178e3595f3764e52d8ef977f03d792e643b726be896"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/variable-sdk.js",
@@ -485,9 +491,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/workspace-edit.mjs",
-      "sha256": "d4962313896264d6e9a6e9a4cc9f210028c96086ba154773045ed9ce539db05c",
+      "sha256": "d0e641ace4e876ae8dfe37202be3e71f70700e777ab3f9f0947c763e3de4104a",
       "sourcePath": "dev/ai-client/src/workspace-edit.mjs",
-      "sourceSha256": "d4962313896264d6e9a6e9a4cc9f210028c96086ba154773045ed9ce539db05c"
+      "sourceSha256": "d0e641ace4e876ae8dfe37202be3e71f70700e777ab3f9f0947c763e3de4104a"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/template/index.html",

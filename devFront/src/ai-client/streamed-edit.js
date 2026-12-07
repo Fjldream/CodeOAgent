@@ -145,6 +145,18 @@ async function readEditStream(url, token, data, signal, onDelta) {
     // end
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+    if (event.type === 'activity' && event.state === 'thinking') {
+      onDelta?.({activity:'thinking', operation:event.operation});
+      return;
+    }
+    if (event.type === 'activity' && event.state === 'validate') {
+      flushPreview();
+      if (Number.isSafeInteger(event.version) && event.version > 0)
+        onDelta?.({activity:'validate', version:event.version, operation:event.operation, file:event.file});
+      return;
+    }
+// end
     if (event.type === 'activity' && event.state === 'repair') {
       flushPreview();
       // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断

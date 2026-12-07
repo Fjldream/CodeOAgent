@@ -21,7 +21,10 @@ import {attemptEvidence,canResumeTurn} from '../ai-client/studio-chat-progress.j
 import AssistantCodeBlock from '../assistant/AssistantCodeBlock.vue';
 // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
 import QueryActivity from '../assistant/QueryActivity.vue';
+import { liveStudioPhase } from '../ai-client/studio-chat-progress.js';
+// end
 import ReferencePicture from '../ai-client/ReferencePicture.vue';
 // end
 // end
@@ -61,6 +64,9 @@ function activityTitle(turn, phase) {
   // end
   const current = turn.steps.at(-1);
   if (turn.status === 'active') {
+    // modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+    if (turn[liveStudioPhase]) return turn[liveStudioPhase];
+    // end
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
     if (current?.label === '准备工程上下文' || current?.label === '核对工程草稿') return '正在核对本轮需求和工程草稿';
     // end
@@ -277,7 +283,8 @@ function readerClosed() {
 <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈 -->
         <!-- modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态 -->
-        <QueryActivity v-if="turn.steps" :steps="turn.steps" :status="turn.status" :created="turn.created"
+        <!-- modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态 -->
+        <QueryActivity show-live-steps v-if="turn.steps" :steps="turn.steps" :status="turn.status" :created="turn.created"
           :completed-at="turn.completedAt" :has-details="applied(turn)" :class="{'turn-failed': turn.status === 'failed'}">
           <template #summary="{active,phase,duration}">
             <span v-if="phase" aria-live="polite">{{ activityTitle(turn, phase) }}</span>
@@ -310,6 +317,7 @@ function readerClosed() {
             </div>
           </template>
         </QueryActivity>
+        <!-- end -->
         <!-- end -->
         <!-- end -->
       </template>

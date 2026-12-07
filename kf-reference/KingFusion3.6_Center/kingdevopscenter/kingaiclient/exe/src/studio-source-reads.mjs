@@ -24,9 +24,17 @@ export function studioSourceReads(previous = []) {
     const key = file + '@' + version;
     const meta = {file, version, length:source.length};
     const match = query === undefined ? offset : source.indexOf(query, offset);
-    if (match < 0) return {...meta, found:false};
-    if (query !== undefined) meta.matchOffset = match;
-    let start = Math.min(source.length, Math.max(offset, match - Math.floor(limit / 4)));
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+    // If the complete file fits in the initial read, include it even on a search miss.
+    const wholeFile = offset === 0 && source.length <= Math.min(2000, limit);
+    if (match < 0) {
+      if (!wholeFile) return {...meta, found:false};
+      meta.found = false;
+    } else if (query !== undefined) {
+      meta.matchOffset = match;
+    }
+    let start = wholeFile ? 0 : Math.min(source.length, Math.max(offset, match - Math.floor(limit / 4)));
+// end
     let end = Math.min(source.length, start + limit);
     const ranges = receipts.get(key) || [];
     if (!reread) {

@@ -1,4 +1,7 @@
 // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+import { writeModelProgressPlugin } from './model-progress.mjs';
+// end
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
@@ -45,7 +48,9 @@ const tools = [
 // end
   {
     name: 'read_project',
-    description: '列出当前工程源码和已绑定变量，或分段读取一个文件；候选稿生成后可选 candidate 核实结果。',
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+    description: '列出工程文件，或读取指定文件。首次从头读取短文件时，即使 query 没有命中，也会附全文。返回 source 且 nextOffset 为 null 并从 0 开始时，直接用已有全文继续。长文件可按位置或关键字分段读取。',
+// end
     inputSchema: schema({
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
       summary,
@@ -333,7 +338,15 @@ export async function runOpenCodeDialogue({binary, env, idleTimeoutMs}, request)
       tool_call: true,
       ...(referenceImage && {attachment: true, modalities: {input: ['text', 'image'], output: ['text']}})
     };
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+    const progressPlugin = join(temporary, 'progress.mjs');
+    await writeModelProgressPlugin(progressPlugin, false);
+// end
     const settings = {
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+      plugin: [progressPlugin],
+// end
+
       model,
       small_model: model,
       share: 'disabled',
@@ -416,6 +429,9 @@ export async function runOpenCodeDialogue({binary, env, idleTimeoutMs}, request)
     resetTimer();
     let message = '',
       failed = false;
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+    let thinking = false;
+// end
     for await (const line of createInterface({input: child.stdout})) {
       let event;
       try {
@@ -423,6 +439,13 @@ export async function runOpenCodeDialogue({binary, env, idleTimeoutMs}, request)
       } catch {
         continue;
       }
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+      if (event.type === 'kf_reasoning_progress' && !thinking) {
+        thinking = true;
+        onDelta?.('', {activity:'thinking', operation:'dialogue'});
+      }
+      if (event.type === 'step_start' || event.type === 'step_finish') thinking = false;
+// end
       resetTimer();
       if (!session && /^ses_[A-Za-z0-9]+$/.test(event.sessionID || '')) {
         session = event.sessionID;

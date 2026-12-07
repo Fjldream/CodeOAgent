@@ -10,6 +10,23 @@ export type Activity = {
   // end
   detail?: string;
 };
+// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
+export type FinishActivity = (state: Activity['state']) => void;
+export function turnProgress(record: (event: Activity) => void) {
+  return {
+    thinking(): FinishActivity {
+      const event = { type: 'activity' as const, step: randomUUID(), label: '模型正在思考', startedAt: Date.now() };
+      record({ ...event, state: 'running' });
+      return state => record({ ...event, state });
+    },
+    revision(label: string, reasons: string[]) {
+      const detail = [...new Set(reasons.filter(reason => typeof reason === 'string')
+        .map(reason => reason.replace(/\s+/gu, ' ').trim()).filter(Boolean))].join('；').slice(0, 600);
+      record({ type: 'activity', step: randomUUID(), label, detail, startedAt: Date.now(), state: 'failed' });
+    },
+  };
+}
+// end
 export type Track = <T>(
   label: string,
   work: () => Promise<T>,

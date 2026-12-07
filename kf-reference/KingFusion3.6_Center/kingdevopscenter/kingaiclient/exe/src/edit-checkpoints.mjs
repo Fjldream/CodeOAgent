@@ -40,7 +40,9 @@ async function observeTask(folder, id, base, receive, signal, generate) {
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
       if (['edit-announcement','plan','files-completed'].includes(stage?.activity)) task.replay.set(stage.activity,stage);
       // end
-      if (stage?.file && stage.operation) task.replay.set('file',stage);
+      // modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+      if (stage?.file && stage.operation && !stage.activity) task.replay.set('file',stage);
+      // end
       for (const listener of task.listeners) listener(delta,stage);
     };
     task.done = (async () => {

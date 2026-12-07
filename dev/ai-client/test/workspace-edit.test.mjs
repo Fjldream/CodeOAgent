@@ -414,3 +414,57 @@ test('已有页面的视觉改稿省略大段脚本，可按需补读，最终�
   }
 });
 // end
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+test('沿用上一版候选计划和文件，无法定位的替换仅需补定位文字', async () => {
+  const previousPlan = {...plan,tasks:[task(added,'create'), {...task(card,'patch'),data:false},task(entry,'patch')]};
+  let plans = 0, patches = 0, created = 0;
+  const response = await call(async request => {
+    if (request.stage === 'plan') {
+      if (++plans === 1) return previousPlan;
+      assert.deepEqual(request.draftRepair.document, previousPlan);
+      return {...previousPlan,tasks:plan.tasks};
+    }
+    if (request.stage === 'create') {
+      created++;
+      return {source:'<template>交接页</template>'};
+    }
+    if (request.file === entry) return {changes:[{before:'<Status/>',after:'<Brief/><Status/>'}]};
+    if (++patches === 1) return {changes:[
+      {before:'原标题',after:'设备状态'},
+      {before:'不存在的备注',after:'新备注'}
+    ]};
+    assert.match(request.draftRepair.pending[0].reason,/未找到/);
+    assert.equal(request.draftRepair.pending.length,1);
+    assert.equal(request.draftRepair.pending[0].change.after,'新备注');
+    return {changes:[{before:'未保存备注'}]};
+  });
+  assert.equal(response.updated[card],'<p>设备状态</p><!--新备注-->');
+  assert.equal(response.files[added],'<template>交接页</template>');
+  assert.deepEqual([plans,patches,created],[2,2,1]);
+  assert.equal(input.workspace.overrides[card],'<p>原标题</p><!--未保存备注-->');
+});
+// end
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+test('多处定位失败逐版收窄，最后一版沿用先前两版已核对的改动',async () => {
+  let attempts = 0;
+  const response = await call(async request => {
+    if (request.stage === 'plan') return {intent:'edit',message:'修订卡片',tasks:[task(card,'patch')]};
+    attempts++;
+    if (attempts === 1) return {changes:[
+      {before:'原标题',after:'已完成标题'},
+      {before:'错误备注',after:'已完成备注'},
+      {before:'错误的开始标签',after:'<section>'}
+    ]};
+    if (attempts === 2) {
+      assert.equal(request.draftRepair.pending.length,2);
+      return {changes:[{before:'未保存备注'},{before:'仍然不存在'}]};
+    }
+    assert.deepEqual(request.draftRepair.pending.map(row=>row.change),[
+      {before:'仍然不存在',after:'<section>'}
+    ]);
+    return {changes:[{before:'<p>',after:'<p class="checked">'}]};
+  });
+  assert.equal(response.updated[card],'<p class="checked">已完成标题</p><!--已完成备注-->');
+  assert.equal(attempts,3);
+});
+// end

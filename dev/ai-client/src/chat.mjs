@@ -1,6 +1,9 @@
 // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
 // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
 // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+import { writeModelProgressPlugin } from './model-progress.mjs';
+// end
 import {runOpenCodeDialogue} from './studio-dialogue.mjs';
 // end
 // modified by jinlong.feng at 2026-12-04 智能客户端通用KF默认视觉
@@ -29,7 +32,15 @@ export async function repairDocument(run, request, notify) {
   let next = request;
   for (;;) {
     request.signal?.throwIfAborted();
-    try { return await run(next); }
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+    try {
+      const version = failures.length + 1;
+      return await run({...next,
+        onThinking: () => notify?.('', {activity:'thinking', operation:request.stage}),
+        onValidate: () => notify?.('', {activity:'validate', operation:request.stage, file:request.file, version}),
+      });
+    }
+// end
     catch (error) {
       request.signal?.throwIfAborted();
       // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
@@ -77,6 +88,23 @@ export async function repairDocument(run, request, notify) {
 }
 
 // end
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+function locateChange(source, change) {
+  if (typeof change?.before !== 'string' || !change.before || typeof change.after !== 'string') throw Error('改稿格式无效。');
+  const start = source.indexOf(change.before);
+  if (start < 0) throw Error('改稿原文无法唯一定位：起始文字未找到。');
+  if (source.indexOf(change.before,start+1) >= 0) throw Error('改稿原文无法唯一定位：起始文字重复。');
+  let end = start + change.before.length;
+  if (change.through !== undefined) {
+    if (typeof change.through !== 'string' || !change.through) throw Error('改稿格式无效。');
+    const last = source.indexOf(change.through,end);
+    if (last < 0) throw Error('改稿原文无法唯一定位：结束文字未找到。');
+    if (source.indexOf(change.through,last + 1) >= 0) throw Error('改稿原文无法唯一定位：结束文字重复。');
+    end = last + change.through.length;
+  }
+  return {start,end,after:change.after};
+}
+// end
 // Only complete responses with an unusable document are eligible for a file-level retry.
 export class ModelDocumentError extends ClientError {
   constructor(message) { super(502, message); }
@@ -102,26 +130,35 @@ export function applyFragmentChanges(source, changes) {
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
   if (!Array.isArray(changes)) throw Error('改稿项无效。');
   // end
-  const replacements = changes.map(change => {
-    if (typeof change?.before !== 'string' || !change.before || typeof change.after !== 'string') throw Error('改稿格式无效。');
-    const start = source.indexOf(change.before);
-    if (start < 0 || source.indexOf(change.before,start+1) >= 0) throw Error('改稿原文无法唯一定位。');
-    // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
-    let end = start + change.before.length;
-    if (change.through !== undefined) {
-      if (typeof change.through !== 'string' || !change.through) throw Error('改稿格式无效。');
-      const last = source.indexOf(change.through,end);
-      if (last < 0 || source.indexOf(change.through,last + 1) >= 0) throw Error('改稿原文无法唯一定位。');
-      end = last + change.through.length;
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+  const replacements = [], issues = new Map();
+  for (const [index, change] of changes.entries()) {
+    try {
+      replacements.push({...locateChange(source, change), index});
+    } catch (error) {
+      issues.set(index, error.message);
     }
-    return {start,end,after:change.after};
-    // end
-  // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
-  }).sort((left,right) => left.start-right.start);
+  }
+  replacements.sort((left,right) => left.start-right.start);
+  let furthest;
+  for (const item of replacements) {
+    if (furthest && item.start < furthest.end) {
+      issues.set(furthest.index, '改稿范围重叠。');
+      issues.set(item.index, '改稿范围重叠。');
+    }
+    if (!furthest || item.end > furthest.end) furthest = item;
+  }
+  if (issues.size) {
+    const failedChanges = [...issues].sort(([left],[right]) => left-right)
+      .map(([index,reason]) => ({index,reason}));
+    const kept = changes.length - failedChanges.length;
+    throw Object.assign(new Error('第 ' + (failedChanges[0].index + 1) + ' 项' + failedChanges[0].reason +
+      ' 已保留 ' + kept + ' 项，待修正 ' + failedChanges.length + ' 项。'), {failedChanges});
+  }
+// end
   const parts = [];
   let cursor = 0;
   for (const {start,end,after} of replacements) {
-    if (start < cursor) throw Error('改稿范围重叠。');
     parts.push(source.slice(cursor,start),after);
     cursor = end;
   }
@@ -151,7 +188,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
   // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
   // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
-  return async ({ dialogue, compactRepair, name, message, file, source, sourceSections, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+  // modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+  return async ({ dialogue, draftRepair, compactRepair, name, message, file, source, sourceSections, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, onThinking, onValidate, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+    // end
     // end
     if (stage === 'dialogue') return runOpenCodeDialogue({binary,env,idleTimeoutMs},{...dialogue,referenceImage});
   // end
@@ -204,6 +243,10 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
     // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
     if (sourceSections) stagePrompt += '\nsourceSections 是当前 Vue 按文件顺序排列的原文片段，省略脚本正文。每项 before 和 through 在同一片段内定位。若需看脚本才能可靠保留原交互，只返回 {"message":"需要读取脚本","needsFullSource":true}，随后会提供完整文件。';
     // end
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+    if (draftRepair?.pending) stagePrompt += '\n上一版已在服务端保留。只为 draftRepair.pending 中每一项按原顺序返回一项修正后的 changes，以 source 为定位依据。保留该项拟交付的效果，勿重复已保留项。若替换正文保持原样，可只回 before（需要结束边界时同时回 through），省略 after 即复用上版正文。';
+    else if (draftRepair?.document) stagePrompt += '\ndraftRepair.document 是上一版候选。沿用其中已完成的工作，只修正指出的问题，再返回完整 JSON。';
+// end
     if (stage === 'patch' && compactRepair) stagePrompt += '\n改用逐行补丁；changes 的 before 和 after 可以各自写为字符串数组，每项是一行原文或替换行。平台用换行符按序连接后再核对原文。优先选短而唯一的片段，只返回需要改变的内容。整页视觉改动可在唯一的关闭 style 标签处追加一组覆盖规则：before 写关闭标签本身，after 写新 CSS 加原关闭标签；可跨多条规则，无需逐个匹配重复颜色。禁止逐行散列整份文件。';
     // end
     if ((stage === 'patch' || stage === 'create') && projectLayout?.registry) {
@@ -236,21 +279,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
       // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
       const plugin = join(home, 'stream.mjs');
       // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-      await writeFile(plugin, `
-        export const stream = async () => {
-          const textParts = new Set();
-          const reasoningParts = new Set();
-          return { event: async ({event}) => {
-            const p = event.properties;
-            if (event.type === 'message.part.updated' && p.part.type === 'text' && !p.part.synthetic && !p.part.ignored) textParts.add(p.part.id);
-            if (event.type === 'message.part.updated' && p.part.type === 'reasoning') reasoningParts.add(p.part.id);
-            if (event.type === 'message.part.delta' && p.field === 'text' && p.delta?.length && reasoningParts.has(p.partID))
-              process.stdout.write('{"type":"kf_reasoning_progress"}\\n');
-            if (event.type === 'message.part.delta' && p.field === 'text' && textParts.has(p.partID))
-              process.stdout.write(JSON.stringify({type:'kf_text_delta',delta:p.delta}) + '\\n');
-          }};
-        };
-      `, {mode:0o600});
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+      await writeModelProgressPlugin(plugin, true);
+// end
       // end
       // end
       await writeFile(join(config, 'opencode', 'opencode.json'), JSON.stringify({
@@ -374,6 +405,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
         child.stdin.end(JSON.stringify({...visual,project:name, history, message,file,source,selection,configuredSources,
           // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+// modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+          ...(draftRepair && {draftRepair}),
+// end
           ...(sourceSections && {sourceSections}),
           // end
           ...(selectedInstance && {selectedInstance}), ...(selectedSetup && {selectedSetup,selectedReads}),
@@ -426,7 +460,14 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
             if (Number.isInteger(status) && status >= 400 && status < 600) modelReceipt.httpStatus = status;
           }
           // end
-          if (event.type === 'kf_reasoning_progress') sawReasoning = true;
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+          if (event.type === 'kf_reasoning_progress' && !sawReasoning) {
+            sawReasoning = true;
+            // Keep the processing heartbeat independent of the public reasoning-start event.
+            reportProcessing();
+            onThinking?.();
+          }
+// end
           // end
           // end
           // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
@@ -490,6 +531,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         // end
         // end
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+        onValidate?.();
+// end
         let result;
         try { result = JSON.parse(output.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/g, '')); }
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
@@ -553,8 +597,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         if (outputLimited && error instanceof SyntaxError) throw new ClientError(502,'模型本次输出已达长度上限，原稿已保留。可以分组件继续改稿。');
         // end
         if (error instanceof SyntaxError) throw new ClientError(502,'模型回复不是完整的改稿 JSON，已保留原稿。');
-        if (error?.message === '改稿原文无法唯一定位。' || error?.message === '改稿范围重叠。')
-          throw new ClientError(422,error.message + '已保留原稿，请重新选中组件后重试。');
+        // modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+        if (error?.failedChanges) throw new ClientError(422,error.message.split(' 已保留 ')[0] + '已保留原稿，请重新选中组件后重试。');
+        // end
         // end
         // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
         throw Object.assign(new ClientError(502,'OpenCode 未返回有效的工程改稿，请检查模型配置或重试。'),{modelReceipt});

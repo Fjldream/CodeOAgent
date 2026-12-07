@@ -21,6 +21,9 @@ test('聊天入口排版失败后重启仍能改条件，历史隐藏内部清�
   // end
   let variableReads=0, allowed=true;
   const inputs:any[]=[];
+  // modified by jinlong.feng at 2026-12-07 开发助手长对话中断修复
+  let delayedModelReply = false;
+  // end
   const endpoint=createServer(async(req,res)=>{
     const path=new URL(req.url!,'http://localhost').pathname;
     res.setHeader('content-type','application/json');
@@ -29,6 +32,12 @@ test('聊天入口排版失败后重启仍能改条件，历史隐藏内部清�
       for await (const chunk of req) chunks.push(chunk);
       const body=JSON.parse(Buffer.concat(chunks).toString()), input=JSON.parse(body.messages.at(-1).content);
       inputs.push(input);
+      // modified by jinlong.feng at 2026-12-07 开发助手长对话中断修复
+      if (process.env.KF_TEST_LONG_TURN === '1' && input.question === second && !delayedModelReply) {
+        delayedModelReply = true;
+        await new Promise(resolve => setTimeout(resolve, 122_000));
+      }
+      // end
       // modified by jinlong.feng at 2026-11-30 工程分组计算与逐项核对
       const response=input.outline ? {items:input.items.map(()=>input.question===third && input.outline.quantity===1 ? '每项应为两份' : 'ok'),additional:[]} :
         input.question===third ? (input.metadata ? {scope:'inventory',groupBy:'group',field:'defaultValue',pick:'max',
@@ -88,6 +97,15 @@ test('聊天入口排版失败后重启仍能改条件，历史隐藏内部清�
   await service.stop();
   service=await start();
   const recovered=await turn(second);
+  // modified by jinlong.feng at 2026-12-07 开发助手长对话中断修复
+  if (process.env.KF_TEST_LONG_TURN === '1') {
+    assert.ok(delayedModelReply);
+    const elapsed = recovered.completedAt - Date.parse(recovered.created);
+    assert.ok(elapsed >= 122_000);
+    assert.equal(recovered.status, 'done');
+    t.diagnostic('慢模型回合成功完成，用时 ' + elapsed + ' 毫秒');
+  }
+  // end
   assert.equal(recovered.answer,'PrivateSouth');
   assert.equal(variableReads,1);
   const metadata=inputs.find(input=>input.question===second && input.metadata)?.metadata;

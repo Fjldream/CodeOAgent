@@ -91,6 +91,13 @@ export async function sendEditStream(res, generate, includeActivity = false, inc
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
     const result = await generate((delta, stage) => {
       // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+// modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+      if (stage?.activity === 'thinking' || stage?.activity === 'validate') {
+        if (includeActivity) send({type:'activity', state:stage.activity, operation:stage.operation,
+          ...(stage.activity === 'validate' && {file:stage.file, version:stage.version})});
+        return;
+      }
+// end
       if (stage?.activity === 'files-completed') {
         if (includeActivity) send({type:'activity',state:stage.activity,count:stage.count,total:stage.total});
         return;

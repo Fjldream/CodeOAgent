@@ -1,5 +1,10 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
 import { reactive } from 'vue';
+
+// This live label belongs to the view. It is omitted from JSON conversation snapshots.
+export const liveStudioPhase = Symbol('liveStudioPhase');
+// end
 // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
 export function canResumeTurn(turn, turns) {
   if (!turn?.resume || !['interrupted','failed'].includes(turn.status)) return false;
@@ -36,11 +41,16 @@ export async function runStudioReply(turns, question, work, round) {
 // end
   round?.snapshot(reply);
   // end
-  function step(label, detail = '') {
+  // modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+  function step(label, detail = '', state = 'running') {
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+    delete reply[liveStudioPhase];
     const previous = reply.steps.at(-1);
-    if (previous) previous.state = 'done';
-    reply.steps.push({step: reply.steps.length + 1, label, detail, state: 'running', startedAt: Date.now()});
+// end
+    if (previous?.state === 'running') previous.state = 'done';
+    reply.steps.push({step: reply.steps.length + 1, label, detail, state, startedAt: Date.now()});
   }
+  // end
   try {
     await work(reply, step);
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
@@ -71,8 +81,13 @@ export async function runStudioReply(turns, question, work, round) {
     // end
     throw error;
   } finally {
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+    delete reply[liveStudioPhase];
     const last = reply.steps.at(-1);
-    if (last) {
+// end
+    // modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
+    if (last?.state === 'running') {
+    // end
       // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
       last.state = reply.status === 'completed' ? 'done' : reply.status === 'interrupted' && reply.resume?.taskId ? 'paused' : 'failed';
       // end

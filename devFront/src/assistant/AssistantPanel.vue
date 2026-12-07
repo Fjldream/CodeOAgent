@@ -1092,7 +1092,9 @@ onBeforeUnmount(() => {
                 <!-- modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 -->
                 <!-- modified by jinlong.feng at 2026-11-23 KF计算工程业务总览 -->
                 <!-- modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤 -->
+                <!-- modified by jinlong.feng at 2026-12-07 开发助手实时处理状态 -->
                 <QueryActivity
+                  show-live-steps
                   v-if="turn.status !== 'hidden' && (turn.status === 'active' || turn.completedAt || turn.activities?.length)"
                   :steps="turnActivities(turn)"
                   :status="turn.status"
@@ -1101,6 +1103,7 @@ onBeforeUnmount(() => {
                   :clock-offset="data.clockOffset"
                   :progress="running === turn.id ? (partial ? '正在生成回复' : progress) : ''"
                 />
+                <!-- end -->
                 <AssistantReply v-if="turn.answer || turn.status === 'interrupted'"
                   :text="turn.answer || '本轮已中断，可重新提问。'" />
                 <!-- end -->

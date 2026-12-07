@@ -32,6 +32,22 @@ test('源码回执复用已读区间，重叠只补缺段，手工改动和主�
 });
 // end
 
+// modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
+test('短文件首次搜索一次交付全文，保留命中位置、未命中和显式范围', () => {
+  const path = 'src/Test.vue', source = 'x'.repeat(1200) + 'main';
+  for (const query of ['main', 'background']) {
+    const reader = studioSourceReads();
+    const result = reader.read(path, source, {query});
+    assert.equal(result.source, source);
+    assert.equal(result.nextOffset, null);
+    if (query === 'main') assert.equal(result.matchOffset, 1200);
+    else assert.equal(result.found, false);
+    assert.equal(reader.read(path, source, {}).alreadyRead, true);
+  }
+  assert.equal(studioSourceReads().read(path, source, {query:'background',limit:100}).source, undefined);
+});
+// end
+
 const file = 'src/App.vue', secondary = 'src/views/Home.vue';
 const project = {name:'账本',template:2,files:{[file]:'<main>首页</main>',[secondary]:'已保存'},bindings:{variables:[]}};
 const input = {file,source:project.files[file],message:'为什么没有导航？',selection:'',paths:Object.keys(project.files),
