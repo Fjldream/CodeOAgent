@@ -118,6 +118,10 @@ export class Store {
       this.db.exec('ALTER TABLE runs ADD COLUMN answer_source TEXT');
     }
     // end
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    if (!this.db.prepare('PRAGMA table_info(runs)').all().some(column=>column.name === 'model_selection'))
+      this.db.exec('ALTER TABLE runs ADD COLUMN model_selection TEXT');
+    // end
     // modified by jinlong.feng at 2026-11-30 工程查询结果独立保留
     if (!this.db.prepare('PRAGMA table_info(runs)').all().some(column=>column.name === 'engineering_read'))
       this.db.exec('ALTER TABLE runs ADD COLUMN engineering_read TEXT');
@@ -400,7 +404,10 @@ export class Store {
     if (!row) throw missing();
     return row;
   }
-  start(owner: string, chat: string, id: string, question: string, context: Context, intent: string) {
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  start(owner: string, chat: string, id: string, question: string, context: Context, intent: string, selection?:{id:string;version?:string;effort?:string}) {
+    const modelSelection = selection ? JSON.stringify(selection) : null;
+  // end
     const record = this.chat(owner, chat);
     const prior = this.db.prepare('SELECT * FROM runs WHERE id=?').get(id);
     if (prior) {
@@ -408,7 +415,9 @@ export class Store {
         prior.chat !== chat ||
         prior.question !== question ||
         prior.context !== JSON.stringify(context) ||
-        prior.intent !== intent
+        // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        prior.intent !== intent || prior.model_selection !== modelSelection
+        // end
       )
         throw new HttpError(409, '该请求编号已被使用');
       return false;
@@ -417,9 +426,13 @@ export class Store {
       throw new HttpError(409, '此对话正在回复');
     this.db
       .prepare(
-        "INSERT INTO runs(id,chat,question,context,intent,status,created,plan_base) VALUES(?,?,?,?,?,'active',?,?)",
+        // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        "INSERT INTO runs(id,chat,question,context,intent,status,created,plan_base,model_selection) VALUES(?,?,?,?,?,'active',?,?,?)",
+        // end
       )
-      .run(id, chat, question, JSON.stringify(context), intent, new Date().toISOString(), record.revision);
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      .run(id, chat, question, JSON.stringify(context), intent, new Date().toISOString(), record.revision, modelSelection);
+      // end
     return true;
   }
   event(id: string, event: Record<string, unknown>) {

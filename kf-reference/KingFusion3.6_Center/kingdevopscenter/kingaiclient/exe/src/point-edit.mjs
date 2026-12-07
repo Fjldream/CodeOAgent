@@ -109,11 +109,15 @@ export function pointQuestion(tag, candidates, retry) {
 
 // end
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
-import { repairDocument } from './chat.mjs';
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+import { ModelDocumentError, repairDocument } from './chat.mjs';
+// end
 export async function generatePointEdit(model, input, project, originalSource = input.source, range) {
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
   if (input.planEvents && input.onDelta) {
-    const {plannerQuestion, readDecisions, resolveQuestionPoints} = await import('./edit-clarification.mjs');
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+    const {clarificationIssue, plannerQuestion, readDecisions, resolveQuestionPoints} = await import('./edit-clarification.mjs');
+    // end
     const decisions = readDecisions(input.decisions);
     const points = project.bindings?.variables || [];
     if (decisions.length) {
@@ -122,16 +126,25 @@ export async function generatePointEdit(model, input, project, originalSource = 
       input = {...input, message:resolved.goal};
     }
     const notify = input.onDelta;
-    const brief = await repairDocument(model, {...input, stage:'brief', projectPoints:points.slice(0,64).map(
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+    const brief = await repairDocument(async request => {
+      const result = await model(request);
+      if (!['edit','clarify','answer'].includes(result?.intent) || typeof result.message !== 'string' ||
+          !result.message.trim() || result.message.length > (result.intent === 'answer' ? 12000 : 4000))
+        throw new ModelDocumentError('请返回本轮的 intent 和具体修改说明、答复或业务选择。');
+      if (result.intent === 'clarify') {
+        const issue = clarificationIssue(result,decisions);
+        if (issue) throw new ModelDocumentError(issue);
+      }
+      return result;
+    }, {...input, stage:'brief', projectPoints:points.slice(0,64).map(
       ({alias,tag,source}) => ({alias,tag,source})), onDelta:undefined,
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
       onPlanPreview:message => notify('', {activity:'plan-preview', message}),
       // end
       onProcessing:() => notify('', {activity:'processing', operation:'plan'})}, notify);
     input.signal?.throwIfAborted();
-    if (!['edit','clarify','answer'].includes(brief?.intent) || typeof brief.message !== 'string' ||
-        !brief.message.trim() || brief.message.length > (brief.intent === 'answer' ? 12000 : 4000))
-      throw Error('未能取得本轮需求说明，请重试。');
+    // end
     if (brief.intent === 'clarify') return plannerQuestion(brief, new Map());
     if (brief.intent === 'answer') return {message:brief.message};
     const writeModel = model;

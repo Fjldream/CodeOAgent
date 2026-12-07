@@ -16,6 +16,10 @@
 
 当前工程、接口与测试入口见[智能客户端运行说明](../dev/ai-client/README.md)和[开发助手运行说明](../dev/agent/README.md)。前端工程根目录也属于范围，尤其留意新增的同级入口、共享组件和其他工程类型中复用的页面。
 
+<!-- modified by jinlong.feng at 2026-12-07 模型配置与连续对话源码同步 -->
+模型配置与会话切换要一起核对开发中心的 `src/components/ModelApiSettings.vue`、`ConversationModelPicker.vue`、`useConversationModel.js`，开发助手的 `src/model-connection.ts` 和智能客户端的 `src/model-catalog.mjs`、`src/model-provider.mjs`。沿 `dev/ai-client/center/start.mjs` 和 `local/start.mjs` 检查服务注册。连续改稿涉及工作台的话题上下文、助手的 `smart-client-edit.ts` 和工程服务的 `studio-dialogue.mjs`、`studio-source-reads.mjs`。将开发宿主副本与对应独立源码逐项核对。站点模型配置与凭据保存在现场的 `model-settings/`。
+<!-- end -->
+
 ## KF 原目录与服务边界
 
 下表中的路径从 KF 源码根算起。远端快照统一在路径前加 `kf-reference/`，合并回 KF 时去掉这一层。表内是查找起点。如果功能新增了服务或调用落到表外文件，把实际路径和引用关系一并补进来。

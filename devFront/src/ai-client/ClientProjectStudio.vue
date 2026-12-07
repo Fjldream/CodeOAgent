@@ -6,7 +6,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
 import { requestStreamedEdit } from './streamed-edit.js';
 // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
-import { requestsHistoryData } from '../../../dev/ai-client/src/history-edit.mjs';
+
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
 // end
 // end
@@ -102,7 +102,36 @@ function toggleInspector() {
 function visibleFrame() {
   return previewPanel.value?.querySelector(dataMode.value === 'mock' ? '.viewport iframe:not(.staged)' : '.live-canvas iframe');
 }
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+async function conversationPreview() {
+  const frame = visibleFrame();
+  const mode = dataMode.value === 'mock' ? '模拟数据' : '真实 KF';
+  const state = mode + (previewOutdated.value ? '（当前预览待重新构建）' : '');
+  if (!frame?.contentWindow || frame.inert || previewMinimized.value) return state+'，预览尚未就绪。';
+  const channel = new MessageChannel();
+  try {
+    const snapshot = await new Promise(resolve => {
+      const timer = setTimeout(() => resolve(null),450);
+      channel.port1.onmessage = ({data}) => {
+        clearTimeout(timer);
+        resolve(data && Array.isArray(data.elements) && visibleFrame() === frame ? data : null);
+      };
+      frame.contentWindow.postMessage({channel:'kf-preview-inspect',action:'conversation-snapshot'},'*',[channel.port2]);
+    });
+    if (!snapshot) return state+'，当前预览未返回画面信息。';
+    const {width,height} = snapshot;
+    const elements = snapshot.elements.slice(0,30);
+    const text = Array.isArray(snapshot.text) ? snapshot.text.slice(0,24) : [];
+    while (JSON.stringify({width,height,elements,text}).length > 5400 && (text.length || elements.length)) {
+      if (text.length) text.pop(); else elements.pop();
+    }
+    return state+'，'+JSON.stringify({width,height,elements,text});
+  } finally {
+    channel.port1.close();
+  }
+}
 function previewCommand(action, data = {}) {
+// end
   visibleFrame()?.contentWindow?.postMessage({channel:'kf-preview-inspect', action, ...data}, '*');
 }
 function selectTool() {
@@ -281,7 +310,13 @@ const conversation = useStudioConversation(props.initial.capabilities?.conversat
   put:record => aiClientRequest(historyToken(), conversationPath, {method:'PUT', data:record}),
 }) : localHistory);
 const {turns, ready:historyReady, loading:historyLoading, before:earlierHistory, loadError:historyError, unsaved:unsavedHistory} = conversation;
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
 onMounted(conversation.load);
+import ConversationModelPicker from '@/components/ConversationModelPicker.vue';
+import {useConversationModel} from '@/components/useConversationModel.js';
+const modelScope = () => 'studio/'+projectId+'/'+(turns.value.at(-1)?.topicId || 'initial');
+const modelChoice = useConversationModel(()=>login.accessToken,modelScope);
+// end
 // end
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
 // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
@@ -746,7 +781,20 @@ async function send(option, resume) {
   // end
   if (pictureBusy.value) return;
 // end
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
   if (!text || pending.value) return;
+  if (!modelChoice.ready.value) { ElMessage.info('正在读取对话模型，请稍后发送。');return; }
+  if (modelChoice.unavailable.value) { ElMessage.warning(modelChoice.error.value);return; }
+  const chosen = resume?.modelSelection || modelChoice.selection.value;
+  if (modelChoice.managed.value && !chosen) { ElMessage.warning('请选择可用的模型。');return; }
+  const chosenRow = modelChoice.models.value.find(row=>row.id===chosen?.id);
+  if (chosen && (!chosenRow || chosenRow.version!==chosen.version)) {
+    ElMessage.warning('本轮模型已停用或配置已更新，请重新选择后发起新一轮。');return;
+  }
+  if (chosenRow && !chosenRow.image && (withPicture || question?.referenceId || resume?.referenceId)) {
+    ElMessage.warning('所选模型不支持图片，请更换模型或移除参考图。');return;
+  }
+  // end
   const goal=resume?.goal || question?.goal || text;
   const editSelection=resume ? resume.selection : question ? question.selection : selectionId.value || selection.value;
   // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
@@ -771,6 +819,9 @@ async function send(option, resume) {
   // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
   if (!historyReady.value) return;
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  const originalPicture = withPicture ? attachedPicture.value : null;
+  // end
   let attachment;
   if (withPicture) {
     try { attachment = await reference.upload(); }
@@ -802,27 +853,20 @@ async function send(option, resume) {
     // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
     // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
     const planWorkspace = blank && (file?.endsWith('.vue') || applicationModule(file)) && file !== 'src/KfLocalForm.vue' &&
-      (props.initial.capabilities?.workspaceEdit || import.meta.env.VITE_KF_AI_CLIENT_MODEL_SOURCE === 'assistant');
-    // end
-    // end
-    // end
-    if (!planWorkspace && blank && !selection.value && file === 'src/App.vue' && requestsHistoryData(text)) {
-      const {historyEditTargets} = await import('./variable-usage.js');
-      // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-      signal.throwIfAborted();
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      (modelChoice.managed.value || props.initial.capabilities?.workspaceEdit || import.meta.env.VITE_KF_AI_CLIENT_MODEL_SOURCE === 'assistant');
       // end
-      const candidates = historyEditTargets(files.value, file, bindings.value.variables, text);
-      if (candidates.length > 1) {
-        answer.text = '有多张曲线符合要求，请在代码编辑中打开要修改的文件：' + candidates.join('、') + '。';
-        return;
-      }
-      if (candidates.length === 1) file = candidates[0];
-    }
+    // end
+    // end
+    // end
+
     // end
 
   // end
     // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
-    const nativeChat = props.initial.capabilities?.chat;
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    const nativeChat = modelChoice.managed.value ? !!chosen : props.initial.capabilities?.chat;
+    // end
     const sharedChat = import.meta.env.VITE_KF_AI_CLIENT_MODEL_SOURCE === 'assistant';
     if (!nativeChat && !sharedChat) {
       // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
@@ -835,7 +879,14 @@ async function send(option, resume) {
     const original = files.value[file], expected = revision.value;
     if (typeof original !== 'string') throw Error('原问题指向的文件已变更，请重新打开目标文件。');
     if (editSelection && displayed.value?.files[file] !== original) throw Error('源码已变化，请重新构建并点选元素。');
+    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+    const turnContext = resume ? resume.conversation : {topic:round.meta.topicId,text,preview:await conversationPreview()};
     const payload = {revision:expected,message:goal,file,selection:editSelection,source:original,history,
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      ...(chosen && {modelSelection:chosen}),
+      ...(turnContext && {conversation:turnContext}),
+      // end
+    // end
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
       ...(!planWorkspace && decisions.length && {decisions}),
       // end
@@ -876,7 +927,10 @@ async function send(option, resume) {
           // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
           const diagnostic = {role:'assistant',text:'上次修正未应用。'+error.message+' 请根据失败原因继续完成原需求。'};
           // end
+          // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
           answer.resume = {goal,file,revision:expected,selection:editSelection,selectedInstance:editInstance,
+            ...(chosen && {modelSelection:chosen}),
+          // end
             // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
             decisions,referenceId,history:error.checkpoint ? editPayload.history : [...history.slice(-5),diagnostic],
             ...(error.checkpoint && {checkpoint:error.checkpoint})};
@@ -897,7 +951,13 @@ async function send(option, resume) {
       // end
     }
 // end
+    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
     async function requestCandidate(editPayload, workingFiles) {
+      if (attempt || editPayload.repairFile) {
+        editPayload = {...editPayload};
+        delete editPayload.conversation;
+      }
+    // end
     // end
       // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
       // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
@@ -943,14 +1003,25 @@ async function send(option, resume) {
         }
         // end
         // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+        // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+        if (preview.activity === 'edit-announcement') {
+          if (!answer.editAnnouncement) {
+            answer.editAnnouncement = preview.message;
+            void round.snapshot({...answer,preview:undefined,planDraft:undefined});
+          }
+          return;
+        }
         if (preview.activity === 'plan-preview') {
-          answer.planDraft = preview.message;
+          if (!answer.editAnnouncement) answer.planDraft = preview.message;
+        // end
           return;
         }
         // end
         if (preview.activity === 'plan') {
           // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-          if (!answer.editPlan) { answer.editPlan = preview.message; persistProgress(); }
+          // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+          if (!answer.editAnnouncement && !answer.editPlan) { answer.editPlan = preview.message; persistProgress(); }
+          // end
           // end
           return;
         }
@@ -993,7 +1064,11 @@ async function send(option, resume) {
           if (correctingPlan && preview.operation === 'plan') return;
           // end
           const planLabel = referenceId ? '识别参考图并规划改稿' : '规划修改范围';
+          // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+          const dialoguePhase = {dialogue:'理解当前消息',read:'读取工程源码',preview:'查看当前运行预览'}[preview.operation];
+          if (dialoguePhase) { showPhase(dialoguePhase); return; }
           const operation = {plan:planLabel, answer:'组织答复', create:'编写新文件', patch:'修改文件'}[preview.operation];
+          // end
           // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
           if (!receivedContent && !answer.editPlan) showPhase(operation || (referenceId && firstAttempt ? planLabel : '模型处理'), streamFile);
           // end
@@ -1015,16 +1090,30 @@ async function send(option, resume) {
       // end
       // end
       const viaAssistant = !nativeChat || (blank && sharedChat);
-      if (viaAssistant || (planWorkspace && props.initial.capabilities?.workspaceEdit)) {
+      // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+      if (editPayload.conversation || viaAssistant || (planWorkspace && (modelChoice.managed.value || props.initial.capabilities?.workspaceEdit))) {
+      // end
         // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
-        step('核对工程草稿');
+        // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+        step(editPayload.conversation ? '读取当前工程' : '核对工程草稿');
+        // end
         // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
+        // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
         const saved = await checkProject();
+        if (editPayload.conversation) {
+          const readOverrides = Object.fromEntries(Object.entries(workingFiles).filter(([path,source]) =>
+            path !== editPayload.file && /\.(vue|js|css)$/i.test(path) && source !== saved.files[path]));
+          if (Object.keys(readOverrides).length) editPayload = {...editPayload,readOverrides};
+        }
+        // end
         if (planWorkspace) {
           const {workspaceOutline} = await import('./variable-usage.js');
           // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
-          const outline = workspaceOutline(workingFiles);
+          // modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+          const styleFiles = editPayload.selection ? [] : [editPayload.file,pageLayout.value.home];
+          const outline = workspaceOutline(workingFiles,styleFiles);
+          // end
           const overrides = Object.fromEntries(outline.filter(item=>item.file!==editPayload.file && workingFiles[item.file]!==saved.files[item.file])
             .map(item=>[item.file,workingFiles[item.file]]));
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
@@ -1036,7 +1125,12 @@ async function send(option, resume) {
             overrides['src/main.js'] = workingFiles['src/main.js'];
           }
           // end
+          // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
           editPayload = {...editPayload,range:elementRange(editPayload.file,editPayload.source,editPayload.selection),workspace:{outline,overrides,...(decisions.length && !editPayload.repairFile ? {decisions} : {}),...(editPayload.repairFile && {repairFile:editPayload.repairFile})}};
+          if (editPayload.readOverrides) {
+            for (const path of Object.keys(overrides)) delete editPayload.readOverrides[path];
+          }
+          // end
           // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
           if (!editPayload.repairFile && !editSelection) {
             editPayload.workspace.retainCompleted = true;
@@ -1046,8 +1140,13 @@ async function send(option, resume) {
               const taskId = resume?.taskId || round.meta.roundId.split('-')[1];
               editPayload.workspace.taskId = taskId;
               answer.taskId = taskId;
+              // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
               answer.resume = {taskId,goal,file,revision:expected,selection:editSelection,history:editPayload.history,
-                decisions,referenceId,...(resume?.checkpoint && {checkpoint:resume.checkpoint})};
+            ...(chosen && {modelSelection:chosen}),
+              // end
+                // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+                decisions,referenceId,...(turnContext && {conversation:turnContext}),...(resume?.checkpoint && {checkpoint:resume.checkpoint})};
+                // end
               await round.snapshot(answer);
               signal.throwIfAborted();
             }
@@ -1084,7 +1183,9 @@ async function send(option, resume) {
         // end
         // end
         // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
-        step('复核工程草稿');
+        // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+        if (edit.file || !edit.dialogueReply) step('复核工程草稿');
+        // end
         // end
         await checkProject();
       } else {
@@ -1100,12 +1201,20 @@ async function send(option, resume) {
         // end
         // end
       }
-      step('检查改稿回包');
+      // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+      if (edit.file || !edit.dialogueReply) step('检查改稿回包');
+      // end
       return edit;
     }
     // end
     const { requestVueEdit } = await import('./generated-form-check.js');
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
     const reply = await requestVueEdit(requestEdit, payload, { ...files.value });
+    if (chosen) answer.modelSelection = reply.modelSelection || chosen;
+    // end
+    if (!answer.editAnnouncement && reply.editAnnouncement) answer.editAnnouncement = reply.editAnnouncement;
+    // end
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
     signal.throwIfAborted();
     // end
@@ -1232,7 +1341,7 @@ async function send(option, resume) {
         ? '在「运行预览」的页面导航中打开'+changedPages.map(page => '「'+page.title+'」').join('、')+'查看效果。'
         : '可在「运行预览」查看本轮效果。';
       // end
-      if (reply.workspaceResult) {
+      if (reply.workspaceResult && !reply.dialogueReply) {
         try {
           const {summarizeAppliedVue} = await import('./studio-edit-summary.js');
           resultText = summarizeAppliedVue(originalFiles, candidate, changedPaths, bindings.value.variables);
@@ -1287,7 +1396,11 @@ async function send(option, resume) {
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
     if (error.name === 'AbortError' || error.name === 'TimeoutError') return;
     // end
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    if (!prompt.value && !resume) prompt.value=text;
+    if (originalPicture && !attachedPicture.value) attachedPicture.value=originalPicture;
     if (message.value === error.message) message.value = '';
+    // end
     ElMessage.error(error.message || '本轮改稿未完成，请重试。');
     // end
   // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
@@ -1420,7 +1533,7 @@ onBeforeUnmount(() => {
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时 -->
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端交互澄清 -->
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端整页参考图 -->
-        <AssistantComposer v-model="prompt" label="页面修改要求" :can-send="historyReady && (!!prompt.trim() || !!attachedPicture) && !pending && !pictureBusy"
+        <AssistantComposer v-model="prompt" label="页面修改要求" :can-send="historyReady && modelChoice.ready.value && (!!prompt.trim() || !!attachedPicture) && !pending && !pictureBusy"
           :cancelable="!!activeEdit" cancel-label="停止" @cancel="activeEdit?.abort()"
           :placeholder="openQuestion ? '选择一个选项，或输入你的回答…' : blank && !selection ? '描述要生成的页面，或先讨论需求…' : '描述要修改的地方…'"
           @paste="!pending && reference.paste($event)" @dragenter="pictureDrag($event,'enter')" @dragleave="pictureDrag($event,'leave')"
@@ -1429,6 +1542,9 @@ onBeforeUnmount(() => {
             <input ref="pictureInput" type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="选择参考图文件" @change="choosePicture">
             <button class="picture-upload" type="button" :disabled="pending || pictureBusy" :aria-label="attachedPicture ? '更换参考图' : '添加参考图'"
               title="选择参考图，也可粘贴或拖入" @click="pictureInput.click()"><Picture/>{{ pictureBusy ? '正在处理…' : attachedPicture ? '更换图片' : '参考图' }}</button>
+            <!-- modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 -->
+            <ConversationModelPicker :state="modelChoice" :disabled="!!pending || !!activeEdit" :image="!!attachedPicture"/>
+            <!-- end -->
           </template>
 <!-- end -->
 <!-- end -->

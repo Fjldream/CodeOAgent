@@ -293,7 +293,38 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
     let pickEnabled = null;
     window.addEventListener('message', event => {
       const data = event.data;
+      // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
       if (event.source !== parent || data?.channel !== 'kf-preview-inspect') return;
+      if (data.action === 'conversation-snapshot' && event.ports[0]) {
+        const elements = [];
+        const root = document.getElementById('app');
+        for (const element of root.querySelectorAll('h1,h2,h3,[role=heading],header,footer,nav,[role=navigation],[role=tablist],[role=tab],button,a[href],[role=button]')) {
+          const box = element.getBoundingClientRect();
+          if (!box.width || !box.height || box.bottom <= 0 || box.top >= innerHeight ||
+              box.right <= 0 || box.left >= innerWidth || getComputedStyle(element).visibility !== 'visible' || element.checkVisibility?.({visibilityProperty:true,opacityProperty:true}) === false) continue;
+          const label = (element.getAttribute('aria-label') || element.innerText || element.title || '').trim().slice(0,100);
+          if (label) elements.push({role:element.getAttribute('role') || element.tagName.toLowerCase(),
+            label,top:Math.round(box.top),bottom:Math.round(box.bottom)});
+          if (elements.length >= 36) break;
+        }
+        const text = [];
+        const walker = document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+        for (let seen=0; seen<1000 && text.length<32 && walker.nextNode(); seen++) {
+          const node = walker.currentNode, parent = node.parentElement;
+          const value = node.textContent.trim();
+          if (!value || !parent || parent.closest('script,style,textarea,input,select,[contenteditable]') ||
+              getComputedStyle(parent).visibility !== 'visible' || parent.checkVisibility?.({opacityProperty:true}) === false) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const box = range.getBoundingClientRect();
+          if (box.width && box.height && box.top < innerHeight && box.bottom > 0 && box.left < innerWidth && box.right > 0)
+            text.push(value.slice(0,80));
+        }
+        event.ports[0].postMessage({width:innerWidth,height:innerHeight,elements,text});
+        event.ports[0].close();
+        return;
+      }
+      // end
       if (data.action === 'pick') { pickEnabled = data.enabled == null ? null : data.enabled === true; return; }
       if (data.action !== 'locate' || typeof data.file !== 'string') return;
       const selector = '[data-kf-studio-file],[data-kf-file],[data-kf-edit-id]';

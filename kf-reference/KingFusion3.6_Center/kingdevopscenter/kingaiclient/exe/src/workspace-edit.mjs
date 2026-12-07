@@ -1,7 +1,15 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
 // modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
+// modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+import {studioTopic,withStudioDialogue} from './studio-dialogue.mjs';
+// end
+import {createHash} from 'node:crypto';
+// end
 import { ClientError } from './project-store.mjs';
-import {readDecisions, resolveQuestionPoints, plannerQuestion} from './edit-clarification.mjs';
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+import {readDecisions, resolveQuestionPoints, plannerQuestion, clarificationIssue} from './edit-clarification.mjs';
+// end
 // end
 import {validSourcePath as sourcePath} from './project-assets.mjs';
 // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
@@ -28,9 +36,62 @@ const fail = message => { throw new ClientError(422, message); };
 const list = (value, limit) => Array.isArray(value) && value.length <= limit;
 const short = (value, limit) => typeof value === 'string' && value.length <= limit;
 
+// modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+async function presentationSourceSections(file, source) {
+  if (source.length < 1000) return;
+  let blocks;
+  try { blocks = (await pointUsage()).selectedSetupContext(file, source); }
+  catch { return; } // Old or nonstandard SFCs keep the complete write context.
+  const {setup, setupEnd, script} = blocks;
+  if (setup.length + script.length < 1000) return;
+  const ranges = [];
+  if (setup) ranges.push([setupEnd - setup.length, setupEnd]);
+  if (script) {
+    const start = source.indexOf(script);
+    if (start < 0 || source.indexOf(script, start + 1) !== -1) return;
+    ranges.push([start, start + script.length]);
+  }
+  const sections = [];
+  let offset = 0;
+  for (const [start, end] of ranges.sort((left, right) => left[0] - right[0])) {
+    sections.push(source.slice(offset, start));
+    offset = end;
+  }
+  sections.push(source.slice(offset));
+  return sections;
+}
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
+// Fingerprint the original visual files, including additional Vue/CSS in the current draft.
+// A changed layout, stylesheet or page is evidence of an established project design.
+const factoryVisualHashes = new Set([
+  'aa2b0b84346e113fd5c465463a8fd3522fe48c15b2b825e31577b83d553c84f8', // original blue-grey
+  '50b82a18ad67486aeb8b8f1058652b7fa608c779ba996f316cc56b7805735486', // warm white and teal
+  'c4edae242d35250d463b001cf5f4a012e7e0795056744d5e06e90bd9cb7f9272', // system blue
+]);
+function hasFactoryVisuals(files) {
+  const digest = createHash('sha256');
+  const paths = Object.keys(files).filter(file => /\.(vue|css)$/.test(file) || file === 'src/main.js').sort();
+  for (const file of paths) digest.update(file+'\0'+files[file].replaceAll('\r\n','\n').trim()+'\0');
+  return factoryVisualHashes.has(digest.digest('hex'));
+}
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+function createsPage(task) {
+  if (task?.kind !== 'create' || !businessVue(task.file)) return false;
+  return task.role === 'page' || /^src\/(?:views|pages)\/(?:[^/]+\/)*[^/]+Page\.vue$/.test(task.file) ||
+    (task.role !== 'component' && /^src\/(?:views|pages)\/[^/]+\.vue$/.test(task.file));
+}
+// end
+
 // modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
 export const planPrompt = [
+  // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+  '若一个 Vue patch 只改页面排版、配色或静态文字，并沿用既有数据和交互，可给这个 task 标记 sourceScope:"presentation"，让写稿先读取模板和样式。涉及脚本逻辑、绑定或无法确定时省略。',
+  // end
   // modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划
   '已有控件的删除、样式或导航调整，先按 outline 找到真实渲染它的文件并直接 patch。outline.navigation 按模板顺序列出导航和内容插槽，结合 aria-label、循环按钮和组件引用区别公共布局与页面内的导航。只修改现有文件时可沿用当前分工；新建或重组首页区块时按下文给出 pageStructure。保留用户指定的另一组控件及其跳转。',
   // end
@@ -51,7 +112,10 @@ export const planPrompt = [
   // modified by jinlong.feng at 2026-12-03 智能客户端首轮规划与交稿核验
   // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
   '先看 projectLayout.entry、projectLayout.home 和 outline 的真实引用。home 是挂载的业务首页。已有工程按当前结构开发。简单读数或单一表单只 patch 所属页面；复杂大屏按独立职责分列 create，最后在实际业务页面导入和挂载组件。纯挂载入口保持原样；只有客户明确要改入口、导航或页面切换，才在对应入口任务填写 changeMount:true。点选或明确指定其他页面时以该对象为准。',
-  '整页 edit 先按业务需求给出 pageStructure: {"mode":"single|composed","owners":["具体 Vue 路径"]}，再写 tasks。单个读数、表单或单区域小改用 single。多个要求独立维护的区块、或多种各自有交互的数据区域，使用 composed，即使只是静态信息或共用一个点。每个需要独立维护的区块都由自己的 Vue 文件负责，owners 列出这些不同路径。已有合适组件就复用；若目前都堆在首页，抽出独立区块并在首页挂载，保留已有功能。不能用一个文件里的多个 section 代替独立组件。',
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  '修改已有控件、颜色、文字或布局，只列实际需要 patch 的文件，在 instruction 写清修改对象和同文件内要保留的内容，省略 pageStructure。仅在首页需要新建并组装独立业务区块时，使用 pageStructure: {"mode":"composed","owners":["具体 Vue 路径"]}，列出实际分工并在首页挂载。已有合适组件就复用。',
+  '新增可独立访问的页面时，每个页面的 create 任务标 role:"page"，配套子组件放在 components 或标 role:"component"。按实际页面清单或已有挂载入口安排导航，说明各页与入口的对应关系。沿用已有导航切换机制，已能跳转的入口无需重复修改。调整现有导航外观或移除重复按钮时，只处理渲染该组按钮的文件。',
+  // end
   'message 是本轮要求。single 首页直接在 home 实现。composed 的每个 create 任务加 basis，逐字引用本轮 message 中该区块的业务要求。一个点的值、质量和源时间属于同一读数。历史中曾经要求、但当前工程没有且本轮未要求的功能不能重新添加。仅当本轮明确承接历史要求时才引用本轮的承接语。',
   // end
 // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
@@ -66,8 +130,12 @@ export const planPrompt = [
   // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
   '格式 {"intent":"edit|answer|clarify","message":"简短中文","keep":["要原样保留的已有文件路径"],"read":["仅咨询需要阅读的文件"],"tasks":[{"file":"完整路径","kind":"create|patch","instruction":"该文件具体交付和与其他文件的接口","data":"none|realtime|history|alarmHistory","points":["客户本轮要求接入的工程变量或来源点名"]}]}。',
   // end
-  '咨询选 answer，即使请求中提到查询、历史或代码。存在歧义选 clarify。两者 tasks 为空。编辑只列实际需要改的文件，一个文件只列一次。保留范围若只是同一文件的一部分，将保留要求写进该文件 instruction，不把整个文件列入 keep。',
-  '新增功能优先复用工程现有控件、文件和入口。业务子页放 src/pages 或 src/components。新可见页面必须安排已有入口挂载及导航。跨文件先列独立组件，最后列使用这些组件的文件，明确 props/emits、默认导入、显示条件。不要虚构文件。选区内只能修改该元素，若任务需要超出选区先澄清。',
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  '咨询选 answer，即使请求中提到查询、历史或代码。answer 和 clarify 的 tasks 为空。编辑只列实际需要改的文件，一个文件只列一次。保留范围若只是同一文件的一部分，将保留要求写进该文件 instruction，不把整个文件列入 keep。',
+  // end
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  '新增功能优先复用工程现有控件、文件和入口。按当前工程的页面目录放置子页。跨文件先列独立组件，最后列使用这些组件的文件，明确 props/emits、默认导入、显示条件。不要虚构文件。选区内只能修改该元素，若任务需要超出选区先澄清。',
+  // end
   // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
   'points 仅填写客户要查的工程变量或来源点。质量、源时间、报警来源、事件字段属于公共能力，单独配置的报警来源不占工程变量名。同时使用实时和历史时 data 选 history，instruction 保留两类读取和报警展示。',
   // end
@@ -80,10 +148,14 @@ export const planPrompt = [
   'data 只用于该文件本轮实际新增或更改的数据调用。历史展示应指定 history，实时读数应指定 realtime。仅提及、保留、改样式或解释时用 none。'
 ].join('\n');
 
-export function readWorkspace(input, project) {
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+export function readWorkspace(input, project, sourceOnly = false) {
+// end
   const {outline, overrides} = input.workspace || {};
   if (project.template !== 2 || !list(input.paths,48) || input.paths.some(p => !sourcePath(p)) ||
-      !list(outline,48) || !overrides || typeof overrides !== 'object' || Array.isArray(overrides))
+      // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+      (!sourceOnly && !list(outline,48)) || !overrides || typeof overrides !== 'object' || Array.isArray(overrides))
+      // end
     fail('当前编辑区的工程文件清单无效。');
   const paths = new Set(input.paths);
   const files = Object.fromEntries([...paths].map(p => [p,project.files[p]]));
@@ -97,7 +169,10 @@ export function readWorkspace(input, project) {
     files[path] = source;
   }
   files[input.file] = input.source;
+  // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+  if (sourceOnly) return {files,paths};
   const documents = new Map();
+  // end
   for (const item of outline) {
 // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
     if (!item || !workspaceFile(item.file) || !paths.has(item.file) || typeof files[item.file] !== 'string' ||
@@ -178,18 +253,42 @@ function checkedPlan(raw, workspace, selected) {
 // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
 export async function generateWorkspaceEdit(model, input, project, onDelta, signal, checkpoints) {
   // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-  const workspace = readWorkspace(input,project);
+  // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+  const workspace = readWorkspace(input,project,input.conversation !== undefined);
+  // end
+  // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
   const id = workspaceTaskId(input);
+  const topic = input.conversation === undefined ? undefined : studioTopic(input);
+  function run(receive,workerSignal,record,write) {
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+    async function edit(goal,editSignal,announcement = record?.editAnnouncement) {
+      const persist = write && (checkpoint => write({...checkpoint,dialogueGoal:goal,
+        ...(announcement && {editAnnouncement:announcement})}));
+      if (persist && announcement && !record?.editAnnouncement) await persist({});
+    // end
+      const indexed = topic ? readWorkspace(input,project) : workspace;
+      return generateCandidate(model,input,project,receive,editSignal,checkpoints,indexed,record,persist,goal);
+    }
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+    if (record?.plan || record?.editAnnouncement || input.workspace.checkpoint || input.workspace.repairFile)
+    // end
+      return edit(record?.dialogueGoal || input.message,workerSignal);
+    return withStudioDialogue(model,input,project,workspace.files,checkpoints,receive,workerSignal,edit);
+  }
   if (id) {
     if (!checkpoints?.observe) throw new ClientError(503,'当前服务无法保存长任务进度。');
-    const base = JSON.stringify([editBase(input,project,workspace.files),input.workspace.checkpoint || null]);
-    return checkpoints.observe(id,base,onDelta,signal,(receive,workerSignal,saved,write) =>
-      generateCandidate(model,input,project,receive,workerSignal,checkpoints,workspace,saved,write));
+    const base = JSON.stringify([editBase(input,project,workspace.files),input.workspace.checkpoint || null,
+      ...(topic ? [topic,input.conversation.text] : [])]);
+    return checkpoints.observe(id,base,onDelta,signal,run);
   }
-  return generateCandidate(model,input,project,onDelta,signal,checkpoints,workspace);
+  return run(onDelta,signal);
+  // end
 }
 
-async function generateCandidate(model,input,project,onDelta,signal,checkpoints,workspace,taskRecord,saveTask) {
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+async function generateCandidate(model,originalInput,project,onDelta,signal,checkpoints,workspace,taskRecord,saveTask,goal) {
+  const input = {...originalInput,message:goal};
+// end
   // end
 // end
   // modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
@@ -239,8 +338,30 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
   const mentioned = new Set(mentionedNames(input.message,points));
   const relevant = points.filter(p=>[p.alias,p.tag,p.source+'/'+p.tag].some(name=>mentioned.has(name)));
   // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
-  const projectLayout = (await pointUsage()).projectPageLayout(workspace.files);
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  const {projectPageLayout,mountedVueFiles} = await pointUsage();
+  const projectLayout = projectPageLayout(workspace.files);
+  // end
+  // modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+  const pageStyles = {};
+  if (!selected) {
+    for (const item of input.workspace.outline) {
+      if ((item.file === input.file || item.file === projectLayout.home) && item.styleSample &&
+          short(item.styleSample,1000) && workspace.files[item.file].includes(item.styleSample))
+        pageStyles[item.file] = item.styleSample;
+    }
+  }
+  const themeFile = 'src/styles/theme.css';
+  const theme = !selected && workspace.files[themeFile];
+  // modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
+  if (theme && projectLayout.pages?.length === 1 && hasFactoryVisuals(workspace.files))
+    projectLayout.factoryPageStyle = true;
+  // end
+  // end
   const focus = {file:input.file,source:selected ? scoped(input.file) : '',outline,projectLayout,
+    // modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+    ...((theme || Object.keys(pageStyles).length) && {related:{...pageStyles,...(theme && {[themeFile]:theme.slice(0,2200)})}}),
+    // end
     paths:selected ? [selected] : [...workspace.paths],
   // end
     projectPoints:[...new Set([...relevant,...points])].slice(0,64),...(instance && {selectedInstance:instance})};
@@ -252,7 +373,9 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
   // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
   // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
   const retain = checkpoints && input.workspace.retainCompleted === true && !selected && !repair;
-  const base = retain ? editBase(input,project,workspace.files) : undefined;
+  // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+  const base = retain ? editBase(originalInput,project,workspace.files) : undefined;
+  // end
   const checkpoint = input.workspace.checkpoint;
   if (checkpoint !== undefined && !retain) fail('当前改稿范围无法使用该续改记录。');
   // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
@@ -263,15 +386,19 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
   // modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划
   function plansHome(plan) {
     return !repair && !selected && projectLayout.home !== projectLayout.entry &&
-      plan?.intent === 'edit' && Array.isArray(plan.tasks) &&
+      // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+      plan.intent === 'edit' && plan.tasks.some(task => task.kind === 'create' && businessVue(task.file)) &&
+      !plan.tasks.some(createsPage) &&
+      // end
       !plan.tasks.some(task => projectLayout.registry && task?.file === projectLayout.registry) &&
       plan.tasks.some(task => task?.kind === 'patch' && !task.changeMount && [projectLayout.entry,projectLayout.home].includes(task.file));
   }
   function homeStructureIssue(plan) {
     if (!plansHome(plan)) return;
     const tasks = plan.tasks;
-    const newFiles = tasks.filter(task => task?.kind === 'create');
-    if (plan.pageStructure === undefined && tasks.every(task => task?.kind === 'patch' && workspace.documents.has(task.file))) return;
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+    const newFiles = tasks.filter(task => task.kind === 'create' && businessVue(task.file));
+    // end
     const {mode,owners} = plan.pageStructure || {};
     if (!list(owners,48) || !owners.length) return '缺少首页区块负责文件清单。';
     if (new Set(owners).size !== owners.length) return '首页区块负责文件重复。';
@@ -284,16 +411,49 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
     if (owners.some(file => !businessVue(file) || file === projectLayout.entry || !(workspace.documents.has(file) || planned.has(file))))
       return '首页区块指向了无效或未列入计划的文件。';
   }
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  function checkPageEntry(plan) {
+    const pages = plan.tasks.filter(createsPage).map(task => task.file);
+    if (!pages.length) return;
+    const patches = plan.tasks.filter(task => task.kind === 'patch');
+    if (projectLayout.registry) {
+      if (!patches.some(task => task.file === projectLayout.registry))
+        fail('新增页面 '+pages.join('、')+' 漏了页面登记。请在同一计划中补上 '+projectLayout.registry+' 的 patch，并沿用现有导航。');
+      return;
+    }
+    // Include planned paths so an existing import of a previously missing page counts.
+    const files = {...workspace.files,...Object.fromEntries(pages.map(file => [file,'']))};
+    const mounted = mountedVueFiles(files,projectLayout.entry);
+    if (!patches.some(task => /\.(?:js|vue)$/.test(task.file) && mounted.has(task.file)) && pages.some(file => !mounted.has(file)))
+      fail('新增页面 '+pages.join('、')+' 缺少挂载入口。请从 '+projectLayout.entry+' 的已有引用中找到负责展示或切换页面的文件，补上对应的 patch。');
+  }
+  // end
   // modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
   function validatePlan(document) {
-    const issue = homeStructureIssue(document);
-    if (issue) fail(issue);
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
     let rawPlan = document;
     if (!repair && !selected && document?.intent === 'edit' && projectLayout.home !== projectLayout.entry && Array.isArray(document.tasks)) {
       rawPlan = {...document,tasks:document.tasks.map(task => task?.kind === 'patch' && task.file === projectLayout.entry && task.changeMount !== true
         ? {...task,file:projectLayout.home} : task)};
     }
-    return {rawPlan,plan:checkedPlan(rawPlan,workspace,selected)};
+    // Earlier checkpoints can contain completed pages without a registry step.
+    const registry = projectLayout.registry;
+    if (saved && registry && workspace.documents.has(registry) && Array.isArray(rawPlan?.tasks) && rawPlan.tasks.some(createsPage) &&
+        !rawPlan.tasks.some(task => task?.file === registry) && !(rawPlan.keep || []).includes(registry)) {
+      const pages = rawPlan.tasks.filter(createsPage).map(task => task.file);
+      rawPlan = {...rawPlan,tasks:[...rawPlan.tasks,{file:registry,kind:'patch',data:'none',
+        progress:'接入页面导航',instruction:'在现有页面清单中登记 '+pages.join('、')+'，保留已有页面和默认首页。'}]};
+    }
+    const plan = checkedPlan(rawPlan,workspace,selected);
+    if (plan.intent === 'clarify') {
+      const issue = clarificationIssue(rawPlan,decisions,workspace.documents);
+      if (issue) fail(issue);
+    }
+    const issue = homeStructureIssue(rawPlan);
+    if (issue) fail(issue);
+    if (!saved && !repair && !selected) checkPageEntry(plan);
+    return {rawPlan,plan};
+    // end
   }
   const storedPlan = saved?.plan ?? (repair && {intent:'edit',message:'修正组件',
     tasks:[{file:repair,kind:'patch',data:'none',points:[],instruction:input.message.slice(0,2400)}]});
@@ -409,9 +569,29 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
     };
     // end
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
+    // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+    let visualSections;
+    if (!selected && !creating && task.data === 'none' && task.sourceScope === 'presentation' && task.file.endsWith('.vue'))
+      visualSections = await presentationSourceSections(task.file, source);
     const writeOnce = async request => {
       begin();
-      const raw = await generate({...request,stage});
+      const sections = visualSections;
+      // On repair, patch against the complete authoritative file, as with older plans.
+      visualSections = undefined;
+      let raw = await generate({...request,stage,...(sections && {source:undefined, sourceSections:sections})});
+      const outsideExcerpt = sections && Array.isArray(raw?.changes) && raw.changes.some(change => {
+        if (typeof change?.before !== 'string') return false;
+        return !sections.some(part => {
+          const start = part.indexOf(change.before);
+          return start >= 0 && (change.through === undefined ||
+            part.indexOf(change.through, start + change.before.length) >= 0);
+        });
+      });
+      if (sections && (raw?.needsFullSource === true || outsideExcerpt)) {
+        signal?.throwIfAborted();
+        raw = await generate({...request,stage});
+      }
+      // end
       signal?.throwIfAborted();
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
       if (!raw || raw.files) throw new ModelDocumentError('应返回当前文件的改动，不能附带其他文件。');
@@ -476,9 +656,17 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
       edit = await generatePointEdit(write,{...context,file:task.file,source,message:instruction,
     // end
     // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
-      ...(!selected && projectLayout.registry && {related:Object.fromEntries([
-        projectLayout.registry,'src/composables/usePageNavigation.js','src/styles/theme.css'
-      ].filter(file => file !== task.file && typeof candidate[file] === 'string').map(file => [file,candidate[file].slice(0,6000)]))}),
+      // modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+      ...(!selected && (projectLayout.registry || creating) && {related:{
+        // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+        ...(creating && pageStyles), ...Object.fromEntries(
+          (task.sourceScope === 'presentation' && !creating && task.data === 'none' ? [themeFile] :
+            [projectLayout.registry, 'src/composables/usePageNavigation.js', themeFile])
+            .filter(file => file && file !== task.file && typeof candidate[file] === 'string')
+            .map(file => [file,candidate[file].slice(0,6000)]))
+        // end
+      }}),
+      // end
     // end
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
       goal:context.message,tasks:plan.tasks,paths:[...workspace.paths],onDelta,pointIntent:task.data,
@@ -528,7 +716,9 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
   if (Buffer.byteLength(JSON.stringify({...changed,...additions}))>420000) fail('本轮源码改动超出工程限制，原稿已保留。');
   // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
   if (componentOwners.length) {
-    const mounted = (await pointUsage()).mountedVueFiles(candidate, projectLayout.home);
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+    const mounted = mountedVueFiles(candidate, projectLayout.home);
+    // end
     const missing = componentOwners.filter(file => !mounted.has(file));
     if (missing.length) fail('首页尚未挂载计划中的组件 '+missing.join('、')+'，原稿已保留。');
   }
@@ -550,21 +740,26 @@ async function generateCandidate(model,input,project,onDelta,signal,checkpoints,
       throw error;
     }
     // end
-    const nextLayout = (await pointUsage()).projectPageLayout(candidate);
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+    const nextLayout = projectPageLayout(candidate);
+    // end
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
     if (!nextLayout.registry) await failPageRegistration('页面清单、默认首页或静态组件引用无效，原稿已保留。');
     // end
-    const mounted = (await pointUsage()).mountedVueFiles(candidate,'src/main.js');
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+    const mounted = mountedVueFiles(candidate,'src/main.js');
+    // end
     const missing = Object.keys(additions).find(path => !mounted.has(path));
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-    if (missing && /^src\/views\/[^/]+\/[^/]+Page\.vue$/.test(missing)) await failPageRegistration('新增页面尚未接入工程：'+missing+'，原稿已保留。');
+    // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+    const newPages = plan.tasks.filter(createsPage).map(task => task.file);
+    if (missing && newPages.includes(missing)) await failPageRegistration('新增页面尚未接入工程：'+missing+'，原稿已保留。');
     if (missing) fail('新增文件尚未接入工程：'+missing+'，原稿已保留。');
     // end
-    for (const path of Object.keys(additions)) {
-      // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-      if (/^src\/views\/[^/]+\/[^/]+Page\.vue$/.test(path) && !nextLayout.pages.some(page => page.file === path)) await failPageRegistration('新增页面尚未登记：'+path+'。');
-      // end
+    for (const path of newPages) {
+      if (!nextLayout.pages.some(page => page.file === path)) await failPageRegistration('新增页面尚未登记：'+path+'。');
     }
+    // end
   }
   // end
   const target = Object.keys(changed)[0] || Object.keys(additions)[0];

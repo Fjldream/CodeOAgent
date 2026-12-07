@@ -12,6 +12,71 @@ import {serveEdit} from '../src/edit-stream.mjs';
 import {body,json,listen} from '../src/http.mjs';
 import {requestStreamedEdit} from '../../../devFront/src/ai-client/streamed-edit.js';
 
+// modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
+test('规划和写稿收到同一风格默认值，参考图和点选请求使用各自的设计约束', {
+  skip:process.platform === 'win32' && '此子进程夹具使用 POSIX 可执行脚本',
+},async t => {
+  const folder = await mkdtemp(join(tmpdir(),'kf-style-prompt-'));
+  t.after(() => rm(folder,{recursive:true,force:true}));
+  const binary = join(folder,'prompt.cjs');
+  const {readFile} = await import('node:fs/promises');
+  const devCenter = await readFile(new URL('../../../devFront/src/style.scss',import.meta.url),'utf8');
+  const primary = devCenter.match(/'primary':\s*\('base':\s*(#[0-9a-f]{6})\)/)[1];
+  // modified by jinlong.feng at 2026-12-04 智能客户端通用KF默认视觉
+  const tokens = ['--app-primary:'+primary,'--app-bg:#e9edf2','--app-text:#18263a','--app-border:#e2e7ed'];
+  // end
+  await writeFile(binary,'#!'+process.execPath+'\n'+`
+    const fs = require('node:fs');
+    const path = require('node:path');
+    // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+    let input = '';
+    process.stdin.setEncoding('utf8').on('data',chunk => { input += chunk; });
+    // end
+    process.stdin.on('end', () => {
+      const config = JSON.parse(fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME,'opencode','opencode.json'),'utf8'));
+      const prompt = config.agent.kfclient.prompt;
+      // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+      const payload = JSON.parse(input);
+      // end
+      const result = {message:'已读取',defaultStyle:prompt.includes('KF 开发态默认风格'),
+        // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+        sectionsOnly:!Object.hasOwn(payload,'source') && Array.isArray(payload.sourceSections) && prompt.includes('needsFullSource'),
+        // end
+        projectStyle:prompt.includes('延续配色'),reference:prompt.includes('按本轮文字说明和参考图'),
+        selected:prompt.includes('仅调整本轮选区'),starterRule:prompt.includes('.home-page { --app-primary:'),matchesTheme:${JSON.stringify(tokens)}.every(token=>prompt.includes(token)),
+        // modified by jinlong.feng at 2026-12-04 智能客户端通用KF默认视觉
+        layouts:['列表','表单','详情','总览'].every(kind=>prompt.includes(kind)),
+        hierarchy:prompt.includes('首屏优先展示用户最关心的内容') && prompt.includes('突出一个主要操作')};
+        // end
+      console.log(JSON.stringify({type:'text',part:{text:JSON.stringify(result)}}));
+    });
+  `,{mode:0o700});
+  const generate = configuredChat({KF_AI_ENABLE_CHAT:'true',KF_MODEL_ID:'fixture',KF_MODEL_BASE_URL:'http://localhost',KF_OPENCODE_BINARY:binary});
+  const base = {file:'src/App.vue',message:'制作巡检页',source:'<template/>'};
+  for (const stage of ['brief','plan','create','patch']) {
+    const reply = await generate({...base,stage});
+    // modified by jinlong.feng at 2026-12-04 智能客户端通用KF默认视觉
+    assert.ok(reply.defaultStyle && reply.projectStyle && reply.hierarchy,stage);
+    // end
+    if (stage !== 'brief') assert.ok(reply.matchesTheme && reply.layouts,stage);
+  }
+  const starter = await generate({...base,stage:'patch',projectLayout:{factoryPageStyle:true}});
+  // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+  assert.equal(starter.sectionsOnly,false);
+  assert.equal((await generate({...base,stage:'patch',source:undefined,sourceSections:['<template/>']})).sectionsOnly,true);
+  // end
+  assert.ok(starter.starterRule && starter.matchesTheme);
+  assert.equal((await generate({...base,stage:'patch'})).starterRule,false);
+  const image = Buffer.from([255,216,255,192,0,11,8,0,12,0,24,1,1,17,0,255,217]).toString('base64');
+  const reference = await generate({...base,stage:'create',referenceImage:image});
+  assert.ok(reference.reference && !reference.defaultStyle);
+  const selection = await generate({...base,stage:'patch',selection:'vue.0'});
+  assert.ok(selection.selected && !selection.defaultStyle);
+  assert.equal((await generate({...base,stage:'answer'})).defaultStyle,false);
+  assert.equal((await generate({...base,file:'src/router/pages.js',stage:'patch'})).defaultStyle,false);
+});
+// end
+
 // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
 test('离开工作台不停止长任务，接回后主动停止仍取消同一模型调用', {timeout:15000}, async t => {
   const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');

@@ -27,6 +27,12 @@ SOURCE_FILES = (
 SOURCE_GLOBS = (
     "dev/agent/src/*.ts", "dev/agent/test/*.ts", "dev/agent/examples/*.js.txt",
     "dev/agent/runtime-observer/*.js", "dev/agent/runtime-observer/*.json",
+    # modified by jinlong.feng at 2026-12-07 模型配置与连续对话源码同步
+    "dev/ai-client/src/*.mjs", "dev/ai-client/src/*.js", "dev/ai-client/src/*.py",
+    "dev/ai-client/blank/**/*", "dev/ai-client/template/**/*",
+    "dev/ai-client/center/*.mjs", "dev/ai-client/center/*.js", "dev/ai-client/runtime/*.mjs",
+    "dev/ai-client/connector/*.cjs",
+    # end
     "devFront/src/**/*", "devFront/public/**/*", "devFront/preview-oem/**/*",
     "docs/**/*.md", "docs/**/*.json", "docs/audits/**/index-source.mjs",
     "docs/audits/**/replay-answer-routing.mjs",
@@ -48,9 +54,12 @@ def collect_files(dist):
     files = {p.relative_to(ROOT).as_posix(): p for p in paths}
     for entry in ("index.html", "assistant.html", "kf-assistant-editor.js", "ace/worker-javascript.js", "favicon.ico"):
         files["devFront/dist/" + entry] = dist / entry
-    for asset in (dist / "assets").rglob("*"):
-        if asset.is_file():
-            files["devFront/dist/" + asset.relative_to(dist).as_posix()] = asset
+    # modified by jinlong.feng at 2026-12-07 模型配置与连续对话源码同步
+    for directory in ("assets", "kf-workbench"):
+        for asset in (dist / directory).rglob("*"):
+            if asset.is_file():
+                files["devFront/dist/" + asset.relative_to(dist).as_posix()] = asset
+    # end
     expected_build = {p for p in dist.rglob("*") if p.is_file()}
     if expected_build.difference(files.values()):
         raise ValueError("构建目录含有清单以外的文件，请核对后更新交付范围")

@@ -18,7 +18,10 @@ test('确认过范围的计划先于实际文件阶段送达，旧版流只收�
     for await (const chunk of req) body += chunk;
     await serveEdit(req,res,JSON.parse(body),[],null,async notify => {
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+      if (JSON.parse(body).conversation) notify('',{activity:'edit-announcement',message:'我会把导航移到底部。'});
       notify('',{activity:'plan-preview',message:'先补能源页。'});
+      // end
       notify('',{activity:'plan-preview',message:''});
       // end
       notify('',{activity:'plan',message});
@@ -30,14 +33,18 @@ test('确认过范围的计划先于实际文件阶段送达，旧版流只收�
   const url = await listen(server,0);
   t.after(() => { release.resolve(); server.closeAllConnections(); server.close(); });
   const events = [];
-  const pending = requestStreamedEdit(url,'test',{file},undefined,event => {
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+  const pending = requestStreamedEdit(url,'test',{file,conversation:{topic:'initial',text:'把导航移到底部'}},undefined,event => {
+  // end
     events.push(event);
     if (event.file) started.resolve();
   });
   try {
     await started.promise;
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
-    assert.deepEqual(events, [{activity:'plan-preview',message:'先补能源页。'},{activity:'plan-preview',message:''},{activity:'plan',message},
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+    assert.deepEqual(events, [{activity:'edit-announcement',message:'我会把导航移到底部。'},{activity:'plan-preview',message:'先补能源页。'},{activity:'plan-preview',message:''},{activity:'plan',message},
+    // end
     // end
       {message:'',blocks:[],file,operation:'patch',progress:'添加能源分析入口'}]);
   } finally { release.resolve(); }

@@ -1,3 +1,6 @@
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+import {isDeepSeek} from './model-connection.ts';
+// end
 // modified by jinlong.feng at 2026-11-20 KF开发助手M1
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -88,7 +91,10 @@ import {toolActivity,type Track} from './query-activity.ts';
 // end
 // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
 export type ModelRun = {
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  providerToolReasoning?: Map<string,string>;
   standaloneScript?:import('./script-delivery.ts').ScriptDelivery;
+  // end
   expectedResult?:string;
   exampleMessages?:{role:string;content:string}[];
 // end
@@ -478,8 +484,11 @@ function modelMessages(run: ModelRun) {
     messages.push(
       {
         role: 'assistant',
+        // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
         content: null,
+        ...(run.providerToolReasoning?.has(name) && {reasoning_content:run.providerToolReasoning.get(name)}),
         // modified by jinlong.feng at 2026-11-21 KF客户端采集点核对
+        // end
         tool_calls: [
           {
             id: name,
@@ -654,7 +663,9 @@ export async function reviewModelDraft(
       messages,
       temperature: 0,
       stream: false,
-      ...(new URL(settings.url).hostname === 'api.deepseek.com'
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      ...(isDeepSeek(settings)
+// end
         ? { thinking: { type: 'disabled' }, response_format: { type: 'json_object' } }
         : {}),
     }),
@@ -850,7 +861,9 @@ export async function relay(
       ...(['script','custom-alarm'].includes(run.delivery??'') && {temperature:0}),
 // end
       stream: true,
-      ...(new URL(settings.url).hostname === 'api.deepseek.com' ? { thinking: { type: 'disabled' } } : {}),
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      ...(isDeepSeek(settings) ? { thinking: { type: 'disabled' } } : {}),
+// end
       // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据
       // modified by jinlong.feng at 2026-11-23 KF通用计算表达式生成
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
@@ -895,7 +908,13 @@ export async function relay(
           id: "kf-confirmed-draft", object: "chat.completion.chunk", model: settings.model,
           choices: [{index: 0, delta, finish_reason: reason}]
         }) + "\n\n";
+        // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        if (round.providerReasoning && isDeepSeek(settings)) {
+          run.providerToolReasoning ??= new Map();
+          run.providerToolReasoning.set(draftTool.replace(/^kf_/,''),round.providerReasoning);
+        }
         const call = {index: 0, id: "call_kf_draft", type: "function",
+        // end
           function: {name: draftTool, arguments: JSON.stringify(draft)}};
         response.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store"});
         response.end(chunk({role:"assistant",tool_calls:[call]},null) + chunk({},"tool_calls") + "data: [DONE]\n\n");
@@ -924,7 +943,13 @@ export async function relay(
       try { return run.runtimeReads?.has(runtimeKey(JSON.parse(call.args))); }
       catch { return false; }
     });
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
     if (!forbidden && !redundant) {
+      if (round.providerReasoning && isDeepSeek(settings)) {
+        run.providerToolReasoning ??= new Map();
+        for (const call of round.calls) run.providerToolReasoning.set(call.name.replace(/^kf_/,''),round.providerReasoning);
+      }
+    // end
       response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
       response.end(round.events.join('') + 'data: [DONE]\n\n');
       return;
@@ -962,7 +987,10 @@ export async function relay(
 export async function readProviderRound(body: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder();
   const reader = body.getReader();
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
   const events: string[] = [];
+  let providerReasoning = '';
+  // end
   const calls = new Map<string, {name: string; args: string}>();
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
   let pending = '', text = '', bytes = 0, finished = false;
@@ -978,7 +1006,10 @@ export async function readProviderRound(body: ReadableStream<Uint8Array>) {
       if (!delta) continue;
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
       if ((choice.index ?? 0) === 0 && typeof delta.content === "string") text += delta.content;
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      if (typeof delta.reasoning_content === 'string') providerReasoning += delta.reasoning_content;
       delete delta.reasoning_content;
+      // end
 // end
       delete delta.reasoning;
       if (delta.function_call || choice.message) throw new HttpError(502, '模型工具格式无效');
@@ -1004,7 +1035,9 @@ export async function readProviderRound(body: ReadableStream<Uint8Array>) {
     }
     if (!finished) throw new HttpError(502, '模型事件不完整');
 // modified by jinlong.feng at 2026-11-24 KF脚本引用角色与确认生成
-    return { events, text, calls: [...calls.values()] };
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    return { events, text, calls: [...calls.values()], ...(providerReasoning && {providerReasoning}) };
+    // end
 // end
   } finally {
     await reader.cancel().catch(() => {});

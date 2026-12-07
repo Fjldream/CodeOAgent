@@ -77,7 +77,10 @@ function activityTitle(turn, phase) {
 // end
 function fileRows(turn) {
   // modified by jinlong.feng at 2026-12-03 智能客户端多文件代码跟随
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+  if (turn.status === 'active' && turn.editAnnouncement) return [];
   let rows = turn.blocks;
+  // end
   let currentFile;
   if (!rows && turn.preview) {
     const blocks = turn.preview.blocks || [];
@@ -143,7 +146,9 @@ onMounted(scrollToLatest);
 watch([() => props.turns.at(-1)?.roundId, () => props.turns.length,
   () => props.turns.at(-1)?.status, () => props.turns.at(-1)?.steps?.length, () => props.turns.at(-1)?.preview,
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
-  () => props.turns.at(-1)?.planDraft, () => props.turns.at(-1)?.editPlan],
+  // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+  () => props.turns.at(-1)?.planDraft, () => props.turns.at(-1)?.editPlan, () => props.turns.at(-1)?.editAnnouncement],
+  // end
   // end
   ([last], [previous]) => {
     if (!prepending && (followLatest || last !== previous)) scrollToLatest();
@@ -200,8 +205,10 @@ function readerClosed() {
         <div class="reply-author"><span class="kf-mark reply-mark" aria-hidden="true">KF</span><strong>KF 助手</strong></div>
         <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈 -->
         <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈 -->
-        <p v-if="turn.editPlan || (turn.status === 'active' && turn.planDraft)" class="edit-plan"
+        <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文 -->
+        <p v-if="!turn.editAnnouncement && (turn.editPlan || (turn.status === 'active' && turn.planDraft))" class="edit-plan"
           aria-label="本轮修改计划">{{ turn.editPlan || turn.planDraft }}</p>
+        <!-- end -->
         <!-- end -->
         <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端对话进度 -->
@@ -212,7 +219,10 @@ function readerClosed() {
         <div class="reply-body" :class="{ 'edit-receipt': applied(turn) }" :aria-label="applied(turn) ? '改稿结果' : undefined">
 <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正 -->
           <!-- modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑 -->
-          <AssistantReply :text="turn.status === 'interrupted' && turn.resume?.taskId && !canResumeTurn(turn,turns) ? '已在后续对话接回任务。' : turn.text || turn.preview?.message || ''" />
+          <!-- modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文 -->
+          <p v-if="turn.editAnnouncement" class="edit-announcement" aria-label="改稿前说明">{{ turn.editAnnouncement }}</p>
+          <AssistantReply v-if="!turn.editAnnouncement || turn.status !== 'active'" :text="turn.status === 'interrupted' && turn.resume?.taskId && !canResumeTurn(turn,turns) ? '已在后续对话接回任务。' : turn.text || (!turn.editAnnouncement && turn.preview?.message) || ''" />
+          <!-- end -->
           <!-- end -->
           <!-- modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断 -->
           <!-- modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑 -->

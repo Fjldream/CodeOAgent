@@ -24,7 +24,7 @@ flowchart LR
 | 环节 | 维护时从哪里查 |
 | --- | --- |
 | 工程入口与权限 | 在开发中心启用智能客户端后，从「智能客户端 → 工程组」打开工程。`/api/projectGroup` 提供分组，`/api/ai-client/projects` 提供列表与详情。工程组可见的账号能看到列表摘要。打开源码和协作编辑要求创建者或共享成员权限。创建者管理共享和运行人员。[正式工作台入口](../../devFront/src/ai-client/SmartClientWorkbench.vue) · [工程权限](center/project-access.mjs) |
-| 手写与 AI 改稿 | 两种编辑方式共用当前内存中的工程文件。新空工程从 `src/main.js` 挂载应用，首页为 `src/views/home/HomePage.vue`。已有工程按实际引用定位。AI 可接受文字、整页参考图或点选片段。需要修改时校验工程、草稿和选区，候选稿通过编译和相应的运行检查后进入编辑区。个人对话与图片按工程和用户存储。[工作台编排](../../devFront/src/ai-client/ClientProjectStudio.vue) · [代码编辑器](workbench/README.md) · [空工程骨架](blank/application) · [改稿规划](src/workspace-edit.mjs) |
+| 手写与 AI 改稿 | 两种编辑方式共用当前内存中的工程文件。新空工程从 `src/main.js` 挂载应用，首页为 `src/views/home/HomePage.vue`。已有工程按实际引用定位。<!-- modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具 -->同一话题延续 OpenCode 会话。工程与预览工具可回答追问，改草稿工具接收明确的修改委托，支持文字、整页参考图和点选片段。<!-- end -->需要修改时校验工程、草稿和选区，候选稿通过编译和相应的运行检查后进入编辑区。个人对话与图片按工程和用户存储。[工作台编排](../../devFront/src/ai-client/ClientProjectStudio.vue) · [代码编辑器](workbench/README.md) · [空工程骨架](blank/application) · [改稿规划](src/workspace-edit.mjs) |
 | 工程数据与预览 | 在「数据源管理」登记可访问的 KF 运行实例，在「工程变量」将页面别名绑定到实例和原始点名。Vue 通过 `@kf/client` 使用变量、趋势、报警等能力。模拟预览用于检查界面，真实预览通过 Center 以开发账号读取草稿绑定。预览和正式发布共用 Vue 编译入口。[来源解析](center/binding-catalog.mjs) · [工程变量](center/project-variables.mjs) · [真实预览](../../devFront/src/ai-client/LiveSnapshot.vue) · [发布编译入口](center/compiler-entry.js) |
 | 草稿与发布 | 新原生工程的当前版本在 `sdb/<tenant>/kingaiclient/<projectId>/development/head.json`，对应源码与绑定在 `drafts/<revision>/`。保存校验前一版。首次发布经 `/api/ops/publish`，列表中的更新、撤销还校验预期发布版本。发布包冻结站点、工程描述、绑定、运行角色、来源身份和文件哈希，再由文件服务登记。[工程读写](src/project-store.mjs) · [发布与撤销](center/native-publication.mjs) |
 | 运维与节点部署 | 在运维中心选择节点及 App，部署或重新部署均取该工程最近一次成功登记的发布。节点代理下载到暂存目录，核对租户、工程、版本和哈希，再切换实例目录。原先运行的 App 重新启动，停止的 App 保持停止。撤销发布后草稿和已部署实例仍可用。原生后端分别查 Center 的 `kingopsserver/exe/lib/services/ai_client_release.js` 和 Node 的 `kingopsagent/exe/lib/services/deploy/aiClient.js`。[运维节点界面](../../front/src/views/Main/RunningNodesManagerView/RunningNodesManagerEngineer.vue) · [运维选版回归](test/native-deployment-release.test.mjs) |
@@ -81,4 +81,22 @@ node dev/ai-client/runtime/prepare.mjs "$STAGING/KingFusion3.6_Node/kingexedb/ki
 <!-- end -->
 
 本地回归命令为 `node --test dev/ai-client/test/*.test.mjs`。各浏览器用例的启用条件见测试文件。
+<!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-04 智能客户端通用KF默认视觉 -->
+对话上下文、改稿规划和页面生成共用 [KF 默认风格](src/page-style.mjs)。新界面按业务决定首屏内容，突出一个高频操作，让列表或待办尽早可见。手机使用连续白色工作面，桌面可用蓝灰背景；KF 蓝（`#0348dd`）主要用于操作、选中态及关键数据。默认风格随生成请求传入。客户指定的设计、参考图和已有工程的样式优先，点选改稿只作用于选区。
+<!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 -->
+### 在开发中心配置大模型 API
+
+<!-- modified by jinlong.feng at 2026-12-04 局域网 Ollama 接入 -->
+局域网内的 Ollama 可直接填写私有 IP 和端口，例如 `192.168.1.20:11434`。系统会保存为 `http://192.168.1.20:11434/v1`。反向代理使用其他路径时，填写完整的 OpenAI 兼容接口前缀。Ollama 需能从 Center 访问，模型 ID 填 `ollama list` 中带标签的名称。默认可留空 API Key，启用前会验证文本回复和流式工具调用。
+<!-- end -->
+
+用具有系统配置权限的 KF 账号打开「系统配置 → 大模型 API」。在「添加连接」填写接口地址、API Key 和一款或多款模型的显示名、模型 ID。可选图片输入和推理档位。点击「测试连接」，通过后启用、加入列表，指定新对话的默认模型，再点「确定」。同一租户的智能客户端和开发助手会读取这份配置。普通开发账号在对话输入框选择模型，切换从下一条消息生效；重新打开同一话题会恢复选择。
+
+Center 自动读取工程服务已启用的 `KF_MODEL_BASE_URL`、`KF_MODEL_ID`、`KF_MODEL_API_KEY`。管理员首次打开模型管理时，开发助手也会通过已配置的可信 Center 导入自己的现有连接。相同地址、模型和凭据自动合并，已有的不同连接分别列出。现有官方 `deepseek-v4-flash` 显示为「DeepSeek Flash」，提供图片输入和低、高、最高档。启用后可在管理页更新凭据。多租户安装可用 `KF_MODEL_TENANT` 指定旧环境配置所属租户。
+
+持久化目录为 Center 配置的 `projects/model-settings/`（本机独立模式为 `KF_AI_LOCAL_ROOT/model-settings/`）。连同签名文件按服务运行账号的私有权限备份。配置、用户选择和服务器调用凭据不进入工程发布物。现场升级使用同版的开发中心前端、智能客户端开发服务与开发助手服务，沿用既有同源代理。
 <!-- end -->

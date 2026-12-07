@@ -1,5 +1,9 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
 // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+import {withStudioDialogue} from '../../ai-client/src/studio-dialogue.mjs';
+import {editCheckpoints} from '../../ai-client/src/edit-checkpoints.mjs';
+// end
 import { generatePointEdit } from '../../ai-client/src/point-edit.mjs';
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
@@ -24,7 +28,10 @@ const localFormFiles = ['src/KfLocalForm.vue','src/local-form.js'];
 
 type EditRequest = {
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
+  // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
   planEvents?:boolean; decisions?:unknown;
+  conversation?:{topic:string;text:string;preview?:string};
+  // end
   // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
   file:string; source:string; selection:string; revision:string; message:string; workspace?:unknown;
@@ -46,7 +53,10 @@ const inProgress = new Map<string,{projectId:string, taskId?:string, connections
 // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
 export async function editSmartClient(center:Center, token:string, owner:string, projectId:string, input:EditRequest,
   // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-  model:string|undefined, generate?:ModelEdit, onDelta?:(text:string)=>void, signal?:AbortSignal) {
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  model:string|undefined, generate?:ModelEdit, onDelta?:(text:string)=>void, signal?:AbortSignal,
+  connection?:{url:string;key:string;deepseek?:boolean;effort?:string}) {
+  // end
   // end
 // end
   if (!model) throw new HttpError(503,'此开发助手尚未启用模型。');
@@ -101,7 +111,11 @@ export async function editSmartClient(center:Center, token:string, owner:string,
       const { configuredChat } = await import('../../ai-client/src/chat.mjs');
       generate = configuredChat({
         PATH:process.env.PATH, SystemRoot:process.env.SystemRoot, KF_AI_ENABLE_CHAT:'true',
-        KF_MODEL_BASE_URL:process.env.KF_MODEL_BASE_URL, KF_MODEL_ID:model, KF_MODEL_API_KEY:process.env.KF_MODEL_API_KEY,
+        // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        KF_MODEL_BASE_URL:connection ? connection.url.replace(/\/chat\/completions$/,'') : process.env.KF_MODEL_BASE_URL,
+        KF_MODEL_ID:model, KF_MODEL_API_KEY:connection ? connection.key : process.env.KF_MODEL_API_KEY,
+        KF_MODEL_INTERLEAVED:connection?.deepseek && connection.effort ? 'true' : 'false',
+        // end
         KF_OPENCODE_BINARY:process.env.KF_OPENCODE_BINARY || fileURLToPath(new URL('../node_modules/opencode-ai/bin/opencode.exe',import.meta.url)),
       });
     }
@@ -116,13 +130,18 @@ export async function editSmartClient(center:Center, token:string, owner:string,
       const editModel = generate;
       generate = args => editModel({...args, referenceImage:image.encoded});
     }
+    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+    const directory = process.env.KF_AGENT_DATA_DIR || fileURLToPath(new URL('../.state/',import.meta.url));
+    const checkpoints = editCheckpoints(directory,[owner,projectId]);
     if (input.workspace !== undefined) {
+    // end
 // end
       const { generateWorkspaceEdit } = await import('../../ai-client/src/workspace-edit.mjs');
       // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
-      const {editCheckpoints} = await import('../../ai-client/src/edit-checkpoints.mjs');
-      const directory = process.env.KF_AGENT_DATA_DIR || fileURLToPath(new URL('../.state/',import.meta.url));
-      const edit = await generateWorkspaceEdit(generate,input,project,onDelta,signal,editCheckpoints(directory,[owner,projectId]));
+
+      // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+      const edit = await generateWorkspaceEdit(generate,input,project,onDelta,signal,checkpoints);
+      // end
       // end
       await verify();
       signal?.throwIfAborted();
@@ -142,8 +161,14 @@ export async function editSmartClient(center:Center, token:string, owner:string,
     // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
-    const edit = await generatePointEdit(generate, {name:project.name,message:input.message,file:input.file,source,selection:input.selection,history:input.history,fragment:!!range,projectMode,paths:availablePaths,...(onDelta && {onDelta}),signal,
-      planEvents:input.planEvents === true, decisions:input.decisions}, project, input.source, range);
+    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+    const edit = await withStudioDialogue(generate,input,project,{...project.files,[input.file]:input.source},
+      checkpoints,onDelta,signal,(goal,editSignal) => generatePointEdit(generate, {
+        name:project.name,message:goal,file:input.file,source,selection:input.selection,history:input.history,
+        fragment:!!range,projectMode,paths:availablePaths,onDelta,signal:editSignal,
+        planEvents:input.planEvents === true,decisions:input.decisions
+      },project,input.source,range));
+    // end
     // end
     signal?.throwIfAborted();
     // end
@@ -152,7 +177,11 @@ export async function editSmartClient(center:Center, token:string, owner:string,
     // end
     // end
     await verify();
-    const receipt = {projectId,revision:input.revision,model,requestId:randomUUID(),message:edit.message};
+    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+    const receipt = {projectId,revision:input.revision,model,requestId:randomUUID(),message:edit.message,...(edit.editAnnouncement && {editAnnouncement:edit.editAnnouncement}),...(edit.dialogueReply && {dialogueReply:true})};
+    // end
+    // end
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
     if (edit.source===undefined) return {...receipt,...(edit.clarification && {clarification:edit.clarification})};
     // end

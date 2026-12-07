@@ -11,7 +11,8 @@ import {mountedVueFiles,projectPageLayout,workspaceOutline} from '../../../devFr
 
 const registry='src/router/pages.js', home='src/views/home/HomePage.vue', alarm='src/views/alarms/AlarmPage.vue';
 // modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划
-test('已有控件可原位修改，纠正为修改公共布局时重新核对分工范围',async t => {
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+test('局部改标题或删顶部按钮时忽略多余的首页分工，保留底部导航',async t => {
   const draft = newDraft(t);
   const layout = 'src/layouts/AppLayout.vue';
   const bottom = 'src/components/BottomNav.vue';
@@ -27,17 +28,18 @@ test('已有控件可原位修改，纠正为修改公共布局时重新核对�
         assert.equal(req.outline.find(item => item.file === layout).navigation[1],'slot');
         assert.match(req.outline.find(item => item.file === bottom).navigation[0],/底部导航/);
         assert.equal(req.outline.find(item => item.file === home).navigation,undefined);
-        if (!local && calls.length === 1) return {intent:'edit',message:'核对首页',
-          pageStructure:{mode:'composed',owners:[home,home]},tasks:[action(home)]};
-        return {intent:'edit',message:'调整已有控件',tasks:[action(local ? home : layout)]};
+        return {intent:'edit',message:'调整已有控件',keep:[bottom],
+          pageStructure:{mode:'composed',owners:[home,home]},tasks:[action(local ? home : layout)]};
       }
       const before = local ? '<h1>用电</h1>' : req.source.match(/<nav\b[\s\S]*?<\/nav>/)[0];
       return {changes:[{before,after:local ? '<h1>今日用电</h1>' : ''}]};
     },{...request(draft),message:local ? '更改首页标题' : '最上方的这几个按钮删掉，有下方导航栏就行'},draft);
-    assert.deepEqual(calls,local ? ['plan','patch'] : ['plan','plan','patch']);
+    assert.deepEqual(calls,['plan','patch']);
     assert.deepEqual(Object.keys(result.updated),[local ? home : layout]);
+    if (!local) assert.doesNotMatch(result.updated[layout],/<nav\b/);
   }
 });
+// end
 // end
 // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
 test('首次文件失败保留计划，随后导航验收失败也能单独修正导航',async t => {
@@ -109,7 +111,9 @@ test('新增页面需要真实登记，重复标识不能交稿，主题只变�
     const result=generateWorkspaceEdit(async req=>{
       if(req.stage==='plan') return {intent:'edit',message:'完成需求',tasks:mode==='theme'?[planned(theme,'patch')]:[planned(alarm,'create'),planned(registry,'patch')]};
       if(req.stage==='create')return {source:'<template><div>报警</div></template>'};
-      if(req.file===theme)return {changes:[{before:'#245aa5',after:'#215e46'}]};
+      // modified by jinlong.feng at 2026-12-04 智能客户端还原空工程模板
+      if(req.file===theme)return {changes:[{before:'--app-primary: #245aa5;',after:'--app-primary: #215e46;'}]};
+      // end
       return {changes:[{before:'export const defaultPageId',after:"import AlarmPage from '../views/alarms/AlarmPage.vue';\nexport const defaultPageId"},
         {before:'component: HomePage },',after:"component: HomePage },\n  {id:'"+(mode==='duplicate'?'home':'alarms')+"', title:'报警',component:AlarmPage},"}]};
     },request(draft),draft);
@@ -121,6 +125,103 @@ test('新增页面需要真实登记，重复标识不能交稿，主题只变�
     assert(mountedVueFiles(after,'src/main.js').has(alarm));
     assert.equal(after[home],draft.files[home]);
   }
+});
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+test('规划漏接页面时先补好实际登记文件，再依次生成各页与入口',async t => {
+  const draft = newDraft(t);
+  const analysis = 'src/views/energy/Analysis.vue';
+  const pages = [analysis,alarm];
+  const create = pages.map(file => ({role:'page',kind:'create',file,instruction:'新增业务页',data:'none'}));
+  const calls = [];
+  const model = async request => {
+    calls.push(request.stage === 'plan' ? 'plan' : request.file);
+    if (request.stage === 'plan') {
+      const tasks = [...create];
+      if (calls.length === 2) {
+        assert.match(request.message,/漏了页面登记/);
+        assert.ok(request.message.includes(registry));
+        tasks.push({file:registry,kind:'patch',instruction:'登记分析和告警页',data:'none'});
+      }
+      return {intent:'edit',message:'新增分析和告警页，接入现有导航。',tasks};
+    }
+    if (request.stage === 'create') return {source:'<template><h1>业务页</h1></template>'};
+    return {changes:[
+      {before:'export const defaultPageId',after:"import Analysis from '../views/energy/Analysis.vue';\nimport AlarmPage from '../views/alarms/AlarmPage.vue';\nexport const defaultPageId"},
+      {before:'component: HomePage },',after:"component: HomePage },\n{id:'analysis',title:'分析',component:Analysis},\n{id:'alarm',title:'告警',component:AlarmPage},"}
+    ]};
+  };
+  const result = await generateWorkspaceEdit(model,{...request(draft),message:'新增分析和告警两个页面并接上导航'},draft);
+  assert.deepEqual(calls,['plan','plan',...pages,registry]);
+  assert.deepEqual(projectPageLayout({...draft.files,...result.updated,...result.files}).pages.map(item => item.file),[home,...pages]);
+});
+
+// modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+test('新页规划和写稿沿用当前草稿的主题与首页样式，样式摘录只包含 CSS',async t => {
+  const draft = newDraft(t), input = request(draft), themeFile = 'src/styles/theme.css';
+  const css = '.home-page { background: #102b25; color: #ffc857; }';
+  input.source = '<script setup>const internalLabel = "设备甲"</script><template><h1>巡检</h1></template><style scoped>'+css+'</style>';
+  input.workspace.overrides[themeFile] = ':root { --app-primary: #ffc857; }';
+  input.workspace.outline = workspaceOutline({...draft.files,...input.workspace.overrides,[home]:input.source},[home]);
+  const result = await generateWorkspaceEdit(req => {
+    if (req.stage === 'plan' || req.stage === 'create') {
+      assert.equal(req.related[home],css);
+      assert.equal(req.related[themeFile],input.workspace.overrides[themeFile]);
+    }
+    if (req.stage === 'plan') return {intent:'edit',message:'沿用首页设计补上告警页。',tasks:[
+      {file:alarm,kind:'create',data:'none',instruction:'创建告警页'},
+      {file:registry,kind:'patch',data:'none',instruction:'登记告警页'}]};
+    if (req.stage === 'create') return {source:'<template><h1>告警</h1></template>'};
+    return {changes:[
+      {before:'export const defaultPageId',after:"import Alarm from '../views/alarms/AlarmPage.vue';\nexport const defaultPageId"},
+      {before:'component: HomePage },',after:"component: HomePage },\n{id:'alarm',title:'告警',component:Alarm},"}
+    ]};
+  },input,draft);
+  assert.deepEqual(Object.keys(result.updated),[registry]);
+});
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
+test('规划和写稿辨认出厂首页和主题，不把已有页面或同色定制主题视为空白',async t=>{
+  for (const change of ['stock','theme','home','layout']) {
+    const draft = newDraft(t);
+    const themeFile = 'src/styles/theme.css';
+    if (change === 'theme') draft.files[themeFile] += '\n:root { --customer-spacing: 12px; }';
+    if (change === 'layout') draft.files['src/layouts/AppLayout.vue'] += '\n<style scoped>nav { color: purple; }</style>';
+    if (change === 'home') draft.files[home] = draft.files[home].replace('<h1>首页</h1>','<h1>工程资料</h1>');
+    const edit = await generateWorkspaceEdit(async req=>{
+      assert.equal(Boolean(req.projectLayout?.factoryPageStyle),change === 'stock',req.stage);
+      if (req.stage === 'plan') return {intent:'edit',message:'添加资料列表',tasks:[
+        {kind:'patch',file:home,data:'none',instruction:'添加资料列表'}]};
+      return {changes:[{before:'</main>',after:'<p>资料列表</p></main>'}]};
+    },request(draft),draft);
+    assert.deepEqual(Object.keys(edit.updated),[home]);
+  }
+});
+// end
+
+test('旧任务已生成的页面缺少登记步骤，接回时只补登记',async t => {
+  const {editBase,editCheckpoints} = await import('../src/edit-checkpoints.mjs');
+  const draft = newDraft(t), input = request(draft);
+  const directory = mkdtempSync(join(tmpdir(),'kf-old-page-plan-'));
+  t.after(() => rmSync(directory,{recursive:true,force:true}));
+  const checkpoints = editCheckpoints(directory,['user','project']);
+  const source = '<template><h1>已完成的告警页</h1></template>';
+  const plan = {intent:'edit',message:'新增告警页并接入导航',tasks:[{file:alarm,kind:'create',instruction:'生成告警页',data:'none'}]};
+  input.workspace.retainCompleted = true;
+  input.workspace.checkpoint = await checkpoints.save({base:editBase(input,draft,draft.files),plan,completed:{[alarm]:source}});
+  const calls = [];
+  const result = await generateWorkspaceEdit(req => {
+    calls.push([req.stage,req.file]);
+    return {changes:[
+      {before:'export const defaultPageId',after:"import Alarm from '../views/alarms/AlarmPage.vue';\nexport const defaultPageId"},
+      {before:'component: HomePage },',after:"component: HomePage },\n{id:'alarm',title:'告警',component:Alarm},"}
+    ]};
+  },input,draft,undefined,undefined,checkpoints);
+  assert.deepEqual(calls,[['patch',registry]]);
+  assert.equal(result.files[alarm],source);
+  assert.deepEqual(projectPageLayout({...draft.files,...result.updated,...result.files}).pages.map(item => item.file),[home,alarm]);
 });
 // end
 

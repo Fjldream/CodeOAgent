@@ -1,3 +1,6 @@
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+import {isDeepSeek} from './model-connection.ts';
+// end
 // modified by jinlong.feng at 2026-11-23 KF跨轮任务记忆
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
@@ -325,8 +328,13 @@ export async function planningJson(settings:RoutingModel, signal:AbortSignal, in
   const response = await fetch(settings.url, {method:'POST', redirect:'error', signal,
     headers:{Authorization:'Bearer '+settings.key,'Content-Type':'application/json'},
     body:JSON.stringify({model:settings.model,temperature:0,stream:false,
-      ...(new URL(settings.url).hostname==='api.deepseek.com' && {thinking:{type:'disabled'},response_format:{type:'json_object'}}),
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      ...(isDeepSeek(settings) && {thinking:{type:'disabled'},response_format:{type:'json_object'}}),
+// end
       messages:[{role:'system',content:instruction+' 仅输出有效 JSON 对象。'},{role:'user',content:JSON.stringify(input)}]})});
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  if (response.status === 402) throw new HttpError(402,'所选模型的 API 账户余额不足（HTTP 402），请充值或切换模型。');
+  // end
   if (!response.ok) throw new HttpError(502,'本轮交付项或接口资料暂时无法核对。');
   const packet=await response.json();
   return JSON.parse(packet.choices?.[0]?.message?.content ?? '');
@@ -657,7 +665,9 @@ async function completeAdviceScope(decision:TurnDecision, question:string, histo
     const response = await fetch(settings.url,{method:'POST',redirect:'error',signal,
       headers:{Authorization:'Bearer '+settings.key,'Content-Type':'application/json'},
       body:JSON.stringify({model:settings.model,temperature:0,stream:false,
-        ...(new URL(settings.url).hostname==='api.deepseek.com' && {thinking:{type:'disabled'},response_format:{type:'json_object'}}),
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        ...(isDeepSeek(settings) && {thinking:{type:'disabled'},response_format:{type:'json_object'}}),
+// end
         messages:[
           {role:'system',content:'为本轮问题选择资料。若问题依赖当前打开或选中对象的实际内容，返回 {"usesSelection":true}。自由提问、假设、用法和比较返回 {"usesSelection":false,"guide":{"module":"…","sections":[],"symbol":"…"}}。可用模块 '+guideModules.join('/')+'。计算菜单 globalVars/dataAccess/periods/APIs/systemScripts/dataChanges/conditions/functions/npm/normal/python；每个相关菜单都列入 sections。函数名仅在问题涉及调用时给出，如 SQLQuery。没有合适资料时省略 guide。之前的任务和页面均只是背景。'},
           {role:'user',content:JSON.stringify({question,history,entry})}]})});
@@ -733,7 +743,9 @@ export async function extractMemory(
         model: settings.model,
         temperature: 0,
         stream: false,
-        ...(new URL(settings.url).hostname === "api.deepseek.com"
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        ...(isDeepSeek(settings)
+// end
           ? {
               thinking: { type: "disabled" },
               response_format: { type: "json_object" },
@@ -804,6 +816,9 @@ export async function extractMemory(
         ],
       }),
     });
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    if (response.status === 402) throw new HttpError(402,'所选模型的 API 账户余额不足（HTTP 402），请充值或切换模型。');
+    // end
     if (!response.ok)
       throw new HttpError(502, "任务记忆服务暂时不可用，本轮尚未完成。");
     const result = await response.json();

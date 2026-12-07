@@ -37,7 +37,9 @@ async function observeTask(folder, id, base, receive, signal, generate) {
     task = {base, controller:new AbortController(), listeners:new Set(), replay:new Map()};
     running.set(key,task);
     const publish = (delta,stage) => {
-      if (['plan','files-completed'].includes(stage?.activity)) task.replay.set(stage.activity,stage);
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+      if (['edit-announcement','plan','files-completed'].includes(stage?.activity)) task.replay.set(stage.activity,stage);
+      // end
       if (stage?.file && stage.operation) task.replay.set('file',stage);
       for (const listener of task.listeners) listener(delta,stage);
     };
@@ -46,7 +48,10 @@ async function observeTask(folder, id, base, receive, signal, generate) {
       try { saved = JSON.parse(await readFile(key,'utf8')); }
       catch (error) { if (error.code !== 'ENOENT') throw error; }
       if (saved && saved.base !== base) throw new ClientError(409,'工程草稿或本轮需求已有变化，请重新发起改稿。');
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+      if (saved?.editAnnouncement) publish('',{activity:'edit-announcement',message:saved.editAnnouncement});
       if (saved?.result) {
+      // end
         if (saved.planMessage) publish('',{activity:'plan',message:saved.planMessage});
         if (saved.total) publish('',{activity:'files-completed',count:saved.total,total:saved.total});
         return saved.result;
@@ -65,7 +70,10 @@ async function observeTask(folder, id, base, receive, signal, generate) {
         throw error;
       }
       task.controller.signal.throwIfAborted();
-      await write({result,planMessage:saved?.plan?.message,total:saved?.plan?.tasks?.length});
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+      if (saved?.editAnnouncement) result = {...result,editAnnouncement:saved.editAnnouncement};
+      await write({result,editAnnouncement:saved?.editAnnouncement,planMessage:saved?.plan?.message,total:saved?.plan?.tasks?.length});
+      // end
       return result;
     })().finally(() => running.delete(key));
   }
@@ -83,7 +91,10 @@ async function observeTask(folder, id, base, receive, signal, generate) {
 export function editBase(input, project, files) {
   const data = [project.revision, project.bindings, files, input.file, input.message, input.history,
     input.selection, input.range, input.referenceId, input.workspace.selectedInstance, input.workspace.decisions];
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  if (input.modelSelection) data.push(input.modelSelection);
   return digest(JSON.stringify(data, (_, value) => {
+  // end
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
     return Object.fromEntries(Object.keys(value).sort().map(key => [key,value[key]]));
   }));
@@ -93,7 +104,10 @@ export function editCheckpoints(directory, scope) {
   const folder = join(directory, 'edit-checkpoints', digest(JSON.stringify(scope)));
   return {
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
+    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+    dialogueDirectory:(topic,tenant) => join(directory,'studio-conversations',digest(JSON.stringify([tenant,...scope,topic]))),
     observe:(id,base,receive,signal,generate) => observeTask(folder,id,base,receive,signal,generate),
+    // end
     // end
     async save(record) {
       // Immutable snapshots also allow concurrent resumes to finish in either order.

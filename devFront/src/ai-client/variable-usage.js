@@ -394,7 +394,9 @@ function navigationOutline(template) {
   return hasNavigation ? landmarks : [];
 }
 // end
-export function workspaceOutline(files) {
+// modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+export function workspaceOutline(files, styleFiles = []) {
+  // end
 // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
   return Object.keys(files).filter(file => applicationModule(file) || (file.endsWith('.vue') && file !== 'src/KfLocalForm.vue')).map(file => {
     if (applicationModule(file)) {
@@ -416,7 +418,10 @@ export function workspaceOutline(files) {
     const choiceGroups = repeatedLabels(descriptor);
     // modified by jinlong.feng at 2026-12-04 接回任务按钮与局部改稿规划
     const navigation = navigationOutline(descriptor.template?.ast);
-    return {file, labels:visibleLabels, ...(navigation.length && {navigation}), ...(choiceGroups.length && {choiceGroups}), uses:[...dependencies], points:[...literalAliases].slice(0,32)};
+    // modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+    const styleSample = styleFiles.includes(file) && descriptor.styles.find(block => block.content.trim())?.content.trim().slice(0,1000);
+    return {file, labels:visibleLabels, ...(styleSample && {styleSample}), ...(navigation.length && {navigation}), ...(choiceGroups.length && {choiceGroups}), uses:[...dependencies], points:[...literalAliases].slice(0,32)};
+    // end
     // end
     // end
   });

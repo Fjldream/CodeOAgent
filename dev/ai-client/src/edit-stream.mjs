@@ -97,7 +97,13 @@ export async function sendEditStream(res, generate, includeActivity = false, inc
       }
       // end
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+      if (stage?.activity === 'edit-announcement') {
+        if (includePlan) send({type:'plan',origin:'dialogue',message:stage.message});
+        return;
+      }
       if (stage?.activity === 'plan-preview') {
+      // end
         if (includePlan && includePlanPreview && draft !== stage.message) {
           draft = stage.message;
           send({type:'plan-preview', message:draft});
@@ -125,7 +131,9 @@ export async function sendEditStream(res, generate, includeActivity = false, inc
       if (stage?.activity === 'processing') {
 // end
         if (includeActivity) {
-          const operation = ['plan','answer','create','patch'].includes(stage.operation) ? stage.operation : undefined;
+          // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+          const operation = ['plan','answer','create','patch','dialogue','read','preview'].includes(stage.operation) ? stage.operation : undefined;
+          // end
           send({type:'activity', state:'processing', operation});
         }
         return;

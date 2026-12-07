@@ -133,13 +133,21 @@ export class Center {
           });
           res.on('error', () => reject(new HttpError(502, 'KF 查询中断')));
           res.on('end', () => {
+            // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+            const modelRoute = path === '/ai-client/model-catalog' || path.startsWith('/ai-client/model-catalog/');
+            if (modelRoute && res.statusCode === 404) return reject(new HttpError(404,'当前开发中心未安装模型配置接口。'));
             let data;
+            // end
             try {
               data = JSON.parse(Buffer.concat(chunks).toString());
             } catch {
               return reject(new HttpError(502, 'KF 未返回可读取的结果'));
             }
+            // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
             const status = res.statusCode || 502;
+            if (modelRoute && status >= 400) return reject(new HttpError(status,
+              typeof data.error === 'string' ? data.error.slice(0,240) : '模型配置服务不可用。'));
+            // end
             if (status === 401 || data.errorCode === -103) return reject(new HttpError(401, 'KF 登录已过期'));
             if (status === 403) return reject(new HttpError(403, '没有工程读取权限'));
             if (status !== 200 || Number(data.errorCode ?? data.code ?? 0) !== 0)

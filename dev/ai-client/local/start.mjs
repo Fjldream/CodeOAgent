@@ -11,7 +11,9 @@ import { createStore } from '../src/project-store.mjs';
 import { createDevelopment } from '../src/services.mjs';
 import { createWaterStation } from './water-station.mjs';
 // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
-import { configuredChat } from '../src/chat.mjs';
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+import {createModelCatalog} from '../src/model-catalog.mjs';
+// end
 // end
 
 const env = process.env;
@@ -65,7 +67,9 @@ try {
   ]);
   service = createDevelopment({ store: createStore(join(root, 'center')), node: createNode(nodeRoot), tenant,
     // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
-    generateEdit: configuredChat(env),
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    models: createModelCatalog(join(root,'model-settings'),env),
+    // end
     // end
     authorize: authorizeDev, build: buildClient, runtimeOrigin: ready.origin, workbenchPath: frontend, fixture });
   const url = await listen(service, Number(env.KF_AI_DEV_PORT ?? 43360));

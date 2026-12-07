@@ -85,8 +85,15 @@ test('八个文件在第三个生成时服务被终止，接回及并发观察�
   t.after(() => rm(directory,{recursive:true,force:true}));
   const pages = Array.from({length:8},(_,i) => 'src/pages/Shift'+i+'.vue');
   const request = {...input,workspace:{...input.workspace,retainCompleted:true,taskId:'f'.repeat(32)}};
-  const plan = {intent:'edit',message:'新增八张交接页。',tasks:pages.map(file => task(file,'create'))};
-  const source = file => ({source:'<template><main>'+file+'</main></template>'});
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  const plan = {intent:'edit',message:'新增八张交接页。',tasks:[...pages.map(file => task(file,'create')),task(entry,'patch')]};
+  const imports = pages.map((file,i) => "import Shift"+i+" from './"+file.slice(4)+"'").join('\n');
+  const views = pages.map((_,i) => '<Shift'+i+' v-if="active === '+i+'"/>').join('');
+  const host = '<script setup>import {ref} from "vue"\n'+imports+'\nconst active = ref(0)</script>'+
+    '<template><main><Status/><nav><button v-for="n in 8" @click="active = n-1">{{ n }}</button></nav>'+views+'</main></template>';
+  const source = file => file === entry ? {changes:[{before:request.source,after:host}]} :
+    {source:'<template><main>'+file+'</main></template>'};
+  // end
   const child = fork(new URL('./fixtures/long-workspace-worker.mjs',import.meta.url),[],{execArgv:[]});
   t.after(() => { if (child.exitCode === null && !child.signalCode) child.kill(); });
   async function advance(reply,expected) {
@@ -96,6 +103,9 @@ test('八个文件在第三个生成时服务被终止，接回及并发观察�
     assert.equal(step.file || step.stage,expected);
   }
   await advance({directory,input:request,project},entry);
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  await advance({...plan,tasks:plan.tasks.slice(0,-1)},entry);
+  // end
   await advance(plan,pages[0]);
   await advance(source(pages[0]),pages[1]);
   await advance(source(pages[1]),pages[2]);
@@ -123,8 +133,13 @@ test('八个文件在第三个生成时服务被终止，接回及并发观察�
   release.resolve();
   const result = await first;
   assert.deepEqual(await second,result);
-  assert.deepEqual(counts,[2,3,4,5,6,7,8]);
-  assert.deepEqual(calls,pages.slice(2));
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  assert.deepEqual(counts,[2,3,4,5,6,7,8,9]);
+  assert.deepEqual(calls,[...pages.slice(2),entry]);
+  const {mountedVueFiles} = await import('../../../devFront/src/ai-client/variable-usage.js');
+  const mounted = mountedVueFiles({...project.files,...result.files,...result.updated},entry);
+  assert.ok(pages.every(file => mounted.has(file)));
+  // end
   assert.deepEqual(Object.keys(result.files),pages);
   assert.deepEqual(await run(unexpected),result);
   await assert.rejects(run(unexpected,undefined,{...request,message:'不同的需求'}),{status:409});
@@ -178,10 +193,41 @@ test('咨询只读相关文件，澄清或保留项冲突时不进入生成',asy
     (assert.deepEqual(req.related,{[trend]:'历史曲线'}),{message:'这是历史曲线。',source:'意外改写'}));
   assert.deepEqual(result,{message:'这是历史曲线。'});
   // modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
-  assert.deepEqual(await call(async()=>({intent:'clarify',message:'请选目标页面'})),{message:'请选目标页面',clarification:{kind:'choice',key:'请选目标页面',options:[]}});
+  // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+  assert.deepEqual(await call(async()=>({intent:'clarify',decisionKind:'target',message:'请选目标页面'})),{message:'请选目标页面',clarification:{kind:'choice',key:'请选目标页面',options:[]}});
+  // end
   // end
   await assert.rejects(call(async()=>({...plan,keep:[entry]})),/冲突/);
 });
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+test('执行确认、文件选择和已回答的问题退回规划，实际展示范围的选择交给用户',async () => {
+  const businessQuestion = {intent:'clarify',decisionKind:'scope',message:'是否显示已恢复的告警？',choices:['是','否']};
+  const answered = {kind:'choice',key:businessQuestion.message,answer:'只看当前告警',picked:false};
+  for (const question of [
+    {intent:'clarify',message:'我会改好标题。可以开始修改吗？'},
+    {intent:'clarify',message:'这样可以吗？',choices:['是','否']},
+    {intent:'clarify',message:'由哪个文件维护？',choices:[card,entry]},
+    {intent:'clarify',message:'要如何拆分内部模块？',decisionKind:'implementation'},
+    businessQuestion
+  ]) {
+    const request = {...input,workspace:{...input.workspace,decisions:[answered]}};
+    const stages = [];
+    const result = await call(async req => {
+      stages.push(req.stage);
+      if (stages.length === 1) return question;
+      if (req.stage === 'plan') {
+        assert.match(req.message,/上次未通过/);
+        return {intent:'edit',message:'调整当前告警的标题。',tasks:[task(card,'patch')]};
+      }
+      return {changes:[{before:'原标题',after:'当前告警'}]};
+    },request);
+    assert.deepEqual(stages,['plan','plan','patch']);
+    assert.deepEqual(Object.keys(result.updated),[card]);
+  }
+  const fresh = await call(req => { assert.equal(req.stage,'plan'); return businessQuestion; });
+  assert.deepEqual(fresh.clarification.options.map(option => option.value),['是','否']);
+});
+// end
 // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
 test('规划只报告活动，咨询正文在完整回执前流出', async () => {
   const events = [];
@@ -341,5 +387,30 @@ test('单次应用 34 个独立改动，任一锚点冲突即保留原稿', asyn
   await assert.rejects(run([...changes,changes[0]]),/范围重叠/);
   await assert.rejects(run([...changes,{before:'.not-present',after:''}]),/无法唯一定位/);
   assert.equal(fixture.files[entry],source);
+});
+// end
+
+// modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+test('已有页面的视觉改稿省略大段脚本，可按需补读，最终基于含手工编辑的完整文件生成补丁', async () => {
+  const source = '<script setup>\nconst detail = "' + '手工编辑'.repeat(400) + '";\n</script>\n' +
+    '<template><h1>原标题</h1></template>\n<style scoped>h1 { color: navy; }</style>';
+  const request = {...input,message:'更新现有标题样式',workspace:{...input.workspace,overrides:{[card]:source}}};
+  for (const mode of ['excerpt','full','crossing']) {
+    let writes = 0;
+    const result = await call(async req => {
+      if (req.stage === 'plan') return {intent:'edit',message:'调整标题样式',tasks:[{...task(card,'patch'),sourceScope:'presentation'}]};
+      writes++;
+      if (writes === 1) {
+        assert.equal(req.source,undefined);
+        assert.ok(req.sourceSections.some(section=>section.includes('color: navy')));
+        assert.ok(req.sourceSections.every(section=>!section.includes('手工编辑')));
+        if (mode === 'full') return {message:'需要脚本',needsFullSource:true};
+        if (mode === 'crossing') return {changes:[{before:'<script setup>',through:'<h1>',after:'危险的跨段替换'}]};
+      } else assert.equal(req.source,source);
+      return {changes:[{before:'color: navy',after:'color: blue'}]};
+    },request);
+    assert.equal(writes,mode === 'excerpt' ? 1 : 2);
+    assert.equal(result.updated[card],source.replace('color: navy','color: blue'));
+  }
 });
 // end

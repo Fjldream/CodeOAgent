@@ -14,7 +14,11 @@ import { elementRange as selectedRange } from './element-locations.js';
 // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
-export async function editWithAssistant({ token, projectId, file, source, selection, revision, message, history, signal, paths, onDelta, workspace, referenceId, decisions }) {
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+export async function editWithAssistant({ token, projectId, file, source, selection, revision, message, history, signal, paths, onDelta, workspace, referenceId, decisions, conversation, modelSelection, readOverrides }) {
+// end
+// end
 // end
 // end
 // end
@@ -25,7 +29,11 @@ export async function editWithAssistant({ token, projectId, file, source, select
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
-    { file,source,selection,range,revision,message,history,paths,workspace,referenceId,decisions },signal,onDelta);
+    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    { file,source,selection,range,revision,message,history,paths,workspace,referenceId,decisions, conversation, modelSelection, readOverrides },signal,onDelta);
+    // end
+    // end
     // end
 // end
     // end

@@ -32,6 +32,27 @@ test('共享助手单文件先问影响结果的选择，收到答复后先说�
 });
 // end
 
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+test('单文件改颜色遇到执行确认会自动重排，再显示计划并改稿',async () => {
+  const file = 'src/App.vue', source = '<h1 style="color:red">能源</h1>';
+  const request = {file,source,selection:'',revision:'a'.repeat(32),message:'把标题改成蓝色',history:[],planEvents:true};
+  const center = {call:async () => ({name:'能源',projectId:'energy',revision:request.revision,files:{[file]:source}})} as unknown as Center;
+  const stages:string[] = [], activities:string[] = [];
+  const result = await editSmartClient(center,'user','owner','energy',request,'model',async input => {
+    stages.push(String(input.stage || 'write'));
+    if (stages.length === 1) return {intent:'clarify',message:'确认开始修改吗？',choices:['确认','取消']};
+    if (input.stage === 'brief') {
+      assert.match(String(input.message),/执行确认/);
+      return {intent:'edit',message:'我会把能源标题改为蓝色。'};
+    }
+    return {file,source:source.replace('red','blue'),message:'标题已改为蓝色。'};
+  },(_:string,event?:{activity?:string}) => { if (event?.activity) activities.push(event.activity); });
+  assert.deepEqual(stages,['brief','brief','write']);
+  assert.deepEqual(activities,['repair','plan']);
+  assert.equal(result.source,source.replace('red','blue'));
+});
+// end
+
 test('复用已有模型时只发送选区，写回草稿前再次核对 3.32 权限和版本', async () => {
   const fragment='<h2>进水</h2>', source='<main>'+fragment+'</main>';
   const request={file:'src/App.vue', source, selection:'card', revision:'a'.repeat(32),message:'改标题',history:[],range:{start:6,end:6+fragment.length}};

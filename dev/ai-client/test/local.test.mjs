@@ -96,7 +96,14 @@ test('供水站独立开发服务与运行节点可保存、重开、发布和�
   await dev(path + '/snapshot', 'POST', { runtimeToken:runToken }, 409);
   await dev(path, 'PUT', { revision:before.revision, bindings:{pressure:{tag:'invalid'}} }, 400);
   assert.equal((await dev(path)).revision, before.revision);
-  await dev(path + '/chat', 'POST', {}, 503);
+  // modified by jinlong.feng at 2026-12-07 模型配置与连续对话源码同步
+  const chatFile = 'src/App.vue';
+  const chatRequest = { revision: before.revision, file: chatFile, source: before.files[chatFile], message: '说明当前页面' };
+  await dev(path + '/chat', 'POST', { ...chatRequest, revision: 'stale-revision' }, 409);
+  assert.equal(before.capabilities.chat, false);
+  const unavailable = await dev(path + '/chat', 'POST', chatRequest, 503);
+  assert.match(unavailable.error, /没有可用模型/);
+  // end
   // end
   const changed = before.files['src/App.vue'].replace('<h2>压力报警</h2>', '<h2>供水站压力报警</h2>');
   const saved = await dev(path, 'PUT', { revision: created.revision, name: '供水站一期', files: { 'src/App.vue': changed } });

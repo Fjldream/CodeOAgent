@@ -59,7 +59,9 @@ textarea {
 }
 textarea::placeholder { color:#78848d; }
 .composer-toolbar, .send-tools { display:flex; align-items:center; }
-.composer-toolbar { gap:10px; min-width:0; }
+/* modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 */
+.composer-toolbar { gap:8px 10px; min-width:0; flex-wrap:wrap; }
+/* end */
 .send-tools { margin-left:auto; gap:8px; flex-shrink:0; }
 .send-tools :slotted(small) { color:var(--muted,#606b7a); font-size:11px; }
 .send {

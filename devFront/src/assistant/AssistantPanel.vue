@@ -60,7 +60,13 @@ const plans = ref([]),
   chatId = ref(''),
   data = ref(null),
   tab = ref('chat');
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+import ConversationModelPicker from '@/components/ConversationModelPicker.vue';
+import {useConversationModel} from '@/components/useConversationModel.js';
+const modelScope = () => owner.value && 'assistant/'+(chatId.value || 'new');
+const modelChoice = useConversationModel(()=>props.token(),modelScope);
 const question = ref(''),
+// end
   error = ref(''),
   working = ref(false),
   running = ref(''),
@@ -203,7 +209,10 @@ const kindLabels = {
   report: '报表',
 };
 // end
-const canAsk = computed(() => model.value && !working.value && !running.value && !!question.value.trim());
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+const modelAvailable = computed(()=>modelChoice.managed.value ? !!modelChoice.selection.value : model.value);
+const canAsk = computed(() => modelChoice.ready.value && !modelChoice.unavailable.value && modelAvailable.value && !working.value && !running.value && !!question.value.trim());
+// end
 // modified by jinlong.feng at 2026-11-20 KF助手浮窗试点交付
 function isComposing(event) {
   return event.isComposing || event.keyCode === 229 || event.target?.composing === true;
@@ -230,7 +239,9 @@ function submitOnEnter(event) {
 }
 // modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
 function openPlanDraft(version) {
-  if (working.value || running.value || !model.value) return;
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  if (working.value || running.value || !modelAvailable.value) return;
+  // end
   switchTab('chat');
   question.value='查看当前方案草稿 v'+version;
   void send('ask');
@@ -621,7 +632,12 @@ async function send(intent) {
       : intent === 'propose'
         ? '根据本次配置读回整理一项方案提议'
         : question.value.trim();
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
   if (!q) return;
+  const chosen = intent === 'ask' ? modelChoice.selection.value : null;
+  const chosenRow = modelChoice.current.value;
+  if (intent === 'ask' && modelChoice.managed.value && !chosen) { error.value='请选择可用的模型。';return; }
+  // end
 // modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
   if (!chatId.value) {
     // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
@@ -633,7 +649,10 @@ async function send(intent) {
       const first = await api('personal-conversation', {});
       await loadWorkspace();
       if (disposed || startGeneration !== generation) return;
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
       await choose(first.id, first.chatId);
+      if (chosenRow && chosen) await modelChoice.choose(chosenRow,chosen.effort,modelScope());
+      // end
       if (disposed || chatId.value !== first.chatId || running.value) return;
       question.value = q;
       remember(sessionStorage, draftKey(), q);
@@ -692,8 +711,11 @@ async function send(intent) {
     if (generation !== seq || disposed || props.token() !== token) return;
     const { id } = await api('chats/' + c + '/turns', {
       requestId,
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
       question: q,
+      ...(chosen && {modelSelection:chosen}),
       intent,
+      // end
       context,
 // modified by jinlong.feng at 2026-11-23 KF选中脚本通用解释
       ...(intent==='ask' && context.dirty && context.editor?.digest && typeof ctx.scriptText==='string' && {scriptDraft:ctx.scriptText}),
@@ -1139,18 +1161,21 @@ onBeforeUnmount(() => {
             </div>
             <!-- modified by jinlong.feng at 2026-12-02 智能客户端共用助手对话组件 -->
             <AssistantComposer v-model="question" label="向开发助手提问"
-              :placeholder="model ? '向开发助手提问…' : '模型未启用，可先记下问题…'"
+              :placeholder="modelAvailable ? '向开发助手提问…' : '模型未启用，可先记下问题…'"
               :can-send="canAsk" :cancelable="!!running" :action-icon="running ? VideoPause : Top"
-              :send-title="model ? '发送 · Enter' : '云端模型未启用'"
+              :send-title="modelAvailable ? '发送 · Enter' : '云端模型未启用'"
               @input="saveDraft" @keydown.enter="submitOnEnter" @send="send('ask')" @cancel="cancel">
               <template #tools>
                 <ContextTools :key="context.kind" :context="context" :token="token" :chat-id="chatId" />
                 <div class="context" :title="contextLabel"><Aim /><span>{{ contextLabel }}</span></div>
               </template>
               <template #status>
-                <small :title="model ? '自由提问由模型回答，每条回复单独标注来源' : '仍可核对已保存配置'">
+                <!-- modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 -->
+                <ConversationModelPicker :state="modelChoice" :disabled="working || !!running"/>
+                <small v-if="!modelChoice.managed.value && !modelChoice.error.value" :title="model ? '自由提问由模型回答，每条回复单独标注来源' : '仍可核对已保存配置'">
                   {{ model ? '模型已启用' : '只读查询' }}
                 </small>
+                <!-- end -->
               </template>
             </AssistantComposer>
             <!-- end -->

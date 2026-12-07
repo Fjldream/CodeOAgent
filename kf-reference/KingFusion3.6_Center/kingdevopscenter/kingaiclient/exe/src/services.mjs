@@ -1,5 +1,12 @@
 // modified by jinlong.feng at 2026-12-01 KF AI客户端一期
 // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+import {withStudioDialogue} from './studio-dialogue.mjs';
+import {modelRouting} from './model-provider.mjs';
+// end
+import {editCheckpoints} from './edit-checkpoints.mjs';
+// end
 import { generatePointEdit } from './point-edit.mjs';
 // end
 // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
@@ -29,7 +36,10 @@ import { nativeGroupRequest } from '../center/project-access.mjs';
 
 // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
 // modified by jinlong.feng at 2026-12-02 智能客户端现场接入
-export function createDevelopment({ store, node, tenant: localTenant, authorize, build, runtimeOrigin, workbenchPath, fixture, generateEdit, center }) {
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+export function createDevelopment({ store, node, tenant: localTenant, authorize, build, runtimeOrigin, workbenchPath, fixture, generateEdit, models, center }) {
+  const routing = models && modelRouting(models);
+// end
   // end
   // end
   const appIdFor = (projectId) => projectId;
@@ -48,7 +58,13 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
   // end
   return http(async (req, res, url) => {
     const { method } = req;
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
     const path = url.pathname;
+    if (routing && path === '/internal/model/chat/completions' && method === 'POST') {
+      const ticket = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
+      return routing.relay(req,res,ticket);
+    }
+    // end
     // modified by jinlong.feng at 2026-12-02 智能客户端现场接入
     if (workbenchPath && method === 'GET' && path === '/') return serveFile(res, workbenchPath, 'ai-client.html');
     if (workbenchPath && method === 'GET' && path.startsWith('/assets/')) return serveFile(res, workbenchPath, path.slice(1));
@@ -58,7 +74,13 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
     // end
     if (center && method === 'GET' && center.serveShell(res, path)) return;
     const actor = await authorize(req);
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
     const tenant = center ? actor.tenant : localTenant;
+    const modelActor = center ? actor : {tenant, userId:'local', userType:'02'};
+    if (routing && (path === '/api/ai-client/model-catalog' || path.startsWith('/api/ai-client/model-catalog/'))) {
+      return routing.route(req,res,url,modelActor);
+    }
+    // end
     const permitted = project => !center || actor.admin || project.ownerId === actor.userId;
     // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
     const access = center?.projectAccess;
@@ -440,7 +462,9 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
         // modified by jinlong.feng at 2026-12-02 智能客户端现场接入
         // modified by jinlong.feng at 2026-12-02 智能客户端工程文件结构管理
         // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
-        capabilities: { conversationHistory:true, editBindings:true, chat:Boolean(generateEdit), workspaceEdit:Boolean(generateEdit) && project.template === 2, snapshot:true, sessionSnapshot:Boolean(center), sourceTree:project.template === 2, assets:project.template === 2 },
+        // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        capabilities: { conversationHistory:true, editBindings:true, chat:(models ? !!models.catalog(tenant).defaultId : Boolean(generateEdit)), workspaceEdit:(models ? !!models.catalog(tenant).defaultId : Boolean(generateEdit)) && project.template === 2, snapshot:true, sessionSnapshot:Boolean(center), sourceTree:project.template === 2, assets:project.template === 2 },
+        // end
         // end
         // end
         // end
@@ -518,7 +542,9 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
       return json(res, snapshot);
     }
     if (action === 'chat' && method === 'POST') {
-      if (!generateEdit) throw new ClientError(503, '当前环境尚未启用 OpenCode 改稿。');
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      if (!generateEdit && !routing) throw new ClientError(503, '当前环境尚未启用 OpenCode 改稿。');
+      // end
       const project = store.read(tenant, projectId);
       // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
       const input = await body(req);
@@ -542,7 +568,13 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
       const reference = input.referenceId === undefined ? null : await personalImages().get(input.referenceId);
-      const generateWithReference = reference ? args => generateEdit({...args, referenceImage:reference.encoded}) : generateEdit;
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      const bound = routing?.generator(modelActor,input,req.socket.localPort);
+      if (bound) input.modelSelection = bound.selection;
+      const selectedGenerate = bound?.generate || generateEdit;
+      const generateWithReference = reference ? args => selectedGenerate({...args,referenceImage:reference.encoded}) : selectedGenerate;
+      try {
+      // end
       if (input.workspace !== undefined) {
 // end
         const {generateWorkspaceEdit} = await import('./workspace-edit.mjs');
@@ -555,20 +587,35 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
           // end
 // end
           if (store.read(tenant,projectId).revision !== revision) throw new ClientError(409,'草稿版本已变化，请重新打开工程。');
-          return edit;
+          // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+          return bound ? {...edit,model:bound.model,modelSelection:bound.selection} : edit;
         }));
+          // end
       }
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-      const generate = (onDelta,signal) => duringProjectWork(tenant, projectId, () => generatePointEdit(generateWithReference, {
+      // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+      const account = center ? actor.userId : actor?.userId || actor;
+      const generate = (onDelta,signal) => duringProjectWork(tenant, projectId, () => withStudioDialogue(generateWithReference,
+        input,project,{...project.files,[file]:source},editCheckpoints(state.directory,[tenant,account,projectId]),onDelta,signal,
+        (goal,editSignal) => generatePointEdit(generateWithReference, {
+      // end
 // end
 // end
         // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
         planEvents:input.planEvents === true, decisions:input.decisions,
         // end
-        name:project.name, message,file,source,history,selection,...(onDelta && {onDelta}),signal,
-      }, project));
+        // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+        name:project.name,message:goal,file,source,history,selection,...(onDelta && {onDelta}),signal:editSignal,
+      }, project)));
+        // end
       // end
-      return await serveEdit(req,res,input,scope,json,generate);
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      return await serveEdit(req,res,input,scope,json,async (onDelta,signal) => {
+        const edit = await generate(onDelta,signal);
+        return bound ? {...edit,model:bound.model,modelSelection:bound.selection} : edit;
+      });
+      } finally { bound?.close(); }
+      // end
       // end
       // end
       // end

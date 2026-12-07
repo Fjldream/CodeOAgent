@@ -292,7 +292,11 @@ const center = new Center(
   process.env.KF_CENTER_CA,
   process.env.KF_CENTER_CERT_SHA256,
 );
-const settings = modelSettings();
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+const legacySettings = modelSettings();
+const runModels = new WeakMap<ModelRun, NonNullable<ReturnType<typeof modelSettings>>>();
+import {bindModel,listModels,type BoundModel} from './model-connection.ts';
+// end
 const active = new Map<string, AbortController>(),
   grants = new Map<string, ModelRun>();
 // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
@@ -446,7 +450,9 @@ function replySource(row: Record<string, unknown>) {
   // end
 // end
 
-  return { ...publicSource, label: sourceTitle(source) };
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  return { ...publicSource, ...(row.model_selection && {modelSelection:JSON.parse(row.model_selection)}), label: sourceTitle(source) };
+  // end
 }
 // end
 // modified by jinlong.feng at 2026-11-26 KF方案与对话管理
@@ -686,11 +692,15 @@ async function execute(
   browserTab?: string,
   scriptDraft?: string,
   // modified by jinlong.feng at 2026-12-01 二维选区属性问答
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
   propertyPanel?: PropertyPanel,
   // end
 // end
   // end
+  bound?: BoundModel | null,
 ) {
+  const settings = bound?.settings || null;
+  // end
   const capability = randomBytes(32).toString('hex');
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
   let evidence: Evidence | null = null;
@@ -3251,7 +3261,10 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
     // modified by jinlong.feng at 2026-11-20 KF助手模型统一答复
     attemptedModel = run;
     // end
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    runModels.set(run,settings);
     grants.set(capability, run);
+    // end
     // modified by jinlong.feng at 2026-11-23 KF通用计算表达式生成
     const invokeModel = (native: string|null) => runOpenCode({
     // end
@@ -4155,7 +4168,10 @@ const server = createServer(async (req, res) => {
       }
       // end
 // modified by jinlong.feng at 2026-11-25 计算取证分项与任务收尾
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      const settings = runModels.get(grant);
       if (url.pathname==='/internal/v1/chat/completions' && settings) {
+      // end
         grant.lastRelayError=undefined;
         try {return await relay(grant,await body(req,900000),res,settings);}
         catch (error) {
@@ -4172,7 +4188,16 @@ const server = createServer(async (req, res) => {
     if (resource === 'health' && method === 'GET') return json(res, { ok: true });
     const token = bearer(req);
     if (!token) throw new HttpError(401, '请先登录 KF 开发中心');
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
     const owner = await center.identity(token);
+    if (resource === 'model-import' && method === 'POST') {
+      const user = await center.call(token,'/user/userInfo');
+      if (!['01','02'].includes(user.userType)) throw new HttpError(403,'需要系统配置管理权限。');
+      if (!legacySettings || (process.env.KF_MODEL_TENANT && String(user.tenantId)!==process.env.KF_MODEL_TENANT)) return json(res,{ok:true});
+      return json(res,await center.call(token,'/ai-client/model-catalog/import-assistant',{},{
+        baseURL:legacySettings.url.replace(/\/chat\/completions$/,''),modelId:legacySettings.model,key:legacySettings.key}));
+    }
+    // end
 // modified by jinlong.feng at 2026-11-26 KF方案与对话管理
     // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
     if (resource === 'smart-client' && action === 'edit' && method === 'POST' && url.pathname.split('/').length === 6) {
@@ -4182,8 +4207,16 @@ const server = createServer(async (req, res) => {
       // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
       const {serveEdit} = await import('../../ai-client/src/edit-stream.mjs');
       const projectId = identifier(id);
-      return await serveEdit(req,res,input,[owner,projectId],json,(onDelta:((text:string)=>void)|undefined,signal:AbortSignal) =>
-        editSmartClient(center,token,owner,projectId,input,settings?.model,undefined,onDelta,signal));
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      return await serveEdit(req,res,input,[owner,projectId],json,async (onDelta:((text:string)=>void)|undefined,signal:AbortSignal) => {
+        const bound = await bindModel(center,token,input.modelSelection,!!input.referenceId,legacySettings);
+        if (bound?.selection) input.modelSelection = bound.selection;
+        try {
+          const result = await editSmartClient(center,token,owner,projectId,input,bound?.settings.model,undefined,onDelta,signal,bound?.settings);
+          return {...result,...(bound?.selection && {modelSelection:bound.selection})};
+        } finally { bound?.close(); }
+      });
+      // end
       // end
       // end
     }
@@ -4196,7 +4229,10 @@ const server = createServer(async (req, res) => {
         if (await canRead(row)) titles.set(String(row.chat), questionTitle(String(row.question)));
       }));
       for (const plan of plans) for (const chat of plan.chats) chat.title = titles.get(String(chat.id)) ?? chat.title;
-      return json(res, { owner, modelEnabled: !!settings, plans });
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      const catalog = await listModels(center,token,legacySettings).catch(()=>null);
+      return json(res, {owner,modelEnabled:!!catalog?.defaultId,plans});
+      // end
     }
 // end
 
@@ -4664,7 +4700,11 @@ const server = createServer(async (req, res) => {
       const intent = input.intent ?? 'ask';
       if (!['ask', 'lookup', 'propose'].includes(intent)) throw new HttpError(400, '未知操作');
       await center.require(token, context);
-      if (store.start(owner, id, runId, question, context, intent)) {
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      const bound = intent === 'ask' ? await bindModel(center,token,input.modelSelection,false,legacySettings) : null;
+      try {
+      if (store.start(owner, id, runId, question, context, intent, bound?.selection)) {
+      // end
         const controller = new AbortController();
         active.set(runId, controller);
         // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
@@ -4682,13 +4722,19 @@ const server = createServer(async (req, res) => {
             ? input.browserTab : undefined,
           intent==='ask' && context.dirty && typeof input.scriptDraft==='string' ? input.scriptDraft : undefined,
           // modified by jinlong.feng at 2026-12-01 二维选区属性问答
+          // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
           intent === 'ask' ? parsePropertyPanel(context, input.context?.propertyPanel) : undefined,
           // end
 // end
-        );
+          bound,
+        ).finally(()=>bound?.close());
+          // end
         // end
-      }
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      } else { bound?.close(); }
+      } catch (error) { bound?.close(); throw error; }
       return json(res, { id: runId }, 202);
+      // end
     }
     if (resource === 'runs' && action === 'events' && method === 'GET')
       return await events(req, res, owner, token, identifier(id), Number(url.searchParams.get('after') || 0));
@@ -4722,7 +4768,9 @@ server.listen(Number(process.env.KF_AGENT_PORT || 43170), '127.0.0.1', () => {
   if (!address || typeof address === 'string') throw Error('助手服务缺少 TCP 监听地址');
   privateBase = 'http://127.0.0.1:' + address.port;
   console.log(
-    'KF assistant listening on ' + privateBase + ' (' + (settings ? 'OpenCode' : 'KF read-only') + ')',
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    'KF assistant listening on ' + privateBase,
+    // end
   );
 });
 process.on('SIGTERM', () => {

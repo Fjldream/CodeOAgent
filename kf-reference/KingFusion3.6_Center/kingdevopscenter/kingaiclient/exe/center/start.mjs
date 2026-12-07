@@ -7,7 +7,9 @@ import { createDevelopment } from '../src/services.mjs';
 import { createStore, ClientError, readJson, resourceKey } from '../src/project-store.mjs';
 import { createNode } from '../src/node-app.mjs';
 import { listen, serveFile } from '../src/http.mjs';
-import { configuredChat } from '../src/chat.mjs';
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+import {createModelCatalog} from '../src/model-catalog.mjs';
+// end
 import { buildCenterClient } from './build.mjs';
 import { recentEvents } from './event-records.mjs';
 import { fieldReader } from './field-data.mjs';
@@ -31,7 +33,10 @@ async function authorize(req) {
   // end
   if (!token || token.length > 16384) throw new ClientError(401,'请登录 KF 开发中心。');
   const user = await call(token,'/api/user/userInfo');
-  if (!user || !['02','03','05'].includes(user.userType) || !Number.isSafeInteger(Number(user.userId)) || Number(user.userId) <= 0) throw new ClientError(403,'需要 KF 开发账号。');
+  // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+  const acceptedTypes = /^\/api\/ai-client\/model-catalog(?:[/?]|$)/.test(req.url) ? ['01','02','03','05'] : ['02','03','05'];
+  if (!user || !acceptedTypes.includes(user.userType) || !Number.isSafeInteger(Number(user.userId)) || Number(user.userId) <= 0) throw new ClientError(403,'需要 KF 开发账号。');
+  // end
   if (!user.tenantId) throw new ClientError(403,'无法确定账号租户。');
   // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
@@ -119,7 +124,10 @@ const center = {
   },
 };
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-const service = createDevelopment({store:engineeringStore, node:createNode(settings.apps), authorize, build:buildCenterClient, generateEdit:configuredChat(process.env), center});
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+const models = createModelCatalog(join(settings.projects, 'model-settings'), process.env);
+const service = createDevelopment({store:engineeringStore, node:createNode(settings.apps), authorize, build:buildCenterClient, models, center});
+// end
 // end
 await listen(service,settings.port);
 console.log('KF smart client ready on loopback port '+settings.port);

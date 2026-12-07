@@ -31,7 +31,10 @@ export function topicContext(turns, topicId) {
   const recent = new Set(answers.slice(-2).map(turn => turn.roundId));
   for (const turn of current) {
     if (!recent.has(turn.roundId)) continue;
-    const content = turn.role === 'assistant' && turn.status !== 'completed' ? '上一轮未完成。' : prose(turn.text, 1100);
+    // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+    const reply = turn.status === 'completed' ? turn.text : '上一轮未完成。';
+    const content = prose(turn.role === 'assistant' ? [turn.editAnnouncement,reply].filter(Boolean).join('\n') : turn.text,1100);
+    // end
     if (content) history.push({role:turn.role,text:content});
   }
   return {history, previous:answers.at(-1)?.summary};

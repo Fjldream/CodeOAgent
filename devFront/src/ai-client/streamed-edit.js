@@ -119,7 +119,9 @@ async function readEditStream(url, token, data, signal, onDelta) {
     if (event.type === 'plan') {
       if (typeof event.message !== 'string' || !event.message.trim() || event.message.length > 4000)
         throw Error('改稿计划缺少有效说明。');
-      onDelta?.({activity:'plan', message:event.message});
+      // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
+      onDelta?.({activity:event.origin === 'dialogue' ? 'edit-announcement' : 'plan', message:event.message});
+      // end
       return;
     }
     // end

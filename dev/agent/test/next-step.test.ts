@@ -101,7 +101,17 @@ test(
       },
     ];
     // end
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    let managedRoutes;
     const upstream = createServer((req, res) => {
+      if (managedRoutes && req.url?.startsWith('/api/ai-client/model-catalog')) {
+        const url=new URL(req.url,'http://localhost');
+        void managedRoutes.route(req,res,url,{tenant:'one',userId:'21',userType:'03'}).catch(error=>{
+          res.writeHead(error.status || 500,{'Content-Type':'application/json'}).end(JSON.stringify({error:error.message}));
+        });
+        return;
+      }
+    // end
       const route = req.url!.split('?')[0];
       const data: Record<string, unknown> = {
         // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
@@ -314,11 +324,17 @@ test(
     });
     const centerOrigin = await listen(upstream);
     t.after(() => upstream.close());
+    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+    const upstreamRoutes: string[] = [];
+    // end
     const requests: any[] = [];
     const provider = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk);
       const input = JSON.parse(Buffer.concat(chunks).toString());
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      upstreamRoutes.push([req.url,input.model,req.headers.authorization || ''].join('|'));
+      // end
       // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
       if (input.messages[0]?.content.startsWith('你负责 KF 工程助手的只读请求分流')) {
         assert.doesNotMatch(input.messages[1].content,/privateObserver|privateSaved|privateHMI/);
@@ -853,8 +869,31 @@ test(
     try {
       assert.equal(db.prepare('select count(*) as n from runs where guidance is not null').get()!.n, 7);
     } finally {
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
       db.close();
     }
+    const {createModelCatalog}=await import('../../ai-client/src/model-catalog.mjs');
+    const {modelRouting}=await import('../../ai-client/src/model-provider.mjs');
+    const managed=createModelCatalog(join(dir,'model-catalog'),{KF_AI_ENABLE_CHAT:'true',KF_MODEL_ID:'switched',
+      KF_MODEL_BASE_URL:modelOrigin+'/alternate/v1',KF_MODEL_API_KEY:'model-only'});
+    assert.ok(upstreamRoutes.some(route=>route.startsWith('/v1/chat/completions|test|')));
+    const beforeSwitch=upstreamRoutes.length;
+    managedRoutes=modelRouting(managed);
+    const switched=managed.catalog('one').models[0];
+    const runId=randomUUID();
+    await call('chats/'+configChat+'/turns',{requestId:runId,intent:'ask',question:'这个计算宿主怎样用 SQLQuery',
+      context:{kind:'calculation',projectId:'privateCalc',calcMenu:'calculate-global-variable'},
+      modelSelection:{id:switched.id,version:switched.version}});
+    await (await call('runs/'+runId+'/events')).text();
+    const actual=(await (await call('chats/'+configChat)).json()).turns.at(-1);
+    assert.equal(actual.status,'done',actual.answer);
+    const switchedRoutes=upstreamRoutes.slice(beforeSwitch);
+    assert.ok(switchedRoutes.length > 0);
+    assert.deepEqual([...new Set(switchedRoutes)],['/alternate/v1/chat/completions|switched|Bearer model-only']);
+    assert.equal(actual.source.model,'switched');
+    assert.equal(actual.source.modelSelection.id,switched.id);
+    assert.ok(requests.some(request=>request.model==='switched'));
   },
 );
+      // end
 // end

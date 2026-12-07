@@ -1,5 +1,11 @@
 // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
 // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
+// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+import {runOpenCodeDialogue} from './studio-dialogue.mjs';
+// end
+// modified by jinlong.feng at 2026-12-04 智能客户端通用KF默认视觉
+import {pageStyleGuide} from './page-style.mjs';
+// end
 import { capabilityGuide } from './capability-catalog.mjs';
 // end
 import { spawn } from 'node:child_process';
@@ -38,8 +44,10 @@ export async function repairDocument(run, request, notify) {
       failures.push(error.message);
       if (failures.length === 3) {
         // modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
-        const exhausted = new ClientError(422,request.stage === 'plan'
+        // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+        const exhausted = new ClientError(422,['plan','brief'].includes(request.stage)
           ? '修改计划已尝试三次，仍未通过校验，尚未生成文件。' : '已尝试三次，改动仍未应用，原稿已保留。');
+        // end
         // end
         exhausted.repairExhausted = true;
         // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
@@ -50,11 +58,15 @@ export async function repairDocument(run, request, notify) {
       }
       const compact = failures.length === 2;
       // modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
-      const guidance = request.stage === 'plan'
-        ? '仅修正修改计划并返回完整 JSON。按本轮需求、outline 和 availablePaths 核对真实路径、保留范围及新建或修改操作；所选范围和已明确的需求继续生效。整页分区请核对 pageStructure。保留同一文件中的局部内容时写入 instruction。'
+      // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+      const guidance = request.stage === 'brief'
+        ? '根据客户要求、当前文件和已有答复修正改前说明。明确的修改选 edit，只询问仍需用户决定的实际效果。返回完整 JSON。'
+        : request.stage === 'plan'
+        ? '仅修正修改计划并返回完整 JSON。用 outline 和 availablePaths 核对目标和保留范围。同一文件内的保留项写进 instruction。只改已有控件时直接 patch；新增页面核对导航入口，首页新建独立区块才核对 pageStructure。沿用客户已明确的选择。'
         : compact
         ? '换用精简策略。仅输出当前步骤所需字段，压缩说明。修改文件时以多条短且唯一的原文锚点分组替换，避免重复长源码。创建文件时共用样式，保留需求范围。'
         : '核对上次失败原因、引号、换行转义及闭合符，只交付一个完整 JSON 对象。修改时逐项检查原文能唯一定位。';
+      // end
       // end
       // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
       notify?.('',{activity:'repair',attempt:failures.length+1,reason:error.message,compact,previous:attempts.at(-1)});
@@ -78,7 +90,9 @@ const pageDesignRules = [
   // end
   '实时读数、折线、柱状图统一从 @kf/client 导入 isGoodQuality(sample.quality) 判断质量。保留原始质量字段。质量码 0 是坏质量，读数为 0 且质量良好是有效值；质量缺失时标明未知。历史坏质量、缺值行保留时间、以 null 断线。遇到源端明确的缺采区间也应留白。',
   '生成业务界面时优先使用 Element Plus，沿用客户视觉风格。新增或重做趋势、折线、柱状图使用内置 ECharts 5.6.0，通过 import * as echarts from "echarts" 导入。历史图始终通过 @kf/client 的 queryHistory 读取数据。坏质量和缺值以 null 留出断线，保留零值、原始源时间和单位。',
-  '图表以容器为准，在挂载且有尺寸时初始化，内置 echarts.init 会随容器自动 resize，无需重复监听。每张图设置可随布局变化的宽度和非零高度，在 onBeforeUnmount 中 dispose 实例。根据客户指定的展示范围构建，桌面首屏展示关键读数、趋势及报警摘要，长明细区域分页或局部滚动。窄预览和手机自然单列重排。关键值、单位、图例、按钮完整可见，长字段支持换行或展开。刷新时保持列对齐，明确区分零、缺值、坏质量及读取错误。',
+  // modified by jinlong.feng at 2026-12-04 智能客户端通用页面风格
+  '图表以容器为准，在挂载且有尺寸时初始化，内置 echarts.init 会随容器自动 resize，无需重复监听。每张图设置可随布局变化的宽度和非零高度，在 onBeforeUnmount 中 dispose 实例。根据客户指定的展示范围构建，监控看板按需求在桌面首屏展示关键读数、趋势及报警摘要，长明细区域分页或局部滚动。窄预览和手机自然单列重排。关键值、单位、图例、按钮完整可见，长字段支持换行或展开。刷新时保持列对齐，明确区分零、缺值、坏质量及读取错误。',
+  // end
   '把这些要求应用于本轮新建或修改的区域。点选局部修改时保留已有工程别名、数据源、历史查询区间及交互，保持其他区域的代码。'
 ].join('\n');
 // end
@@ -135,7 +149,12 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
 // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
-  return async ({ compactRepair, name, message, file, source, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+  // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
+  // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+  return async ({ dialogue, compactRepair, name, message, file, source, sourceSections, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+    // end
+    if (stage === 'dialogue') return runOpenCodeDialogue({binary,env,idleTimeoutMs},{...dialogue,referenceImage});
+  // end
   // end
 // end
 // end
@@ -151,7 +170,14 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
     if (stage === 'plan') stagePrompt = (await import('./workspace-edit.mjs')).planPrompt;
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
     const planning = stage === 'plan' || stage === 'brief';
+    // modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
+    const styleGuide = pageStyleGuide(stage,file,referenceImage,Boolean(selection || fragment || selectedInstance),projectLayout);
+    if (planning) stagePrompt += '\n' + styleGuide;
+    // end
     if (planning) {
+      // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+      stagePrompt += '\n只有不同答复会让客户得到不同页面、外观、交互或数据时才 clarify，在 message 中说清差别，并用 decisionKind 标明 target、appearance、behavior、data 或 scope。文件分工、组件拆法、是否开始修改均由你自行处理。';
+      // end
       stagePrompt += '\n先依次输出 intent 和 message，再列具体步骤或选项。message 直接回应本轮原话，结合工程已有页面、导航或选区说明可见变化。工程和已有回答能确定的直接做。';
       onPlanPreview?.('');
     }
@@ -175,10 +201,15 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
     } else if (stage === 'patch') stagePrompt = '只局部修改 source 中与本步骤直接相关的内容，保留无关手工修改。goal 是用户原话，tasks 是各文件协作约定，message 是当前步骤。只返回 {"message":"简述","changes":[{"before":"源码中唯一的短原文","after":"替换内容"}]}。补充内容时锚定已有短原文，after 包含原文及新增内容。不重写整份文件，不在选区外添加脚本。';
 // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
+    // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+    if (sourceSections) stagePrompt += '\nsourceSections 是当前 Vue 按文件顺序排列的原文片段，省略脚本正文。每项 before 和 through 在同一片段内定位。若需看脚本才能可靠保留原交互，只返回 {"message":"需要读取脚本","needsFullSource":true}，随后会提供完整文件。';
+    // end
     if (stage === 'patch' && compactRepair) stagePrompt += '\n改用逐行补丁；changes 的 before 和 after 可以各自写为字符串数组，每项是一行原文或替换行。平台用换行符按序连接后再核对原文。优先选短而唯一的片段，只返回需要改变的内容。整页视觉改动可在唯一的关闭 style 标签处追加一组覆盖规则：before 写关闭标签本身，after 写新 CSS 加原关闭标签；可跨多条规则，无需逐个匹配重复颜色。禁止逐行散列整份文件。';
     // end
     if ((stage === 'patch' || stage === 'create') && projectLayout?.registry) {
-      stagePrompt += '\nrelated 为工程的实际页面清单、导航和主题，按 file 扩展名输出 Vue、JS 或 CSS。新增页面必须与清单静态 import、id 精确一致。跨页 navigate(id, filters) 来自工程 usePageNavigation()，目标页通过 props.filters 接收；主题颜色使用工程 CSS 变量。选区、绑定和其他手写内容保持原样。';
+      // modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
+      stagePrompt += '\nrelated 为工程的实际页面清单、导航和主题，按 file 扩展名输出 Vue、JS 或 CSS。新增页面必须与清单静态 import、id 精确一致。跨页 navigate(id, filters) 来自工程 usePageNavigation()，目标页通过 props.filters 接收；已定制主题沿用工程变量。选区、绑定和其他手写内容保持原样。';
+      // end
     }
     // end
     // end
@@ -232,7 +263,10 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         share: 'disabled', autoupdate: false, enabled_providers: ['kf'], permission,
         // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-        provider: { kf: { npm: '@ai-sdk/openai-compatible', options: { baseURL: env.KF_MODEL_BASE_URL, timeout:false, ...(env.KF_MODEL_API_KEY && { apiKey: '{env:KF_CLIENT_MODEL_KEY}' }) }, models: { [env.KF_MODEL_ID]: { name:env.KF_MODEL_ID, ...(imageArgs.length && {attachment:true,modalities:{input:['text','image'],output:['text']}}) } } } },
+        // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+        provider: { kf: { npm: '@ai-sdk/openai-compatible', options: { baseURL: env.KF_MODEL_BASE_URL, timeout:false, ...(env.KF_MODEL_API_KEY && { apiKey: '{env:KF_CLIENT_MODEL_KEY}' }) }, models: { [env.KF_MODEL_ID]: { name:env.KF_MODEL_ID,
+          ...(env.KF_MODEL_INTERLEAVED === 'true' && {reasoning:true,interleaved:{field:'reasoning_content'}}), ...(imageArgs.length && {attachment:true,modalities:{input:['text','image'],output:['text']}}) } } } },
+        // end
 // end
         // end
         // modified by jinlong.feng at 2026-12-02 智能客户端复用开发助手模型
@@ -278,6 +312,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
             // end
             // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
             + '\n' + pageDesignRules
+            // modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
+            + '\n' + styleGuide
+            // end
             // end
             + '\n智能客户端预置 Element Plus 2.11.8（Vue 3）。新增业务页面优先用它的卡片、布局、表格、标签、按钮和弹窗等合适组件。新空工程入口已注册中文组件和主题。为兼容旧工程，在使用组件的 Vue 文件中也可从 element-plus 具名导入 ElCard、ElTable、ElButton 等，并用标准 import "element-plus/dist/index.css" 引入主题。项目内已有入口和绑定应保留。无需安装依赖或引用 CDN。本地保存/取消继续使用工程提供的 KfLocalForm。'
             // end
@@ -336,6 +373,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         // end
         // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
         child.stdin.end(JSON.stringify({...visual,project:name, history, message,file,source,selection,configuredSources,
+          // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
+          ...(sourceSections && {sourceSections}),
+          // end
           ...(selectedInstance && {selectedInstance}), ...(selectedSetup && {selectedSetup,selectedReads}),
 // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
           ...(projectPoints && {projectPoints,catalogComplete,pointCorrection,historyAliases}), ...(projectMode && {existingPaths:paths}), ...(stage && {outline, projectLayout, related, goal, tasks, availablePaths:paths})}));

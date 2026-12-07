@@ -65,6 +65,29 @@ export function resolveQuestionPoints(message, points, decisions, planned=false)
   return {goal:[goal,...details,...other].join('\n'),resolved};
 }
 
+// modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
+export function clarificationIssue(question, decisions, documents) {
+  const message = question.message.trim();
+  const key = message.slice(0,2000);
+  if (decisions.some(item => item.kind === 'choice' && same(item.key,key)))
+    return '客户已经回答了这个问题。请沿用已有答复继续规划；答复仍有歧义时只问尚未确定的具体差别。';
+
+  const choices = Array.isArray(question.choices) ? question.choices.filter(label => typeof label === 'string' && label.trim()) : [];
+  const fileChoices = choices.length && choices.every(label => /^(?:(?:src\/|@\/|\.\.?\/).+|[\w.-]+\.(?:vue|js|css|ts))$/iu.test(label.trim()));
+  const approvalChoices = choices.length && choices.every(label => /^(?:确认(?:修改|执行|开始)?|开始(?:修改|执行)?|按计划执行|同意|取消|暂不(?:修改|执行)?|稍后)$/u.test(label.trim()));
+  const approvalQuestion = /(?:^|[。！？\n，,])\s*(?:是否|可以|要我|需要我|请确认是否)\s*(?:按(?:照)?(?:上述|以上|这个|该)?(?:方案|计划))?\s*(?:开始|继续|执行修改|进行修改|直接修改)(?:修改|执行|实施|改稿)?[吗么呢？?。！!\s]*$/u.test(message);
+  const asksForFile = /(?:哪个|哪份|哪些|哪一个)(?:源码|组件)?文件/u.test(message);
+  if (fileChoices || approvalChoices || approvalQuestion || (asksForFile && !choices.length) ||
+      ['implementation','approval','confirmation'].includes(question.decisionKind))
+    return '当前问题只涉及执行确认或技术实现。请根据工程自行选取文件和实现方式，需求已明确就返回 edit。若选择会改变最终效果，说明具体业务差异。';
+  const hasOutcome = ['target','appearance','behavior','data','scope'].includes(question.decisionKind);
+  const labels = documents ? plannerQuestion(question,documents).clarification.options.map(option => option.label) : choices;
+  const alternatives = new Set(labels.map(fold).filter(label => !['是','否','可以','不可以','yes','no'].includes(label)));
+  if (!hasOutcome && alternatives.size < 2)
+    return '请核对该问题会改变哪项实际效果。范围明确就直接 edit；仍需客户决定时在 message 说明差别并给出对应的 decisionKind，或列出不同的业务选项。';
+}
+// end
+
 export function plannerQuestion(raw, documents) {
   const options=[];
   for (const label of Array.isArray(raw.choices)?raw.choices:[]) {

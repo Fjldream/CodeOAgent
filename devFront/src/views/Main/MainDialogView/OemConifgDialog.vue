@@ -6,7 +6,15 @@ import { updateSystemConfig } from '@/api/allRequest/systemConfigAPI.js';
 import { saveLogRetainTimeServer, getLogRetainTimeServer } from '@/api/allRequest/logAPI';
 import CustomDialog from '@/components/CustomDialog/CustomDialog.vue';
 
+// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+import ModelApiSettings from '@/components/ModelApiSettings.vue';
+const modelSettings = ref(null);
+const dialogWidth = ref(Math.min(window.innerWidth - 24, 720));
+const resizeModelDialog = () => { dialogWidth.value=Math.min(window.innerWidth - 24,720); };
+onMounted(()=>window.addEventListener('resize',resizeModelDialog));
+onBeforeUnmount(()=>window.removeEventListener('resize',resizeModelDialog));
 const { t } = useI18n();
+// end
 const props = defineProps({
   dialogVisible: Boolean,
 });
@@ -136,7 +144,12 @@ const handleConfirm = async () => {
           emit('update:dialogVisible', false);
         }
         break;
+      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+      case 'modelConfig':
+        if (await modelSettings.value?.save()) emit('update:dialogVisible',false);
+        break;
       case 'logConfig':
+      // end
         await logConfigFormRef.value.validate();
         const result = await saveLogRetainTimeServer({ time: parseInt(logConfigForm.value.logTime) });
         if (result.errorCode === 0) {
@@ -159,10 +172,12 @@ const handleConfirm = async () => {
 };
 </script>
 <template>
+  <!-- modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 -->
   <CustomDialog
     :dialogVisible="dialogVisible"
     :title="t('systemConfig')"
-    :width="500"
+    :width="activeTab === 'modelConfig' ? dialogWidth : 500"
+    :define-disable="activeTab === 'modelConfig' && (modelSettings?.editing || modelSettings?.busy)"
     @confirm="handleConfirm"
     @update:dialogVisible="emit('update:dialogVisible', $event)"
   >
@@ -231,8 +246,14 @@ const handleConfirm = async () => {
           </el-form>
         </div>
       </el-tab-pane>
+    <!-- modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 -->
+      <el-tab-pane label="大模型 API" name="modelConfig" lazy>
+        <ModelApiSettings ref="modelSettings"/>
+      </el-tab-pane>
     </el-tabs>
+    <!-- end -->
   </CustomDialog>
+  <!-- end -->
 </template>
 <style lang="scss" scoped>
 .image-container {
