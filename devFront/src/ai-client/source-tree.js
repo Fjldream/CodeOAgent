@@ -2,7 +2,9 @@
 import { babelParse, parse } from '@vue/compiler-sfc/dist/compiler-sfc.esm-browser.js';
 
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-import { imageType, validSourcePath } from '../../../dev/ai-client/src/project-assets.mjs';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { assetType, validSourcePath } from '../../../dev/ai-client/src/project-assets.mjs';
+// end
 import { mapCssReferences } from './asset-references.js';
 
 // end
@@ -16,7 +18,9 @@ function relative(from, to) {
   while (base.length && target.length && base[0] === target[0]) { base.shift(); target.shift(); }
   return (base.length ? '../'.repeat(base.length) : './') + target.join('/');
 }
-function rewriteSource(source, file, moved, files, nextPaths) {
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+function rewriteSource(source, file, moved, files, nextPaths, onReference) {
+// end
   const edits = [];
   function reference(value, start, end, absolute = false, localAsset = false) {
     if (!value || (!localAsset && !absolute && !/^(?:\.{1,2}(?:\/|$)|@\/|\/src\/)/.test(value))) return;
@@ -32,7 +36,10 @@ function rewriteSource(source, file, moved, files, nextPaths) {
     const resolvePath = (path, exists) => [path,path+'.js',path+'.vue',path+'/index.js',path+'/index.vue'].find(exists);
     const old = fromFile(file);
     const resolved = resolvePath(old,p => Object.hasOwn(files,p) || p === 'bindings.json');
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
     if (!resolved) return;
+    if (onReference) { onReference(resolved); return; }
+// end
     const target = moved[resolved] || resolved;
     const existsAfter = p => nextPaths.has(p) || p === 'bindings.json';
     const origin = moved[file] || file;
@@ -106,13 +113,43 @@ function rewriteSource(source, file, moved, files, nextPaths) {
     if (descriptor.template?.ast) template(descriptor.template.ast);
   // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
   } else if (file.endsWith('.css')) css(source,0);
-  else if (!imageType(file)) script(source,0);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  else if (!assetType(file)) script(source,0);
+// end
   // end
   for (const edit of edits.sort((a,b)=>b.start-a.start)) source = source.slice(0,edit.start) + edit.text + source.slice(edit.end);
   return source;
 }
 
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+export function projectModelReferences(files) {
+  const parents = new Map(), unreadable = [];
+  for (const [path, source] of Object.entries(files)) {
+    if (!/\.(vue|js|css)$/i.test(path)) continue;
+    try {
+      rewriteSource(source, path, null, files, null, dependency => {
+        if (!parents.has(dependency)) parents.set(dependency, new Set());
+        parents.get(dependency).add(path);
+      });
+    } catch { unreadable.push(path); }
+  }
+  return model => {
+    const pages = new Set(), seen = new Set(), queue = [...parents.get(model) || []];
+    for (const file of queue) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      if (/^src\/(?:views|pages)\/.*\.vue$/.test(file) || file === 'src/App.vue') {
+        pages.add(file);
+      } else {
+        for (const parent of parents.get(file) || []) queue.push(parent);
+      }
+    }
+    return {pages:[...pages].sort(), direct:[...parents.get(model) || []].sort(), unreadable};
+  };
+}
+
 export function changeSourceTree(files, explicit, action, path, name) {
+// end
   const folders = directories(files,explicit);
   const isFolder = folders.includes(path);
   if (!isFolder && !Object.hasOwn(files,path)) throw Error('所选路径已变化，请重新选择。');

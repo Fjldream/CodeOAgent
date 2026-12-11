@@ -112,7 +112,10 @@ export class ModelDocumentError extends ClientError {
 // end
 
 // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { sceneGuide } from './scene-context.mjs';
 const pageDesignRules = [
+// end
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
   '原始趋势优先用 time 轴和 [源时间, 数值]。加载完成后用查询返回的 points 绘图；有效零值原样显示，坏质量及缺值记录保留时间并置 null。卡片直接展示变量的质量与源时间。每个文件只负责计划分给它的功能，复用其他组件，不在多个文件重复整页代码。',
   // end
@@ -189,7 +192,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
   // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
   // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
   // modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
-  return async ({ dialogue, draftRepair, compactRepair, name, message, file, source, sourceSections, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, onThinking, onValidate, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  return async ({ dialogue, sceneContext, draftRepair, compactRepair, name, message, file, source, sourceSections, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, onThinking, onValidate, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+// end
     // end
     // end
     if (stage === 'dialogue') return runOpenCodeDialogue({binary,env,idleTimeoutMs},{...dialogue,referenceImage});
@@ -202,7 +207,10 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
   // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
     signal?.throwIfAborted();
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    const sceneTask = sceneContext || /(?:三维|立体场景|3d|glb|@kf\/scene3d)/i.test([message,goal,source].join(' '));
     let stagePrompt = '';
+// end
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
     if (stage === 'brief') stagePrompt = '你负责当前文件或点选区域的改前沟通。根据客户要求、history、source 和已有答复，只输出 JSON {"intent":"edit|clarify|answer","message":"面向客户的中文","choices":[]}。明确的修改直接选 edit，用将来时一两句具体说明准备改哪个对象、会看到什么变化。若有会改变页面范围、指标或数据口径的选择且上下文无法决定，选 clarify，问一个具体问题，提供可选的业务方案或允许自由回答。咨询用 answer 直接回答。不要生成源码、展示内部推理、重复已回答的问题或要求确认技术实现。';
     // end
@@ -305,7 +313,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
         // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
         // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
-        agent: { kfclient: { mode:'primary', permission, prompt:['brief','plan','answer'].includes(stage) ? [stagePrompt, stage === 'plan' && pageDesignRules, projectPoints && capabilityGuide(file, false)].filter(Boolean).join('\n') : (stagePrompt || (fragment
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        agent: { kfclient: { mode:'primary', permission, prompt:['brief','plan','answer'].includes(stage) ? [stagePrompt, sceneTask && sceneGuide, stage === 'plan' && pageDesignRules, projectPoints && capabilityGuide(file, false)].filter(Boolean).join('\n') : (stagePrompt || (fragment
+// end
         // end
         // end
         // end
@@ -342,7 +352,10 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
             + (historyAliases && !fragment ? '\n长段替换可用 {"before":"唯一开始原文","through":"位于其后的唯一结束原文","after":"完整替换内容"}，覆盖起止两端，免去复述旧实现。尽量精简输出。' : '')
             // end
             // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+            + (sceneTask ? '\n' + sceneGuide : '')
             + '\n' + pageDesignRules
+// end
             // modified by jinlong.feng at 2026-12-04 智能客户端默认 macOS 页面风格
             + '\n' + styleGuide
             // end
@@ -406,7 +419,10 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         child.stdin.end(JSON.stringify({...visual,project:name, history, message,file,source,selection,configuredSources,
           // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
 // modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+          ...(sceneContext && {sceneContext}),
           ...(draftRepair && {draftRepair}),
+// end
 // end
           ...(sourceSections && {sourceSections}),
           // end

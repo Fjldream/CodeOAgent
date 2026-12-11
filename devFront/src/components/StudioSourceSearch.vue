@@ -3,7 +3,9 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-import { imageType } from '../../../dev/ai-client/src/project-assets.mjs';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { assetType } from '../../../dev/ai-client/src/project-assets.mjs';
+// end
 // end
 const props = defineProps({files:{type:Object,required:true}});
 const emit = defineEmits(['open','close']);
@@ -20,7 +22,9 @@ const matches = computed(() => {
   const pattern = new RegExp(literal, matchCase.value ? 'g' : 'gi');
   for (const [path, text] of Object.entries(props.files)) {
     // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-    if (imageType(path)) continue;
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    if (assetType(path)) continue;
+// end
     // end
     const lines = text.split(/\r\n|\r|\n/);
     for (const [index, line] of lines.entries()) {

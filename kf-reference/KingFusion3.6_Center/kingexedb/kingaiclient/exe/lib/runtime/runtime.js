@@ -1,4 +1,7 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+import {followPointStream} from './point-stream.js';
+// end
 import {receiveHistory} from './history-bridge.js';
 
 const form = document.querySelector('form');
@@ -55,7 +58,10 @@ function customerDocument(source) {
 }
 // end
 const frame = document.querySelector('iframe');
-let session = '', active, latest, timer, generation = 0;
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+const pointStatus = document.querySelector('#point-status');
+let session = '', active, latest, subscription, generation = 0;
+// end
 async function query(path, method = 'GET', payload) {
   const response = await fetch('./'+path,{method,redirect:'error',cache:'no-store',credentials:'omit',
     headers:{...(session && {Authorization:'Bearer '+session}),...(payload && {'Content-Type':'application/json'})},
@@ -74,7 +80,10 @@ function clear(message, kind = 'error') {
   accountDialog?.close();
 // end
   generation++;
-  clearTimeout(timer);
+  // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  subscription?.abort();
+  pointStatus.hidden = true;
+  // end
   session = ''; active = latest = undefined;
   frame.hidden = true; frame.removeAttribute('srcdoc'); exit.hidden = true; form.hidden = false;
   runningView.hidden = true;
@@ -94,25 +103,29 @@ function deliver() {
   if (active && latest) frame.contentWindow.postMessage({channel:'kf-live-snapshot',buildId:active.releaseId,
     snapshot:{...latest,instanceId:active.appId,appId:active.projectId}},'*');
 }
-async function refresh(current) {
-  try {
-    const result = await query('snapshot','POST');
-    if (generation !== current) return;
-    if (result.appId !== active.appId || result.projectId !== active.projectId || result.releaseId !== active.releaseId) {
-      throw Object.assign(Error('运行实例或版本已变化，请重新登录。'),{status:409});
-    }
-    latest = result; deliver();
-  } catch (error) {
-    if (generation !== current) return;
-    if ([401,403,404,409].includes(error.status)) { clear(error.message); return; }
-// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
-    latest = {appId:active.appId,releaseId:active.releaseId,mode:'kf',point:null,variables:{},events:[],
-      pointError:'运行数据暂不可读。',alarmError:'报警数据暂不可读，正在重试。'};
-    deliver();
-// end
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+function refresh(current) {
+  subscription = new AbortController();
+  function showStatus(message) {
+    pointStatus.textContent = message || '';
+    pointStatus.hidden = !message;
   }
-  timer = setTimeout(()=>refresh(current),2000);
+  void followPointStream('./snapshot',session,{},subscription.signal,result=>{
+    if (generation !== current) return;
+    if (result.appId !== active.appId || result.projectId !== active.projectId || result.releaseId !== active.releaseId)
+      throw Object.assign(Error('运行实例或版本已变化，请重新登录。'),{status:409});
+    latest = result;
+    showStatus(result.pointConnection);
+    deliver();
+  },()=>{
+    showStatus('实时数据连接中断，正在重连。');
+    const variables = Object.fromEntries(Object.entries(latest?.variables || {}).map(([alias,sample])=>
+      [alias,{value:null,error:'连接中断',sourceTime:sample.sourceTime}]));
+    latest = {...latest,mode:'kf',variables,point:null,events:[],pointError:'实时数据连接中断。',alarmError:'实时连接中断。'};
+    deliver();
+  }).catch(error=>{ if (generation === current) clear(error.message); });
 }
+// end
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 let accountDialog;
 function showAccountDialog({action,target},submitAction) {

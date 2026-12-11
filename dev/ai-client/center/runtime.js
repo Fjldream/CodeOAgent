@@ -2,7 +2,10 @@
 const projectId = location.pathname.split('/').at(-2);
 const base = '/api/ai-client/projects/' + encodeURIComponent(projectId);
 const form = document.querySelector('form'), frame = document.querySelector('iframe'), status = document.querySelector('#status');
-let token, version, latest, timer;
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+import {followPointStream} from './point-stream.js';
+let token, version, latest, subscription;
+// end
 // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
 import {receiveHistory} from './history-bridge.js';
 window.addEventListener('message',receiveHistory(() => token && !frame.hidden && ({
@@ -25,19 +28,20 @@ async function query(path, method, body) {
 function deliver() {
   if (latest) frame.contentWindow.postMessage({channel:'kf-live-snapshot',buildId:version,snapshot:latest},'*');
 }
-async function refresh() {
-  try {
-    const data = await query('/snapshot','POST');
-    if (data.mode !== 'kf' || data.appId !== projectId || data.releaseId !== version) throw Error('运行版本已变化，请重新打开。');
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+function refresh() {
+  subscription?.abort();
+  subscription = new AbortController();
+  void followPointStream(base+'/snapshot',token,{},subscription.signal,data=>{
+    if (data.mode !== 'kf' || data.appId !== projectId || data.releaseId !== version)
+      throw Object.assign(Error('运行版本已变化，请重新打开。'),{status:409});
     latest = data; deliver();
-    // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
-    status.textContent = data.name;
-    // end
-    timer = setTimeout(refresh,2000);
-  } catch (error) { failed(error); }
+    status.textContent = data.pointConnection || data.name;
+  },()=>{ status.textContent = '显示上次数据，实时连接中断，正在重连。'; }).catch(failed);
 }
+// end
 function failed(error) {
-  clearTimeout(timer); latest = null; token = ''; frame.hidden = true; frame.removeAttribute('srcdoc');
+  subscription?.abort(); latest = null; token = ''; frame.hidden = true; frame.removeAttribute('srcdoc');
   status.textContent = error.message; form.hidden = false;
 }
 async function connect(value) {
@@ -74,7 +78,7 @@ form.addEventListener('submit',async e => {
   } catch (error) { failed(error); }
   finally { submit.disabled = false; }
 });
-window.addEventListener('pagehide',() => {clearTimeout(timer);token='';});
+window.addEventListener('pagehide',() => {subscription?.abort();token='';});
 let existing;
 try { existing = JSON.parse(sessionStorage.getItem('userStore'))?.loginInfo?.access_token; } catch {}
 if (existing) connect(existing);

@@ -1,13 +1,15 @@
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
 <script setup>
-import { computed, nextTick, onMounted, onBeforeUnmount, ref } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import ProjectVariables from "./ProjectVariables.vue";
 import ProjectDataSources from "./ProjectDataSources.vue";
-import ClientCapabilities from "./ClientCapabilities.vue";
 import BindingPicker from "./BindingPicker.vue";
 
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
 const props = defineProps({
+  modelsEnabled: Boolean,
+// end
   bindings: Object,
   files: Object,
   revision: String,
@@ -15,20 +17,22 @@ const props = defineProps({
   saveVariables: Function,
   maintain: Function,
   saveSources: Function,
-  file: String,
   pending: Boolean,
 });
 const emit = defineEmits(["close", "binding"]);
 const tab = ref("variables"),
   variables = ref(),
   sources = ref(),
-  sourceOrigin = ref(""),
-  alias = ref("");
+// modified by jinlong.feng at 2026-12-10 移除工程公共能力面板
+  sourceOrigin = ref("");
+// end
 const closeButton = ref();
 const tabs = computed(() => [
   ["variables", "工程变量"],
   ["sources", "数据源"],
-  ["capabilities", "KF 公共能力"],
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+  ...(props.modelsEnabled ? [["models", "三维模型"]] : []),
+// end
   ...(props.bindings.pressure &&
   !Array.isArray(props.bindings.dataSources) &&
   !Object.hasOwn(props.bindings, "liveAlarmSource")
@@ -60,12 +64,16 @@ async function discard(changes) {
     confirming = false;
   }
 }
-async function switchTab(next) {
+// modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
+async function switchTab(next, returnToPicker = false) {
+// end
   if (next === tab.value || sources.value?.saving || variables.value?.saving)
     return;
   if (tab.value === "sources" && !(await discard(sources.value?.modified)))
     return;
-  sourceOrigin.value = next === "sources" ? tab.value : "";
+// modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
+  sourceOrigin.value = next === "sources" && returnToPicker ? "variables" : "";
+// end
   tab.value = next;
 }
 async function canDismiss() {
@@ -76,13 +84,10 @@ async function close() {
   if (await canDismiss()) emit("close");
 }
 function sourceDone() {
-  const target = sourceOrigin.value || "variables";
+  if (!sourceOrigin.value) return;
+  const target = sourceOrigin.value;
   sourceOrigin.value = "";
   tab.value = target;
-}
-function example(name) {
-  alias.value = name;
-  switchTab("capabilities");
 }
 function escape(event) {
   if (
@@ -92,7 +97,7 @@ function escape(event) {
     !closeButton.value?.getClientRects().length ||
     Array.from(
       document.querySelectorAll(
-        ".el-overlay-message-box, dialog[open], [role=listbox]",
+        ".el-overlay-message-box, .project-resource-dialog, dialog[open], [role=listbox]",
       ),
     ).some(
       (node) =>
@@ -131,6 +136,7 @@ defineExpose({ close, canDismiss });
         v-for="[id, label] in tabs"
         :key="id"
         :aria-pressed="tab === id"
+        :disabled="sources?.saving || variables?.saving"
         @click="switchTab(id)"
       >
         {{ label }}
@@ -147,26 +153,20 @@ defineExpose({ close, canDismiss });
         :api="api"
         :save="saveVariables"
         :maintain="maintain"
-        @manage-sources="switchTab('sources')"
-        @history-example="example"
+        @manage-sources="switchTab('sources', !!variables?.adding)"
       />
     </div>
     <template v-if="tab === 'sources'">
-      <div v-if="sourceOrigin" class="return-path">
+      <div v-if="fromPicker" class="return-path">
         <button @click="switchTab(sourceOrigin)">
           <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
           <i-ep-back aria-hidden="true"/>
           <!-- end -->
-          {{
-            fromPicker
-              ? "返回选点"
-              : sourceOrigin === "capabilities"
-                ? "返回公共能力"
-                : "返回工程变量"
-          }}
+<!-- modified by jinlong.feng at 2026-12-10 移除工程公共能力面板 -->
+          返回选点
+<!-- end -->
         </button>
-        <span v-if="fromPicker"
-          >已保留 {{ variables?.selectedCount }} 个已选点位</span
+        <span>已保留 {{ variables?.selectedCount }} 个已选点位</span
         >
       </div>
       <ProjectDataSources
@@ -181,15 +181,9 @@ defineExpose({ close, canDismiss });
         @cancel="switchTab(sourceOrigin || 'variables')"
       />
     </template>
-    <div v-if="tab === 'capabilities'" class="inspector-body">
-      <ClientCapabilities
-        :bindings="bindings"
-        :initial-capability="alias ? 'history' : ''"
-        :initial-alias="alias"
-        :file="file"
-        @configure="(id) => switchTab(id === 'variables' ? id : 'sources')"
-      />
-    </div>
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理 -->
+    <div v-if="tab === 'models'" class="inspector-body"><slot name="models"/></div>
+<!-- end -->
     <div v-if="tab === 'pressure'" class="inspector-body">
       <BindingPicker
         kind="pressure"

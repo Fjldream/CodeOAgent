@@ -161,9 +161,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/binding-catalog.mjs",
-      "sha256": "84a33a49db4b86aae11be80987a0f6d812df72f5452c914e08b905a45b6e3ec5",
+      "sha256": "75c908dec9964c68af6c2cdc9f94111dbccbd1644aee2182768725024d750314",
       "sourcePath": "dev/ai-client/center/binding-catalog.mjs",
-      "sourceSha256": "84a33a49db4b86aae11be80987a0f6d812df72f5452c914e08b905a45b6e3ec5"
+      "sourceSha256": "75c908dec9964c68af6c2cdc9f94111dbccbd1644aee2182768725024d750314"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/build.mjs",
@@ -179,15 +179,15 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/field-data.mjs",
-      "sha256": "d0df87a1696c1cc71f38496a6f299aa15ed3a73e0ba22fd4db720844bb1f2e24",
+      "sha256": "44c34c3d3829600d7c8e977a34afb73094e03e5580ecb169a32e2791c6e44f04",
       "sourcePath": "dev/ai-client/center/field-data.mjs",
-      "sourceSha256": "d0df87a1696c1cc71f38496a6f299aa15ed3a73e0ba22fd4db720844bb1f2e24"
+      "sourceSha256": "44c34c3d3829600d7c8e977a34afb73094e03e5580ecb169a32e2791c6e44f04"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/history-bridge.js",
-      "sha256": "d1c37dfcf9edb7a6c248aab21b14c80ca6dbaee6cde80f1e8e159da9355aba06",
+      "sha256": "b1b694b281c9ce654df4387044e96a21157ca7ceeae8e2180ed4666cb3fd1b74",
       "sourcePath": "dev/ai-client/center/history-bridge.js",
-      "sourceSha256": "d1c37dfcf9edb7a6c248aab21b14c80ca6dbaee6cde80f1e8e159da9355aba06"
+      "sourceSha256": "b1b694b281c9ce654df4387044e96a21157ca7ceeae8e2180ed4666cb3fd1b74"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/history.mjs",
@@ -226,6 +226,12 @@
       "sourceSha256": "3e946b85f103f96868ec87bc961a541313a8916fe5024d8d403db12df280e4bc"
     },
     {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/point-stream.js",
+      "sha256": "d6a9cd22dcacaa3e46fd2bad2d0ec94c189160cf14a92c7e6d7d60a65a13c0ef",
+      "sourcePath": "dev/ai-client/center/point-stream.js",
+      "sourceSha256": "d6a9cd22dcacaa3e46fd2bad2d0ec94c189160cf14a92c7e6d7d60a65a13c0ef"
+    },
+    {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/project-access.mjs",
       "sha256": "bfdd61a7d2ecf2b410fe425324a98918a91cc9cb56544fbd80da93b4638cd53d",
       "sourcePath": "dev/ai-client/center/project-access.mjs",
@@ -239,9 +245,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/project-variables.mjs",
-      "sha256": "2f01bdde67c0f47656e72f3474a97ff83d5d29ead77a9a0655781d54b2bd7ed1",
+      "sha256": "4ed51fa5ebb6238534ef4252c01fbbb2204bd05ea5301e74f53167283332d69d",
       "sourcePath": "dev/ai-client/center/project-variables.mjs",
-      "sourceSha256": "2f01bdde67c0f47656e72f3474a97ff83d5d29ead77a9a0655781d54b2bd7ed1"
+      "sourceSha256": "4ed51fa5ebb6238534ef4252c01fbbb2204bd05ea5301e74f53167283332d69d"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/runtime.html",
@@ -251,15 +257,15 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/runtime.js",
-      "sha256": "5d7718e17f09964340c13672d4ffb0a631dc2cfd72b8266681d2fe0ff462d0a7",
+      "sha256": "14635056c9ac93bdb835291eae812fbc7d882b6690f6070a3cff2255cff4d104",
       "sourcePath": "dev/ai-client/center/runtime.js",
-      "sourceSha256": "5d7718e17f09964340c13672d4ffb0a631dc2cfd72b8266681d2fe0ff462d0a7"
+      "sourceSha256": "14635056c9ac93bdb835291eae812fbc7d882b6690f6070a3cff2255cff4d104"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/center/start.mjs",
-      "sha256": "0902608a0c7073a1f869f8d6376377ae472e7f88a865e9b1455600d99dd52906",
+      "sha256": "19270befb3abdf96fd85e29395cb7081a0587624593c1c5385a22e08519a1bd4",
       "sourcePath": "dev/ai-client/center/start.mjs",
-      "sourceSha256": "0902608a0c7073a1f869f8d6376377ae472e7f88a865e9b1455600d99dd52906"
+      "sourceSha256": "19270befb3abdf96fd85e29395cb7081a0587624593c1c5385a22e08519a1bd4"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/index.js",
@@ -275,27 +281,27 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/alarm-source.mjs",
-      "sha256": "18f6624d1f099fcc000f15f3e3a39385b1dafd3435db6670e338e05fcd809ace",
+      "sha256": "57701d3274ef6629d69a3faccb0c3b6c8acaf9558cee0deed6b3e39ad6564c54",
       "sourcePath": "dev/ai-client/src/alarm-source.mjs",
-      "sourceSha256": "18f6624d1f099fcc000f15f3e3a39385b1dafd3435db6670e338e05fcd809ace"
+      "sourceSha256": "57701d3274ef6629d69a3faccb0c3b6c8acaf9558cee0deed6b3e39ad6564c54"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/build.mjs",
-      "sha256": "f8a098be0f7454ba16c8ebe1f736586832ca69dfac6307de4a9a7dc66bff3d45",
+      "sha256": "903a59836793fa4ebbb7bfb03dba4ba233990771c6ff8f459e6f41b0bbadbe6b",
       "sourcePath": "dev/ai-client/src/build.mjs",
-      "sourceSha256": "f8a098be0f7454ba16c8ebe1f736586832ca69dfac6307de4a9a7dc66bff3d45"
+      "sourceSha256": "903a59836793fa4ebbb7bfb03dba4ba233990771c6ff8f459e6f41b0bbadbe6b"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/capability-catalog.mjs",
-      "sha256": "8519fac5c3109c94e49b782692982bda7b9c2860b926ca85b21c87624c677e7f",
+      "sha256": "4023c394c82cf7a059a5a7c0b3255cb58cfd5a8de8f0adc8eacca9ae1940bd0f",
       "sourcePath": "dev/ai-client/src/capability-catalog.mjs",
-      "sourceSha256": "8519fac5c3109c94e49b782692982bda7b9c2860b926ca85b21c87624c677e7f"
+      "sourceSha256": "4023c394c82cf7a059a5a7c0b3255cb58cfd5a8de8f0adc8eacca9ae1940bd0f"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/chat.mjs",
-      "sha256": "ea7e1ce2fc511ba93ef6b17db4b95d5d6a72b1de292375970b835d3f847a0235",
+      "sha256": "4650fd500c69011d49af562e20215256ae4ff5e0f42432411f408939e308d3ab",
       "sourcePath": "dev/ai-client/src/chat.mjs",
-      "sourceSha256": "ea7e1ce2fc511ba93ef6b17db4b95d5d6a72b1de292375970b835d3f847a0235"
+      "sourceSha256": "4650fd500c69011d49af562e20215256ae4ff5e0f42432411f408939e308d3ab"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/document-sdk.js",
@@ -305,9 +311,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/edit-checkpoints.mjs",
-      "sha256": "5c39af873f9d20a0487fd200a3ed2cbe4edc07d52de7e24ca9b32f853089ac2c",
+      "sha256": "c50651a973ef0109129e54929557ce91b9fa776de3e49b0a2284d3c24db115dd",
       "sourcePath": "dev/ai-client/src/edit-checkpoints.mjs",
-      "sourceSha256": "5c39af873f9d20a0487fd200a3ed2cbe4edc07d52de7e24ca9b32f853089ac2c"
+      "sourceSha256": "c50651a973ef0109129e54929557ce91b9fa776de3e49b0a2284d3c24db115dd"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/edit-clarification.mjs",
@@ -320,6 +326,12 @@
       "sha256": "8c503d7b5a693a8ddff543b866ccfdca637535dd6b506b6423c1017c31492dfc",
       "sourcePath": "dev/ai-client/src/edit-stream.mjs",
       "sourceSha256": "8c503d7b5a693a8ddff543b866ccfdca637535dd6b506b6423c1017c31492dfc"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/glb-model.mjs",
+      "sha256": "0d89ff45e91dd0fe8e23795ffd997e23bf953dc169295289bf9420578d1a4ff4",
+      "sourcePath": "dev/ai-client/src/glb-model.mjs",
+      "sourceSha256": "0d89ff45e91dd0fe8e23795ffd997e23bf953dc169295289bf9420578d1a4ff4"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/history-edit.mjs",
@@ -335,9 +347,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/industrial-queries.mjs",
-      "sha256": "2d18f7347a28efa564703326058dcbf57788df155da4e2498026efd1c83ca22b",
+      "sha256": "bb8c94789f019b3360a3bd8fdab7ce02c49a17265bd0f811d3de91d9dcda53c4",
       "sourcePath": "dev/ai-client/src/industrial-queries.mjs",
-      "sourceSha256": "2d18f7347a28efa564703326058dcbf57788df155da4e2498026efd1c83ca22b"
+      "sourceSha256": "bb8c94789f019b3360a3bd8fdab7ce02c49a17265bd0f811d3de91d9dcda53c4"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/model-catalog.mjs",
@@ -365,9 +377,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/native-data.mjs",
-      "sha256": "8a2ad77992011f070af2110e5f2a63673da0bf79234d5cca3060bea08a40bc08",
+      "sha256": "90750592de0cf035c1f53b596d34e4468fb2904180e981807d355afb809a0821",
       "sourcePath": "dev/ai-client/src/native-data.mjs",
-      "sourceSha256": "8a2ad77992011f070af2110e5f2a63673da0bf79234d5cca3060bea08a40bc08"
+      "sourceSha256": "90750592de0cf035c1f53b596d34e4468fb2904180e981807d355afb809a0821"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/node-app.mjs",
@@ -388,10 +400,16 @@
       "sourceSha256": "9b14e889ef028a97a9f5c8416a879bd823939148dfacd1916412ca9757c8df05"
     },
     {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/point-stream.mjs",
+      "sha256": "b0be7e8da1f22036dba41711b9126be3db137f914ec00588d63b25c0fa9d8963",
+      "sourcePath": "dev/ai-client/src/point-stream.mjs",
+      "sourceSha256": "b0be7e8da1f22036dba41711b9126be3db137f914ec00588d63b25c0fa9d8963"
+    },
+    {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/project-assets.mjs",
-      "sha256": "8a0cdb5d25f92c2fa720803b0ff20f552e14c8ec224cf870779f313655289fc6",
+      "sha256": "f2ce510c20357ba427d49d83ceb831297f9afee165e2ae5c983c5012edb70788",
       "sourcePath": "dev/ai-client/src/project-assets.mjs",
-      "sourceSha256": "8a0cdb5d25f92c2fa720803b0ff20f552e14c8ec224cf870779f313655289fc6"
+      "sourceSha256": "f2ce510c20357ba427d49d83ceb831297f9afee165e2ae5c983c5012edb70788"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/project-conversation.mjs",
@@ -413,15 +431,15 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/project-store.mjs",
-      "sha256": "bf482ff2fdb7db809628aee2df57d8a75fac1f5b97679900bfd52f91f5cbe2ef",
+      "sha256": "7a68b1f5a4e4cd27f522b02a05dfd76e63086ff20a1796faf1590233e72eef52",
       "sourcePath": "dev/ai-client/src/project-store.mjs",
-      "sourceSha256": "bf482ff2fdb7db809628aee2df57d8a75fac1f5b97679900bfd52f91f5cbe2ef"
+      "sourceSha256": "7a68b1f5a4e4cd27f522b02a05dfd76e63086ff20a1796faf1590233e72eef52"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/public-operation.mjs",
-      "sha256": "13091abf56b46d717a15a1d5322507fee88d435abe752ffc846c1075a1c8e076",
+      "sha256": "f631a20d21976e501cec0c0cd4c4f47fb6a97b47665bef187791e6d7cb4a3b61",
       "sourcePath": "dev/ai-client/src/public-operation.mjs",
-      "sourceSha256": "13091abf56b46d717a15a1d5322507fee88d435abe752ffc846c1075a1c8e076"
+      "sourceSha256": "f631a20d21976e501cec0c0cd4c4f47fb6a97b47665bef187791e6d7cb4a3b61"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/reference-image.mjs",
@@ -460,6 +478,18 @@
       "sourceSha256": "483188ed0b258de9dac1249b2bd11fa4ae2adb40dd95b9995f5c9b6f12db971b"
     },
     {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/scene-context.mjs",
+      "sha256": "648c12dde3a16e13005959b4eb9c2085bf6e6696aef3cdca1f9aa84e41dad7f3",
+      "sourcePath": "dev/ai-client/src/scene-context.mjs",
+      "sourceSha256": "648c12dde3a16e13005959b4eb9c2085bf6e6696aef3cdca1f9aa84e41dad7f3"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/scene3d.js",
+      "sha256": "17ef4bd22314352a5d0f81465773e1a0c3edf9e05e78c87e7f6a68ccd41e91bd",
+      "sourcePath": "dev/ai-client/src/scene3d.js",
+      "sourceSha256": "17ef4bd22314352a5d0f81465773e1a0c3edf9e05e78c87e7f6a68ccd41e91bd"
+    },
+    {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/selected-data-edit.mjs",
       "sha256": "b8caa466c9b14f6d477a9dfd8c2bcaffe481a7b91e63e4dbcf543f4505b7adbb",
       "sourcePath": "dev/ai-client/src/selected-data-edit.mjs",
@@ -467,15 +497,21 @@
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/services.mjs",
-      "sha256": "fd977a9d170e301005b949e5e723ae1cae52057e065118c2cf73d48c84381a7c",
+      "sha256": "81760d9231873609ed85958c9bf025a508a58da5c0457d921291cc70e1d14312",
       "sourcePath": "dev/ai-client/src/services.mjs",
-      "sourceSha256": "fd977a9d170e301005b949e5e723ae1cae52057e065118c2cf73d48c84381a7c"
+      "sourceSha256": "81760d9231873609ed85958c9bf025a508a58da5c0457d921291cc70e1d14312"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/setpoint-access.mjs",
+      "sha256": "113b4b67493b9a9749c37bf4d77c4bdea8102b3ac88bb4f4e6ed839bed110f6a",
+      "sourcePath": "dev/ai-client/src/setpoint-access.mjs",
+      "sourceSha256": "113b4b67493b9a9749c37bf4d77c4bdea8102b3ac88bb4f4e6ed839bed110f6a"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/studio-dialogue.mjs",
-      "sha256": "8724b9b34fe0e2758e1d8805b208800a42dc1f34dc2f025b063788faf86d5b3b",
+      "sha256": "204fc6d846b09bd0676b72f190c0bd03286e654872b1e22115193050e6bae498",
       "sourcePath": "dev/ai-client/src/studio-dialogue.mjs",
-      "sourceSha256": "8724b9b34fe0e2758e1d8805b208800a42dc1f34dc2f025b063788faf86d5b3b"
+      "sourceSha256": "204fc6d846b09bd0676b72f190c0bd03286e654872b1e22115193050e6bae498"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/studio-source-reads.mjs",
@@ -484,16 +520,22 @@
       "sourceSha256": "3dcf31724116c17ea9fec178e3595f3764e52d8ef977f03d792e643b726be896"
     },
     {
+      "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/terminal-inbox.mjs",
+      "sha256": "bc52feead7cbd5fbfc68942640459deacc8598643a9701a93e4acd71eec7f7ce",
+      "sourcePath": "dev/ai-client/src/terminal-inbox.mjs",
+      "sourceSha256": "bc52feead7cbd5fbfc68942640459deacc8598643a9701a93e4acd71eec7f7ce"
+    },
+    {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/variable-sdk.js",
-      "sha256": "dbb73f8da8bdd422a645bb06d986603136864545fa60025719c759fc5852f2c8",
+      "sha256": "60ac7ae14bffdba65d90d95dfe5b719c303b7645d49c9b1f7d706a4b0b1ee3ce",
       "sourcePath": "dev/ai-client/src/variable-sdk.js",
-      "sourceSha256": "dbb73f8da8bdd422a645bb06d986603136864545fa60025719c759fc5852f2c8"
+      "sourceSha256": "60ac7ae14bffdba65d90d95dfe5b719c303b7645d49c9b1f7d706a4b0b1ee3ce"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/src/workspace-edit.mjs",
-      "sha256": "d0e641ace4e876ae8dfe37202be3e71f70700e777ab3f9f0947c763e3de4104a",
+      "sha256": "ecf8250c120cc9eb04e7a11fe2bb7da76c22f12a8d8cc6ae2f4dce5bc827ea88",
       "sourcePath": "dev/ai-client/src/workspace-edit.mjs",
-      "sourceSha256": "d0e641ace4e876ae8dfe37202be3e71f70700e777ab3f9f0947c763e3de4104a"
+      "sourceSha256": "ecf8250c120cc9eb04e7a11fe2bb7da76c22f12a8d8cc6ae2f4dce5bc827ea88"
     },
     {
       "path": "KingFusion3.6_Center/kingdevopscenter/kingaiclient/exe/template/index.html",
@@ -2043,9 +2085,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/center/history-bridge.js",
-      "sha256": "d1c37dfcf9edb7a6c248aab21b14c80ca6dbaee6cde80f1e8e159da9355aba06",
+      "sha256": "b1b694b281c9ce654df4387044e96a21157ca7ceeae8e2180ed4666cb3fd1b74",
       "sourcePath": "dev/ai-client/center/history-bridge.js",
-      "sourceSha256": "d1c37dfcf9edb7a6c248aab21b14c80ca6dbaee6cde80f1e8e159da9355aba06"
+      "sourceSha256": "b1b694b281c9ce654df4387044e96a21157ca7ceeae8e2180ed4666cb3fd1b74"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/center/history.mjs",
@@ -2060,10 +2102,16 @@
       "sourceSha256": "14faf945dece6c50769ff6824f5f17cd6e716feed9c05306baa369a674011e20"
     },
     {
+      "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/center/point-stream.js",
+      "sha256": "d6a9cd22dcacaa3e46fd2bad2d0ec94c189160cf14a92c7e6d7d60a65a13c0ef",
+      "sourcePath": "dev/ai-client/center/point-stream.js",
+      "sourceSha256": "d6a9cd22dcacaa3e46fd2bad2d0ec94c189160cf14a92c7e6d7d60a65a13c0ef"
+    },
+    {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/runtime/data.mjs",
-      "sha256": "8f76dd1e0be1ab2eacffa2978237bca0dd010e016e059e36410151a790405712",
+      "sha256": "3852c3e07913d9cd1973649b1b61eea02839989ab9ee373e6e6de820f05ad839",
       "sourcePath": "dev/ai-client/runtime/data.mjs",
-      "sourceSha256": "8f76dd1e0be1ab2eacffa2978237bca0dd010e016e059e36410151a790405712"
+      "sourceSha256": "3852c3e07913d9cd1973649b1b61eea02839989ab9ee373e6e6de820f05ad839"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/runtime/gateway-reader.mjs",
@@ -2073,15 +2121,15 @@
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/runtime/host.mjs",
-      "sha256": "d19aafa4c7b642e9dcc075d60b8d82b3f8c228e12b41c45e650b36306d41f05d",
+      "sha256": "d833115fe7314f365257542e53a16f50dc6d4a03acdfbae0194107a1073ddbec",
       "sourcePath": "dev/ai-client/runtime/host.mjs",
-      "sourceSha256": "d19aafa4c7b642e9dcc075d60b8d82b3f8c228e12b41c45e650b36306d41f05d"
+      "sourceSha256": "d833115fe7314f365257542e53a16f50dc6d4a03acdfbae0194107a1073ddbec"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/runtime/index.html",
-      "sha256": "d885ec18a4d1e9578360d0eda086ab34861d0af618d2ff5ed4e6b91562cefd4e",
+      "sha256": "4670ac7d5fcb91769faba2ca5b99d484dfc63f89e1db2ec4b69db06f53589790",
       "sourcePath": "dev/ai-client/runtime/index.html",
-      "sourceSha256": "d885ec18a4d1e9578360d0eda086ab34861d0af618d2ff5ed4e6b91562cefd4e"
+      "sourceSha256": "4670ac7d5fcb91769faba2ca5b99d484dfc63f89e1db2ec4b69db06f53589790"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/runtime/native-identity.mjs",
@@ -2091,9 +2139,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/runtime/runtime.js",
-      "sha256": "493139de83e0f16378e88eee02d66eb6a35067c6c087d9dfd940b3af9e3bc86e",
+      "sha256": "29de4dd62b6a8cc3f610cbb8f4ed234a33e36cdb0e522d60b7ef999981ab674e",
       "sourcePath": "dev/ai-client/runtime/runtime.js",
-      "sourceSha256": "493139de83e0f16378e88eee02d66eb6a35067c6c087d9dfd940b3af9e3bc86e"
+      "sourceSha256": "29de4dd62b6a8cc3f610cbb8f4ed234a33e36cdb0e522d60b7ef999981ab674e"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/runtime/start.mjs",
@@ -2103,9 +2151,15 @@
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/alarm-source.mjs",
-      "sha256": "18f6624d1f099fcc000f15f3e3a39385b1dafd3435db6670e338e05fcd809ace",
+      "sha256": "57701d3274ef6629d69a3faccb0c3b6c8acaf9558cee0deed6b3e39ad6564c54",
       "sourcePath": "dev/ai-client/src/alarm-source.mjs",
-      "sourceSha256": "18f6624d1f099fcc000f15f3e3a39385b1dafd3435db6670e338e05fcd809ace"
+      "sourceSha256": "57701d3274ef6629d69a3faccb0c3b6c8acaf9558cee0deed6b3e39ad6564c54"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/glb-model.mjs",
+      "sha256": "0d89ff45e91dd0fe8e23795ffd997e23bf953dc169295289bf9420578d1a4ff4",
+      "sourcePath": "dev/ai-client/src/glb-model.mjs",
+      "sourceSha256": "0d89ff45e91dd0fe8e23795ffd997e23bf953dc169295289bf9420578d1a4ff4"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/http.mjs",
@@ -2115,9 +2169,9 @@
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/industrial-queries.mjs",
-      "sha256": "2d18f7347a28efa564703326058dcbf57788df155da4e2498026efd1c83ca22b",
+      "sha256": "bb8c94789f019b3360a3bd8fdab7ce02c49a17265bd0f811d3de91d9dcda53c4",
       "sourcePath": "dev/ai-client/src/industrial-queries.mjs",
-      "sourceSha256": "2d18f7347a28efa564703326058dcbf57788df155da4e2498026efd1c83ca22b"
+      "sourceSha256": "bb8c94789f019b3360a3bd8fdab7ce02c49a17265bd0f811d3de91d9dcda53c4"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/multi-source-data.mjs",
@@ -2127,27 +2181,33 @@
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/native-data.mjs",
-      "sha256": "8a2ad77992011f070af2110e5f2a63673da0bf79234d5cca3060bea08a40bc08",
+      "sha256": "90750592de0cf035c1f53b596d34e4468fb2904180e981807d355afb809a0821",
       "sourcePath": "dev/ai-client/src/native-data.mjs",
-      "sourceSha256": "8a2ad77992011f070af2110e5f2a63673da0bf79234d5cca3060bea08a40bc08"
+      "sourceSha256": "90750592de0cf035c1f53b596d34e4468fb2904180e981807d355afb809a0821"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/point-stream.mjs",
+      "sha256": "b0be7e8da1f22036dba41711b9126be3db137f914ec00588d63b25c0fa9d8963",
+      "sourcePath": "dev/ai-client/src/point-stream.mjs",
+      "sourceSha256": "b0be7e8da1f22036dba41711b9126be3db137f914ec00588d63b25c0fa9d8963"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/project-assets.mjs",
-      "sha256": "8a0cdb5d25f92c2fa720803b0ff20f552e14c8ec224cf870779f313655289fc6",
+      "sha256": "f2ce510c20357ba427d49d83ceb831297f9afee165e2ae5c983c5012edb70788",
       "sourcePath": "dev/ai-client/src/project-assets.mjs",
-      "sourceSha256": "8a0cdb5d25f92c2fa720803b0ff20f552e14c8ec224cf870779f313655289fc6"
+      "sourceSha256": "f2ce510c20357ba427d49d83ceb831297f9afee165e2ae5c983c5012edb70788"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/project-store.mjs",
-      "sha256": "bf482ff2fdb7db809628aee2df57d8a75fac1f5b97679900bfd52f91f5cbe2ef",
+      "sha256": "7a68b1f5a4e4cd27f522b02a05dfd76e63086ff20a1796faf1590233e72eef52",
       "sourcePath": "dev/ai-client/src/project-store.mjs",
-      "sourceSha256": "bf482ff2fdb7db809628aee2df57d8a75fac1f5b97679900bfd52f91f5cbe2ef"
+      "sourceSha256": "7a68b1f5a4e4cd27f522b02a05dfd76e63086ff20a1796faf1590233e72eef52"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/public-operation.mjs",
-      "sha256": "13091abf56b46d717a15a1d5322507fee88d435abe752ffc846c1075a1c8e076",
+      "sha256": "f631a20d21976e501cec0c0cd4c4f47fb6a97b47665bef187791e6d7cb4a3b61",
       "sourcePath": "dev/ai-client/src/public-operation.mjs",
-      "sourceSha256": "13091abf56b46d717a15a1d5322507fee88d435abe752ffc846c1075a1c8e076"
+      "sourceSha256": "f631a20d21976e501cec0c0cd4c4f47fb6a97b47665bef187791e6d7cb4a3b61"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/report-host.mjs",
@@ -2160,6 +2220,18 @@
       "sha256": "483188ed0b258de9dac1249b2bd11fa4ae2adb40dd95b9995f5c9b6f12db971b",
       "sourcePath": "dev/ai-client/src/runtime-files.mjs",
       "sourceSha256": "483188ed0b258de9dac1249b2bd11fa4ae2adb40dd95b9995f5c9b6f12db971b"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/setpoint-access.mjs",
+      "sha256": "113b4b67493b9a9749c37bf4d77c4bdea8102b3ac88bb4f4e6ed839bed110f6a",
+      "sourcePath": "dev/ai-client/src/setpoint-access.mjs",
+      "sourceSha256": "113b4b67493b9a9749c37bf4d77c4bdea8102b3ac88bb4f4e6ed839bed110f6a"
+    },
+    {
+      "path": "KingFusion3.6_Center/kingexedb/kingaiclient/exe/lib/src/terminal-inbox.mjs",
+      "sha256": "bc52feead7cbd5fbfc68942640459deacc8598643a9701a93e4acd71eec7f7ce",
+      "sourcePath": "dev/ai-client/src/terminal-inbox.mjs",
+      "sourceSha256": "bc52feead7cbd5fbfc68942640459deacc8598643a9701a93e4acd71eec7f7ce"
     },
     {
       "path": "KingFusion3.6_Center/kingexedb/kingcalculation/exe/lib/service/dataSourceMng/kh_manger.js",
@@ -2329,9 +2401,9 @@
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/center/history-bridge.js",
-      "sha256": "d1c37dfcf9edb7a6c248aab21b14c80ca6dbaee6cde80f1e8e159da9355aba06",
+      "sha256": "b1b694b281c9ce654df4387044e96a21157ca7ceeae8e2180ed4666cb3fd1b74",
       "sourcePath": "dev/ai-client/center/history-bridge.js",
-      "sourceSha256": "d1c37dfcf9edb7a6c248aab21b14c80ca6dbaee6cde80f1e8e159da9355aba06"
+      "sourceSha256": "b1b694b281c9ce654df4387044e96a21157ca7ceeae8e2180ed4666cb3fd1b74"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/center/history.mjs",
@@ -2346,10 +2418,16 @@
       "sourceSha256": "14faf945dece6c50769ff6824f5f17cd6e716feed9c05306baa369a674011e20"
     },
     {
+      "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/center/point-stream.js",
+      "sha256": "d6a9cd22dcacaa3e46fd2bad2d0ec94c189160cf14a92c7e6d7d60a65a13c0ef",
+      "sourcePath": "dev/ai-client/center/point-stream.js",
+      "sourceSha256": "d6a9cd22dcacaa3e46fd2bad2d0ec94c189160cf14a92c7e6d7d60a65a13c0ef"
+    },
+    {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/runtime/data.mjs",
-      "sha256": "8f76dd1e0be1ab2eacffa2978237bca0dd010e016e059e36410151a790405712",
+      "sha256": "3852c3e07913d9cd1973649b1b61eea02839989ab9ee373e6e6de820f05ad839",
       "sourcePath": "dev/ai-client/runtime/data.mjs",
-      "sourceSha256": "8f76dd1e0be1ab2eacffa2978237bca0dd010e016e059e36410151a790405712"
+      "sourceSha256": "3852c3e07913d9cd1973649b1b61eea02839989ab9ee373e6e6de820f05ad839"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/runtime/gateway-reader.mjs",
@@ -2359,15 +2437,15 @@
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/runtime/host.mjs",
-      "sha256": "d19aafa4c7b642e9dcc075d60b8d82b3f8c228e12b41c45e650b36306d41f05d",
+      "sha256": "d833115fe7314f365257542e53a16f50dc6d4a03acdfbae0194107a1073ddbec",
       "sourcePath": "dev/ai-client/runtime/host.mjs",
-      "sourceSha256": "d19aafa4c7b642e9dcc075d60b8d82b3f8c228e12b41c45e650b36306d41f05d"
+      "sourceSha256": "d833115fe7314f365257542e53a16f50dc6d4a03acdfbae0194107a1073ddbec"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/runtime/index.html",
-      "sha256": "d885ec18a4d1e9578360d0eda086ab34861d0af618d2ff5ed4e6b91562cefd4e",
+      "sha256": "4670ac7d5fcb91769faba2ca5b99d484dfc63f89e1db2ec4b69db06f53589790",
       "sourcePath": "dev/ai-client/runtime/index.html",
-      "sourceSha256": "d885ec18a4d1e9578360d0eda086ab34861d0af618d2ff5ed4e6b91562cefd4e"
+      "sourceSha256": "4670ac7d5fcb91769faba2ca5b99d484dfc63f89e1db2ec4b69db06f53589790"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/runtime/native-identity.mjs",
@@ -2377,9 +2455,9 @@
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/runtime/runtime.js",
-      "sha256": "493139de83e0f16378e88eee02d66eb6a35067c6c087d9dfd940b3af9e3bc86e",
+      "sha256": "29de4dd62b6a8cc3f610cbb8f4ed234a33e36cdb0e522d60b7ef999981ab674e",
       "sourcePath": "dev/ai-client/runtime/runtime.js",
-      "sourceSha256": "493139de83e0f16378e88eee02d66eb6a35067c6c087d9dfd940b3af9e3bc86e"
+      "sourceSha256": "29de4dd62b6a8cc3f610cbb8f4ed234a33e36cdb0e522d60b7ef999981ab674e"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/runtime/start.mjs",
@@ -2389,9 +2467,15 @@
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/alarm-source.mjs",
-      "sha256": "18f6624d1f099fcc000f15f3e3a39385b1dafd3435db6670e338e05fcd809ace",
+      "sha256": "57701d3274ef6629d69a3faccb0c3b6c8acaf9558cee0deed6b3e39ad6564c54",
       "sourcePath": "dev/ai-client/src/alarm-source.mjs",
-      "sourceSha256": "18f6624d1f099fcc000f15f3e3a39385b1dafd3435db6670e338e05fcd809ace"
+      "sourceSha256": "57701d3274ef6629d69a3faccb0c3b6c8acaf9558cee0deed6b3e39ad6564c54"
+    },
+    {
+      "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/glb-model.mjs",
+      "sha256": "0d89ff45e91dd0fe8e23795ffd997e23bf953dc169295289bf9420578d1a4ff4",
+      "sourcePath": "dev/ai-client/src/glb-model.mjs",
+      "sourceSha256": "0d89ff45e91dd0fe8e23795ffd997e23bf953dc169295289bf9420578d1a4ff4"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/http.mjs",
@@ -2401,9 +2485,9 @@
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/industrial-queries.mjs",
-      "sha256": "2d18f7347a28efa564703326058dcbf57788df155da4e2498026efd1c83ca22b",
+      "sha256": "bb8c94789f019b3360a3bd8fdab7ce02c49a17265bd0f811d3de91d9dcda53c4",
       "sourcePath": "dev/ai-client/src/industrial-queries.mjs",
-      "sourceSha256": "2d18f7347a28efa564703326058dcbf57788df155da4e2498026efd1c83ca22b"
+      "sourceSha256": "bb8c94789f019b3360a3bd8fdab7ce02c49a17265bd0f811d3de91d9dcda53c4"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/multi-source-data.mjs",
@@ -2413,27 +2497,33 @@
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/native-data.mjs",
-      "sha256": "8a2ad77992011f070af2110e5f2a63673da0bf79234d5cca3060bea08a40bc08",
+      "sha256": "90750592de0cf035c1f53b596d34e4468fb2904180e981807d355afb809a0821",
       "sourcePath": "dev/ai-client/src/native-data.mjs",
-      "sourceSha256": "8a2ad77992011f070af2110e5f2a63673da0bf79234d5cca3060bea08a40bc08"
+      "sourceSha256": "90750592de0cf035c1f53b596d34e4468fb2904180e981807d355afb809a0821"
+    },
+    {
+      "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/point-stream.mjs",
+      "sha256": "b0be7e8da1f22036dba41711b9126be3db137f914ec00588d63b25c0fa9d8963",
+      "sourcePath": "dev/ai-client/src/point-stream.mjs",
+      "sourceSha256": "b0be7e8da1f22036dba41711b9126be3db137f914ec00588d63b25c0fa9d8963"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/project-assets.mjs",
-      "sha256": "8a0cdb5d25f92c2fa720803b0ff20f552e14c8ec224cf870779f313655289fc6",
+      "sha256": "f2ce510c20357ba427d49d83ceb831297f9afee165e2ae5c983c5012edb70788",
       "sourcePath": "dev/ai-client/src/project-assets.mjs",
-      "sourceSha256": "8a0cdb5d25f92c2fa720803b0ff20f552e14c8ec224cf870779f313655289fc6"
+      "sourceSha256": "f2ce510c20357ba427d49d83ceb831297f9afee165e2ae5c983c5012edb70788"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/project-store.mjs",
-      "sha256": "bf482ff2fdb7db809628aee2df57d8a75fac1f5b97679900bfd52f91f5cbe2ef",
+      "sha256": "7a68b1f5a4e4cd27f522b02a05dfd76e63086ff20a1796faf1590233e72eef52",
       "sourcePath": "dev/ai-client/src/project-store.mjs",
-      "sourceSha256": "bf482ff2fdb7db809628aee2df57d8a75fac1f5b97679900bfd52f91f5cbe2ef"
+      "sourceSha256": "7a68b1f5a4e4cd27f522b02a05dfd76e63086ff20a1796faf1590233e72eef52"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/public-operation.mjs",
-      "sha256": "13091abf56b46d717a15a1d5322507fee88d435abe752ffc846c1075a1c8e076",
+      "sha256": "f631a20d21976e501cec0c0cd4c4f47fb6a97b47665bef187791e6d7cb4a3b61",
       "sourcePath": "dev/ai-client/src/public-operation.mjs",
-      "sourceSha256": "13091abf56b46d717a15a1d5322507fee88d435abe752ffc846c1075a1c8e076"
+      "sourceSha256": "f631a20d21976e501cec0c0cd4c4f47fb6a97b47665bef187791e6d7cb4a3b61"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/report-host.mjs",
@@ -2446,6 +2536,18 @@
       "sha256": "483188ed0b258de9dac1249b2bd11fa4ae2adb40dd95b9995f5c9b6f12db971b",
       "sourcePath": "dev/ai-client/src/runtime-files.mjs",
       "sourceSha256": "483188ed0b258de9dac1249b2bd11fa4ae2adb40dd95b9995f5c9b6f12db971b"
+    },
+    {
+      "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/setpoint-access.mjs",
+      "sha256": "113b4b67493b9a9749c37bf4d77c4bdea8102b3ac88bb4f4e6ed839bed110f6a",
+      "sourcePath": "dev/ai-client/src/setpoint-access.mjs",
+      "sourceSha256": "113b4b67493b9a9749c37bf4d77c4bdea8102b3ac88bb4f4e6ed839bed110f6a"
+    },
+    {
+      "path": "KingFusion3.6_Node/kingexedb/kingaiclient/exe/lib/src/terminal-inbox.mjs",
+      "sha256": "bc52feead7cbd5fbfc68942640459deacc8598643a9701a93e4acd71eec7f7ce",
+      "sourcePath": "dev/ai-client/src/terminal-inbox.mjs",
+      "sourceSha256": "bc52feead7cbd5fbfc68942640459deacc8598643a9701a93e4acd71eec7f7ce"
     },
     {
       "path": "KingFusion3.6_Node/kingexedb/kingalarm/exe/lib/services/alarm/alarm_config.js",

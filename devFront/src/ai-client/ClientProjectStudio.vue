@@ -49,15 +49,15 @@ import PreviewProgress from './PreviewProgress.vue';
 // end
 import LiveSnapshot from './LiveSnapshot.vue';
 // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
-// modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
-import ClientCapabilities from './ClientCapabilities.vue';
-// end
 import ProjectVariables from './ProjectVariables.vue';
 // end
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
 import BindingPicker from './BindingPicker.vue';
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
 import ProjectInspector from './ProjectInspector.vue';
+import ProjectModels from './ProjectModels.vue';
+// end
 import { Setting, Aim, Box } from '@element-plus/icons-vue';
 // end
 import ProjectDataSources from './ProjectDataSources.vue';
@@ -73,7 +73,12 @@ const draft = props.initial;
 // end
 const files = ref({ ...draft.files }), bindings = ref(structuredClone(JSON.parse(JSON.stringify(draft.bindings || {}))));
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-import { imageType, validSourcePath } from '../../../dev/ai-client/src/project-assets.mjs';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { isModel, modelSummary } from '../../../dev/ai-client/src/glb-model.mjs';
+import { assetType, validSourcePath } from '../../../dev/ai-client/src/project-assets.mjs';
+// end
+// end
 const modeKey = 'kf-smart-client-mode:' + JSON.stringify([login.tenantId,login.loginInfo.userId,projectId]);
 function initialMode() {
   try {
@@ -109,7 +114,9 @@ async function conversationPreview() {
   const frame = visibleFrame();
   const mode = dataMode.value === 'mock' ? '模拟数据' : '真实 KF';
   const state = mode + (previewOutdated.value ? '（当前预览待重新构建）' : '');
-  if (!frame?.contentWindow || frame.inert || previewMinimized.value) return state+'，预览尚未就绪。';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  if (!frame?.contentWindow || frame.inert || previewMinimized.value) return {preview:state+'，预览尚未就绪。'};
+// end
   const channel = new MessageChannel();
   try {
     const snapshot = await new Promise(resolve => {
@@ -120,14 +127,18 @@ async function conversationPreview() {
       };
       frame.contentWindow.postMessage({channel:'kf-preview-inspect',action:'conversation-snapshot'},'*',[channel.port2]);
     });
-    if (!snapshot) return state+'，当前预览未返回画面信息。';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    if (!snapshot) return {preview:state+'，当前预览未返回画面信息。'};
+// end
     const {width,height} = snapshot;
     const elements = snapshot.elements.slice(0,30);
     const text = Array.isArray(snapshot.text) ? snapshot.text.slice(0,24) : [];
     while (JSON.stringify({width,height,elements,text}).length > 5400 && (text.length || elements.length)) {
       if (text.length) text.pop(); else elements.pop();
     }
-    return state+'，'+JSON.stringify({width,height,elements,text});
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    return {preview:state+'，'+JSON.stringify({width,height,elements,text}), sceneSelection:snapshot.sceneSelection};
+// end
   } finally {
     channel.port1.close();
   }
@@ -291,8 +302,18 @@ const blank = props.initial.template === 2;
 const selectionId = ref('');
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
 const selectedInstance = ref(null);
-function selectRenderedElement({file, id, label, selectedInstance:instance}) {
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+function selectRenderedElement({file, id, label, selectedInstance:instance, scenePart}) {
+  if (scenePart) {
+    clearSelection();
+    selectedFile.value = file;
+    return;
+  }
+// end
   selectedFile.value = file;
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+  forgetPart();
+// end
   selectionId.value = id || label;
   selectedInstance.value = instance?.file === file && instance.elementId === id ? instance : null;
   const cardTitle = selectedInstance.value?.instanceLabel;
@@ -330,7 +351,9 @@ async function addComponent() {
     const {value} = await ElMessageBox.prompt('输入 src 下的 Vue、JS 或 CSS 文件路径','新建文件',{
       inputPlaceholder:'src/components/Overview.vue', confirmButtonText:'新建', cancelButtonText:'取消',
       inputValidator:path => typeof path === 'string' && path.length <= 180 &&
-        validSourcePath(path) && !imageType(path) &&
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        validSourcePath(path) && !assetType(path) &&
+// end
         !Object.keys(files.value).some(key=>key.normalize('NFC').toLowerCase() === path.normalize('NFC').toLowerCase()) || '请输入尚未使用的源码路径',
     });
     files.value[value] = value.endsWith('.vue') ? '<template>\n  <section></section>\n</template>\n' : 'export {};\n';
@@ -347,14 +370,9 @@ const showSources = ref(false);
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
 import {mergeSavedSourceBindings, sourceBindingsForSave} from './project-source-panel.js';
 const returnToBindings = ref(false);
-const initialCapability = ref(''), initialAlias = ref('');
-function showHistoryExample(alias) {
-  initialCapability.value = 'history';
-  initialAlias.value = alias;
-  bindingTab.value = 'capabilities';
-}
-function configureCapability(tab) {
-  if (tab === 'variables') { bindingTab.value = tab; return; }
+// modified by jinlong.feng at 2026-12-10 移除工程公共能力面板
+function openVariableSources() {
+// end
   returnToBindings.value = showBindings.value;
   showBindings.value = false;
   showSources.value = true;
@@ -386,7 +404,75 @@ if (mode.value === 'chat') { needsBuild.value = true; ElMessage.success('已保�
 // end
 // end
 // modified by jinlong.feng at 2026-12-02 工程变量维护
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
 const sourceTree = ref(null);
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+import ScenePartInspector from './ScenePartInspector.vue';
+import {sceneBindingSource} from './element-locations.js';
+const sceneTarget = ref(null), showPart = ref(false);
+const sceneEdits = new Map();
+function forgetPart() { sceneTarget.value=null; showPart.value=false; }
+function pickScenePart(data) {
+  if (!data?.part) { forgetPart(); return; }
+  const {file, elementId, part} = data;
+  if (!Object.hasOwn(files.value,file) || typeof part.id !== 'string' || !/^vue(?:\.\d+)+$/.test(elementId)) return;
+  clearSelection();
+  selectedFile.value=file;
+  sceneTarget.value={file,elementId,id:part.id,node:part.node,name:part.name,label:part.label,scope:part.scope || ''};
+}
+function matchesPart(row,part) { return row.id===part.id && (row.node??null)===(part.node??null); }
+const sceneConfig = computed(()=>{
+  const part=sceneTarget.value;
+  if (!part) return {};
+  try {
+    const source=files.value[part.file];
+    if (source !== displayed.value?.files[part.file] && sceneEdits.get(part.file)!==source)
+      throw Error('源码已变化，请构建最新草稿后重新点选。');
+    const config=sceneBindingSource(part.file,source,part.elementId);
+    const row=config.rows.find(r=>matchesPart(r,part) && r.scope===part.scope) || config.rows.find(r=>matchesPart(r,part) && !r.scope);
+    return {...config,row};
+  } catch (e) {return {problem:e.message};}
+});
+function applyScenePart(values) {
+  const part=sceneTarget.value, config=sceneConfig.value;
+  if (!part || config.problem || pending.value || building.value) return;
+  const rows=config.rows.filter(row=>!(matchesPart(row,part) && (row.scope || '')===part.scope));
+  if (values.fields.length || (part.scope && rows.some(row=>matchesPart(row,part) && !row.scope))) rows.push({id:part.id,...(part.scope && {scope:part.scope}),...(Number.isInteger(part.node)&&{node:part.node,name:part.name}),...values});
+  const source=config.replace(rows);
+  files.value[part.file]=source; sceneEdits.set(part.file,source);
+  dirty.value=true;
+  previewCommand('apply-scene-bindings',{file:part.file,elementId:part.elementId,rows});
+  showPart.value=false;
+  ElMessage.success('已应用到草稿');
+}
+function askAboutPart() {
+  showPart.value=false;
+  if (maximized.value) leaveMaximizedPreview();
+  const part = sceneTarget.value;
+  if (part && !prompt.value.trim()) prompt.value = '请修改「' + (part.name || part.label) + '」的部件绑定：';
+  nextTick(()=>previewPanel.value?.closest('.studio')?.querySelector('textarea')?.focus());
+}
+// end
+const modelPickerOpen = ref(false), selectedModel = ref('');
+function chooseSceneModel(path) {
+  if (pending.value || !isModel(path) || !Object.hasOwn(files.value,path)) return;
+  selectedModel.value = path;
+  modelPickerOpen.value = false;
+}
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+// modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
+async function uploadSceneModel(file) {
+  if (!sourceTree.value) throw Error('工程尚未就绪。');
+  const [path] = await sourceTree.value.importAssets([file], 'src/assets', true);
+  return path;
+}
+function remapSceneModels(change) {
+  const next = change.moved[selectedModel.value] || selectedModel.value;
+  selectedModel.value = Object.hasOwn(change.files, next) ? next : '';
+}
+// end
+// end
+// end
 async function commitVariables(write) {
   if (pending.value) throw Error('工程正在保存，请稍后重试。');
   pending.value = true;
@@ -434,6 +520,9 @@ function applyBindingChoice(next) {
 // end
 // end
 const staging = ref(null), displayed = ref(null), frames = ref([]), building = ref(false);
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+watch([displayed,dataMode,mode],()=>{forgetPart();sceneEdits.clear();});
+// end
 // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
 // Draft saving and preview building have independent baselines.
 const sourceNeedsBuild = computed(() => {
@@ -500,6 +589,20 @@ const fileTree = computed(() => {
   }
   return nodes;
 });
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+function importAssets(batch) {
+  const paths = Object.keys(batch);
+  files.value = {...files.value,...batch};
+  dirty.value = true;
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+  if (paths.every(isModel) && (modelPickerOpen.value || inspectorOpen.value || showBindings.value || mode.value === 'chat')) {
+// end
+    ElMessage.success('模型已加入草稿，可在对话中引用');
+    return;
+  }
+  openFile(paths[0]);
+}
+// end
 function openFile(path) {
   if (path === 'bindings.json') { openBindings(); return; }
   if (!Object.hasOwn(files.value,path)) return;
@@ -610,6 +713,9 @@ function frameEvent(event) {
   // modified by jinlong.feng at 2026-12-02 预览原位最大化
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
   if (event.source === visibleFrame()?.contentWindow && mode.value === 'chat') {
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+    if (payload.event === 'scene-part') {pickScenePart(payload.data);return;}
+// end
     if (payload.event === 'ready') previewCommand('pick',{enabled:picking.value});
     if (payload.event === 'escape' && inspectorOpen.value) { inspector.value?.close(); return; }
     if (payload.event === 'locations') {
@@ -709,7 +815,21 @@ async function save() {
   });
 }
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+// modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
 const runtimeReaders = ref([...(draft.runtimeUsers ?? [])]);
+const setpointEnabled = ref(Boolean(draft.setpointAccess));
+const savedSetpointPolicy = ref(draft.setpointAccess);
+const dutyOperators = ref([...(draft.setpointAccess?.operators || [])]);
+// modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+const setpointRef = ref(draft.setpointAccess?.point?.ref || '');
+const alarmRef = ref(draft.setpointAccess?.alarmSource?.ref || '');
+const runtimeAlarmOptions = computed(()=> (bindings.value.dataSources || []).filter(row=>row.liveAlarm?.ref));
+// end
+const runtimePointOptions = computed(() => (bindings.value.variables || []).filter(point =>
+  /^(2|3|4|6|int|short|long|float|double|number|整数|数字|浮点数)$/i.test(point.type) &&
+  bindings.value.dataSources?.some(row=>row.appId===point.appId && row.point?.ref===point.sourceId)));
+
+// end
 const directoryUsers = ref([]);
 // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
 async function openRuntimeAccess() {
@@ -725,7 +845,16 @@ async function openRuntimeAccess() {
 }
 async function saveRuntimeReaders() {
   await perform(async () => {
-    const saved = await api('/runtime-access', 'PUT', {revision: revision.value, userIds: runtimeReaders.value});
+    // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+    const policy = setpointEnabled.value ? {
+      // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+      operators:dutyOperators.value.filter(id=>runtimeReaders.value.includes(id)),ref:setpointRef.value,alarmRef:alarmRef.value,
+      // end
+    } : undefined;
+    const saved = await api('/runtime-access', 'PUT', {revision:revision.value,userIds:runtimeReaders.value,setpointAccess:policy});
+    savedSetpointPolicy.value = saved.setpointAccess;
+    dutyOperators.value = [...(saved.setpointAccess?.operators || [])];
+    // end
     revision.value = saved.revision;
     // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
     message.value = '运行授权已保存，发布并部署后生效。';
@@ -797,7 +926,10 @@ async function send(option, resume) {
     ElMessage.warning('所选模型不支持图片，请更换模型或移除参考图。');return;
   }
   // end
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+  const modelPath = resume ? resume.conversation?.modelPath : selectedModel.value || question?.modelPath;
   const goal=resume?.goal || question?.goal || text;
+// end
   const editSelection=resume ? resume.selection : question ? question.selection : selectionId.value || selection.value;
   // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
   const editInstance = resume ? resume.selectedInstance : question ? question.selectedInstance : selectedInstance.value;
@@ -812,7 +944,11 @@ async function send(option, resume) {
   // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
 // modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
 // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
-  let file = resume?.file || question?.file || (imageType(selectedFile.value || '') ? pageLayout.value.home : selectedFile.value || activeFile.value);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+  const selectedPart = sceneTarget.value && {...sceneTarget.value,fields:sceneConfig.value.row?.fields || []};
+  let file = resume?.file || question?.file || selectedPart?.file || (assetType(selectedFile.value || '') ? pageLayout.value.home : selectedFile.value || activeFile.value);
+// end
 // end
 // end
   // end
@@ -831,7 +967,13 @@ async function send(option, resume) {
     attachedPicture.value = null;
   }
   const referenceId = resume?.referenceId || attachment?.id || question?.referenceId;
-  const round = conversation.begin(text, attachment);
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+  const userText = modelPath && !resume ? text + '\n已选三维模型：' + modelPath : text;
+  const round = conversation.begin(userText, attachment);
+// end
+  if (!resume) selectedModel.value = '';
+// end
 // end
   const history = resume?.history || round.history;
   // end
@@ -841,7 +983,9 @@ async function send(option, resume) {
   activeEdit.value = controller;
   if (!resume) prompt.value = '';
   // end
-  await perform(() => runStudioReply(turns.value, text, async (answer, step) => {
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+  await perform(() => runStudioReply(turns.value, userText, async (answer, step) => {
+// end
     // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
     // modified by jinlong.feng at 2026-12-03 智能客户端交互澄清
@@ -882,7 +1026,14 @@ async function send(option, resume) {
     if (typeof original !== 'string') throw Error('原问题指向的文件已变更，请重新打开目标文件。');
     if (editSelection && displayed.value?.files[file] !== original) throw Error('源码已变化，请重新构建并点选元素。');
     // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
-    const turnContext = resume ? resume.conversation : {topic:round.meta.topicId,text,preview:await conversationPreview()};
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+    const turnContext = resume ? resume.conversation : {topic:round.meta.topicId,text,...(modelPath && {modelPath}),...await conversationPreview()};
+// end
+// end
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+    if (!resume && turnContext) turnContext.sceneSelection = selectedPart || undefined;
+// end
     const payload = {revision:expected,message:goal,file,selection:editSelection,source:original,history,
       // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
       ...(chosen && {modelSelection:chosen}),
@@ -899,7 +1050,9 @@ async function send(option, resume) {
     // end
     async function checkProject() {
       // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-      const current = await aiClientRequest(login.accessToken,aiClientProjectPath(projectId),{signal});
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      const current = await aiClientRequest(login.accessToken,aiClientProjectPath(projectId)+'?view=source',{signal});
+// end
       // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
       // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
@@ -930,7 +1083,10 @@ async function send(option, resume) {
           const diagnostic = {role:'assistant',text:'上次修正未应用。'+error.message+' 请根据失败原因继续完成原需求。'};
           // end
           // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
           answer.resume = {goal,file,revision:expected,selection:editSelection,selectedInstance:editInstance,
+            ...(editPayload.conversation && {conversation:editPayload.conversation}),
+// end
             ...(chosen && {modelSelection:chosen}),
           // end
             // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
@@ -1152,7 +1308,18 @@ async function send(option, resume) {
           // end
           // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
           editPayload = {...editPayload,range:elementRange(editPayload.file,editPayload.source,editPayload.selection),workspace:{outline,overrides,...(decisions.length && !editPayload.repairFile ? {decisions} : {}),...(editPayload.repairFile && {repairFile:editPayload.repairFile})}};
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+          const paths = Object.keys(workingFiles).filter(isModel);
+          if (modelPath && paths.includes(modelPath)) {
+            paths.splice(paths.indexOf(modelPath),1);
+            paths.unshift(modelPath);
+          }
+          const models = paths.map(path => modelSummary(path,workingFiles[path]));
+// end
+          if (models.length) editPayload.workspace.sceneModels = models;
           if (editPayload.readOverrides) {
+// end
             for (const path of Object.keys(overrides)) delete editPayload.readOverrides[path];
           }
           // end
@@ -1255,7 +1422,9 @@ async function send(option, resume) {
     if (!reply.file && reply.clarification) {
       const {kind,key,options}=reply.clarification;
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-      answer.clarification={kind,key,options,goal,file,revision:expected,selection:editSelection,decisions,...(referenceId && {referenceId})};
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+      answer.clarification={...(modelPath && {modelPath}),kind,key,options,goal,file,revision:expected,selection:editSelection,decisions,...(referenceId && {referenceId})};
+// end
       // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
       if (editInstance) answer.clarification.selectedInstance = {...editInstance};
       // end
@@ -1489,6 +1658,13 @@ onBeforeUnmount(() => {
       <el-radio-group v-model="mode" class="studio-modes" aria-label="开发模式">
         <el-radio-button value="chat">AI 开发</el-radio-button><el-radio-button value="code">代码编辑</el-radio-button>
       </el-radio-group>
+      <!-- modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一 -->
+      <div v-if="mode === 'code'" class="commands ide-preview-commands" role="group" aria-label="代码预览">
+        <span v-if="previewOutdated" class="build-state" role="status">待构建</span>
+        <el-button @click="showIdePreview">查看预览</el-button>
+        <el-button :disabled="pending" :loading="building" @click="requestPreview">构建预览</el-button>
+      </div>
+      <!-- end -->
       <div class="commands">
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时 -->
         <el-button v-if="mode === 'code' && activeEdit" @click="activeEdit.abort()">停止改稿</el-button>
@@ -1497,37 +1673,24 @@ onBeforeUnmount(() => {
         <el-button v-if="dirty" :loading="pending" @click="$refs.sourceTree.saveDraft(save)">保存草稿</el-button>
         <!-- end -->
         <small v-else>草稿已保存</small>
-        <!-- modified by jinlong.feng at 2026-12-02 智能客户端工程变量 -->
-<!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
-        <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
-<el-button v-if="blank && mode==='chat'" ref="inspectorButton" :icon="Setting" :aria-expanded="inspectorOpen" @click="toggleInspector">工程配置</el-button>
-<!-- end -->
-        <el-button v-else :disabled="pending" @click="bindingTab='variables'; openBindings()">{{ blank ? '工程变量' : '数据绑定' }}</el-button>
-        <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
-        <el-button v-if="blank && mode==='code'" :disabled="pending" @click="configureCapability('sources')">数据源管理</el-button>
+        <!-- modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一 -->
+        <el-button v-if="blank" ref="inspectorButton" :icon="Setting" :aria-expanded="inspectorOpen" @click="toggleInspector">工程配置</el-button>
+        <el-button v-else :disabled="pending" @click="openBindings">数据绑定</el-button>
         <!-- end -->
-<!-- end -->
-        <!-- end -->
-        <!-- modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单 -->
-        <el-button v-if="blank && mode === 'code'" @click="bindingTab='capabilities'; openBindings()">公共能力</el-button>
-        <!-- end -->
-<!-- modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口 -->
-        <span v-if="mode==='code' && previewOutdated" class="build-state" role="status">待构建</span>
-        <button v-if="mode === 'code'" class="preview-trigger" type="button" @click="showIdePreview">查看预览</button>
-        <el-button v-if="mode==='code'" type="primary" :disabled="pending" :loading="building" @click="requestPreview">构建预览</el-button>
-<!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
         <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
         <!-- modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一 -->
         <el-button v-if="draft.lifecycle === 'native' && draft.canManageRuntime" :disabled="pending" @click="openRuntimeAccess">运行授权</el-button>
-        <el-button :type="mode==='chat' ? 'primary' : undefined"
+        <!-- modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一 -->
+        <el-button type="primary"
           :disabled="pending || (draft.lifecycle === 'native' && dirty)"
           :title="dirty && draft.lifecycle === 'native' ? '请先保存工程草稿' : undefined"
           @click="draft.lifecycle === 'native' ? deliver('publish') : showRelease=true">
-          <svg v-if="mode==='chat'" class="studio-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="studio-icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
           </svg>发布
         </el-button>
+        <!-- end -->
         <!-- end -->
         <!-- end -->
         <!-- end -->
@@ -1574,7 +1737,13 @@ onBeforeUnmount(() => {
             <button class="picture-upload" type="button" :disabled="pending || pictureBusy" :aria-label="attachedPicture ? '更换参考图' : '添加参考图'"
               title="选择参考图，也可粘贴或拖入" @click="pictureInput.click()"><Picture/>{{ pictureBusy ? '正在处理…' : attachedPicture ? '更换图片' : '参考图' }}</button>
             <!-- modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 -->
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景 -->
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理 -->
+            <button v-if="blank && initial.capabilities?.assets" class="picture-upload" type="button" :disabled="!!pending"
+              @click="modelPickerOpen = true"><i-ep-box/>选择模型</button>
+<!-- end -->
             <ConversationModelPicker :state="modelChoice" :disabled="!!pending || !!activeEdit" :image="!!attachedPicture"/>
+<!-- end -->
             <!-- end -->
           </template>
 <!-- end -->
@@ -1583,7 +1752,16 @@ onBeforeUnmount(() => {
           <template #status><small v-if="pending && !activeEdit && !turns.some(turn => turn.status === 'active')" role="status">正在处理…</small></template>
           <!-- end -->
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端整页参考图 -->
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理 -->
           <template #selection>
+<!-- modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注 -->
+            <div v-if="sceneTarget" class="selection-context"><span>{{sceneTarget.name || sceneTarget.label}}</span><button type="button" class="selection-file" @click="showPart=true">部件绑定</button><button type="button" aria-label="清除三维部件选区" @click="forgetPart">×</button></div>
+<!-- end -->
+            <div v-if="selectedModel" class="selection-context" aria-label="本轮选择的三维模型">
+              <span :title="selectedModel">{{ selectedModel.split('/').at(-1) }}</span>
+              <button class="selection-clear" type="button" aria-label="移除本轮三维模型" @click="selectedModel = ''">×</button>
+            </div>
+<!-- end -->
             <ReferencePicture v-if="attachedPicture" draft :disabled="pictureBusy" :picture="attachedPicture" @open="reference.open" @remove="attachedPicture=null" />
 <!-- end -->
             <div v-if="selection && selectedFile && Object.hasOwn(files, selectedFile)" class="selection-context" role="group" aria-label="当前选中的预览组件">
@@ -1615,6 +1793,8 @@ onBeforeUnmount(() => {
       <!-- modified by jinlong.feng at 2026-12-02 智能客户端文件未保存状态 -->
       <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一代码工作台 -->
       <!-- modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据 -->
+      <!-- modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景 -->
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理 -->
       <StudioFileTree ref="sourceTree" :files="files"
         :draft-dirty="dirty" :initial-draft="draft" @draft-status="dirty = $event"
         :can-organize="initial.capabilities?.sourceTree" :initial-folders="initial.folders"
@@ -1622,6 +1802,7 @@ onBeforeUnmount(() => {
         :api="api" :perform="perform" :bindings="bindings"
         @saved="version => { revision = version; dirty = false; release = null; }"
         @structure="change => {
+          remapSceneModels(change);
           const remap = path => Object.hasOwn(change.moved,path) ? change.moved[path] : path;
           activeFile = editor ? editor.remapPaths(change.moved) : remap(activeFile);
           if (selectedFile !== remap(selectedFile)) { selection = ''; selectionId = ''; selectedInstance = null; }
@@ -1629,7 +1810,9 @@ onBeforeUnmount(() => {
           for (const turn of turns) { if (turn.file) turn.file = remap(turn.file); }
           issues = []; files = change.files; dirty = true;
         }"
-        :allow-import="blank && initial.capabilities?.assets" @import="batch => {files = {...files,...batch}; dirty = true; openFile(Object.keys(batch)[0])}" :can-create="blank" :pending="pending"/>
+        :allow-import="blank && initial.capabilities?.assets" @import="importAssets" :can-create="blank" :pending="pending"/>
+<!-- end -->
+<!-- end -->
       <!-- end -->
       <!-- end -->
       <!-- end -->
@@ -1686,6 +1869,9 @@ onBeforeUnmount(() => {
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
           <div v-if="mode==='chat'" class="preview-actions">
             <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
+<!-- modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注 -->
+            <el-button v-if="sceneTarget" @click="showPart=!showPart" :aria-expanded="showPart">部件绑定 · {{sceneConfig.row?.fields?.length || 0}}</el-button>
+<!-- end -->
             <el-button title="选取组件" aria-label="选取组件" :icon="picking ? Aim : undefined" :aria-pressed="picking" :type="picking ? 'primary' : undefined" @click="selectTool">
               <svg v-if="!picking" class="studio-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 3 14 10-7.1 1.2-3.4 6.4L5 3Z"/></svg>
               <span class="action-label">选取组件</span>
@@ -1713,6 +1899,9 @@ onBeforeUnmount(() => {
       <!-- end -->
       <!-- end -->
         <!-- modified by jinlong.feng at 2026-12-02 预览居中加载遮罩 -->
+<!-- modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注 -->
+        <ScenePartInspector v-if="sceneTarget && showPart && mode==='chat'" :part="sceneTarget" :row="sceneConfig.row" :problem="sceneConfig.problem" :variables="bindings.variables || []" :busy="pending || building" @close="showPart=false" @ask="askAboutPart" @apply="applyScenePart"/>
+<!-- end -->
         <div class="viewport" v-show="dataMode==='mock'">
           <iframe v-for="frame in previews" :key="frame.id" ref="frames" :data-build="frame.id" :srcdoc="frame.html"
             :class="{ staged:frame.id!==displayed?.id }" :inert="building" sandbox="allow-scripts"
@@ -1746,11 +1935,19 @@ onBeforeUnmount(() => {
           <button v-for="(label,index) in locateOptions.labels" :key="index" @click="previewCommand('locate',{file:locateOptions.file,index}); locateOptions=null">{{index+1}} · {{label}}</button>
           <button @click="locateOptions=null">取消</button>
         </div>
-        <Transition name="inspector">
-          <ProjectInspector v-if="inspectorOpen && blank" v-show="mode==='chat'" ref="inspector" :bindings="bindings" :files="files" :revision="revision"
-            :file="activeFile || defaultFile" :api="api" :save-variables="saveVariables" :maintain="maintainVariable" :save-sources="saveSources" :pending="pending"
-            @binding="next => { if (!pending) { applyBindingChoice(next); closeInspector(); } }" @close="closeInspector"/>
-        </Transition>
+        <!-- modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一 -->
+        <Teleport :to="editorPane || 'body'" :disabled="mode === 'chat'">
+          <Transition name="inspector">
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理 -->
+            <ProjectInspector v-if="inspectorOpen && blank" :models-enabled="!!initial.capabilities?.assets" ref="inspector" :bindings="bindings" :files="files" :revision="revision"
+              :api="api" :save-variables="saveVariables" :maintain="maintainVariable" :save-sources="saveSources" :pending="pending"
+              @binding="next => { if (!pending) { applyBindingChoice(next); closeInspector(); } }" @close="closeInspector">
+              <template #models><ProjectModels :files="files" :pending="pending" :upload="uploadSceneModel"/></template>
+            </ProjectInspector>
+<!-- end -->
+          </Transition>
+        </Teleport>
+        <!-- end -->
 <!-- end -->
       </section>
     </div>
@@ -1772,8 +1969,7 @@ onBeforeUnmount(() => {
         <el-tab-pane label="工程变量" name="variables">
           <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
           <ProjectVariables :bindings="bindings" :files="files" :revision="revision" :api="api"
-            :save="saveVariables" :maintain="maintainVariable" @manage-sources="configureCapability('sources')"
-            @history-example="showHistoryExample"/>
+            :save="saveVariables" :maintain="maintainVariable" @manage-sources="openVariableSources"/>
           <!-- end -->
         </el-tab-pane>
         <!-- end -->
@@ -1784,20 +1980,21 @@ onBeforeUnmount(() => {
         </el-tab-pane>
         <!-- end -->
 <!-- end -->
-        <el-tab-pane label="KF 公共能力" name="capabilities">
-          <!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
-          <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
-          <ClientCapabilities v-if="bindingTab === 'capabilities'" :bindings="bindings"
-            :initial-capability="initialCapability" :initial-alias="initialAlias"
-            :file="activeFile || defaultFile" @configure="configureCapability"/>
-          <!-- end -->
-          <!-- end -->
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理 -->
+        <el-tab-pane v-if="initial.capabilities?.assets" label="三维模型" name="models">
+          <ProjectModels v-if="bindingTab === 'models'" :files="files" :pending="pending" :upload="uploadSceneModel"/>
         </el-tab-pane>
+<!-- end -->
         <!-- end -->
       </el-tabs>
     </el-dialog>
     <!-- end -->
+<!-- modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理 -->
     <el-dialog v-else v-model="showBindings" title="数据绑定" width="min(510px,90vw)"><el-input v-model="bindingText" type="textarea" :rows="13" :readonly="!initial.capabilities?.editBindings"/><template #footer><el-button @click="showBindings=false">关闭</el-button><el-button v-if="initial.capabilities?.editBindings" type="primary" @click="confirmBindings">确认绑定</el-button></template></el-dialog>
+    <el-dialog v-model="modelPickerOpen" title="选择模型" width="min(600px,94vw)" append-to-body destroy-on-close>
+      <ProjectModels v-if="modelPickerOpen" picker :files="files" :preferred="selectedModel" :pending="pending" :upload="uploadSceneModel" @choose="chooseSceneModel"/>
+    </el-dialog>
+<!-- end -->
     <!-- end -->
 <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
 <!-- modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理 -->
@@ -1811,8 +2008,32 @@ onBeforeUnmount(() => {
       <el-select v-model="runtimeReaders" multiple filterable aria-label="运行用户">
         <el-option v-for="user in directoryUsers" :key="user.userId" :label="user.userName || user.name || String(user.userId)" :value="String(user.userId)" />
       </el-select>
+      <!-- modified by jinlong.feng at 2026-12-11 岗位设定值操作授权 -->
+      <!-- modified by jinlong.feng at 2026-12-11 岗位报警确认授权 -->
+      <el-checkbox v-if="!savedSetpointPolicy" v-model="setpointEnabled">启用岗位操作授权</el-checkbox>
+      <!-- end -->
+      <template v-if="setpointEnabled">
+        <!-- modified by jinlong.feng at 2026-12-11 岗位报警确认授权 -->
+        <p>巡检员可查看数据。值班员可修改选定的设定值、确认选定来源的报警。</p>
+        <!-- end -->
+        <label>可操作的设定值</label>
+        <el-select v-model="setpointRef" clearable filterable aria-label="可操作的设定值">
+          <el-option v-for="point in runtimePointOptions" :key="point.ref" :value="point.ref" :label="point.alias+' · '+point.source+' / '+point.tag" />
+        </el-select>
+        <!-- modified by jinlong.feng at 2026-12-11 岗位报警确认授权 -->
+        <label>可确认的报警来源</label>
+        <el-select v-model="alarmRef" clearable filterable aria-label="可确认的报警来源">
+          <el-option v-for="row in runtimeAlarmOptions" :key="row.appId" :value="row.liveAlarm.ref" :label="row.source" />
+        </el-select>
+        <label>值班员</label>
+        <!-- end -->
+        <el-select v-model="dutyOperators" multiple filterable aria-label="值班员">
+          <el-option v-for="user in directoryUsers.filter(row=>runtimeReaders.includes(String(row.userId)))" :key="user.userId" :value="String(user.userId)" :label="user.userName || user.name || String(user.userId)" />
+        </el-select>
+      </template>
       <p v-if="message" role="status">{{ message }}</p>
       <template #footer><el-button type="primary" :disabled="dirty || pending || !draft.canManageRuntime" @click="saveRuntimeReaders">保存运行授权</el-button></template>
+      <!-- end -->
     </el-dialog>
     <!-- end -->
     <!-- end -->

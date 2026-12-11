@@ -101,21 +101,28 @@ const center = {
   serveShell(res,path) {
     // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
     if (path === '/api/ai-client/runtime.js') { serveFile(res,directory,'runtime.js'); return true; }
+    // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+    if (path === '/api/ai-client/point-stream.js') { serveFile(res,directory,'point-stream.js'); return true; }
+    // end
     if (path === '/api/ai-client/history-bridge.js') { serveFile(res,directory,'history-bridge.js'); return true; }
     // end
     if (!/^\/api\/ai-client\/runtime\/[\w-]+\/$/.test(path)) return false;
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data:; frame-src 'self' blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'");
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'");
+// end
 // end
     serveFile(res,directory,'runtime.html'); return true;
   },
   installed(active) {
     return {...active.deployment, html:readFileSync(join(active.directory,'site','index.html'),'utf8')};
   },
-  async snapshot(actor,active) {
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  async snapshot(actor,active,track) {
+// end
     const bindings = readJson(join(active.directory,'bindings.json'));
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-    const data = bindings.schema === 2 ? await bindingCatalog.read(actor,bindings) : await readField(actor.token,bindings);
+    const data = bindings.schema === 2 ? await bindingCatalog.read(actor,bindings,track) : await readField(actor.token,bindings,track);
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
     const events = Object.hasOwn(bindings,'liveAlarmSource') ? data.events : bindings.alarm ? recentEvents(dirname(dirname(active.directory)), bindings.alarm, data.events) : [];
 // end

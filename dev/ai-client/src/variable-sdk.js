@@ -33,6 +33,9 @@ function useSnapshot() {
   return snapshot;
 }
 
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+export { useSnapshot as useSceneSnapshot };
+// end
 export function usePoint(alias) {
   const current = useSnapshot();
   return computed(() => {
@@ -234,6 +237,11 @@ export const manageDirectory = (kind,action,options={})=>invokePublicOperation('
 export const getProjectAccess = ()=>invokePublicOperation('projectAccess',null,{});
 export const listIdentityDirectory = kind=>invokePublicOperation('identityDirectory',null,{kind});
 export const logout = ()=>invokePublicOperation('logout',null,{});
+// modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+export const getTerminalInbox = () => invokePublicOperation('terminalInbox',null,{});
+export const sendTerminalMessage = (recipientId,text) =>
+  invokePublicOperation('terminalSend',null,{recipientId,text});
+// end
 export const getClientCount = ()=>invokePublicOperation('onlineCount',null,{});
 export const getAppLoginHistory = (limit=20)=>invokePublicOperation('appLoginHistory',null,{limit});
 export const getLoginHistory = (limit=20)=>invokePublicOperation('loginHistory',null,{limit});
@@ -335,7 +343,13 @@ async function pointCommand(operation,source,alias,options) {
   }
   return invokePublicOperation(operation,source,{...options,aliases:[alias]});
 }
+// modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
 export const writePoint=(source,alias,value,{apply=false}={})=>pointCommand('writePoint',source,alias,{value,apply});
+export function getSetpointPermission(source,alias) {
+  if (window.__KF_STUDIO_PREVIEW__?.snapshot?.mode==='fixture') return Promise.resolve({allowed:false,role:'巡检员'});
+  return invokePublicOperation('setpointPermission',source,{aliases:[alias]});
+}
+// end
 export const writeField=(source,alias,field,value,{apply=false}={})=>pointCommand('writeField',source,alias,{value,field,apply});
 export const acknowledgePointAlarm=(source,alias,remark='',{apply=false}={})=>pointCommand('acknowledgePointAlarm',source,alias,{remark,apply});
 export const historyAtTimes=(source,aliases,times,mode=0)=>invokePublicOperation('historyAtTimes',source,{aliases,times:times.map(t=>new Date(t).toISOString()),mode});
@@ -350,7 +364,13 @@ export const changeMqttDevice = (source,action,input,{apply=false}={})=>invokePu
 export function queryHistoryByCount(source,aliases,start,count,options={}) {
   return invokePublicOperation('queryHistoryByCount',source,{...options,aliases,start:new Date(start).toISOString(),count});
 }
+// modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+export function getAlarmPermission(source) {
+  if (window.__KF_STUDIO_PREVIEW__?.snapshot?.mode==='fixture') return Promise.resolve({allowed:false,role:'巡检员'});
+  return invokePublicOperation('alarmPermission',source,{});
+}
 export const ackAlarmCondition = (source,eventId,remark='',{apply=false}={})=>invokePublicOperation('ackAlarmCondition',source,{eventId,remark,apply});
+// end
 export const deleteAlarmCondition = (source,eventId,{apply=false}={})=>invokePublicOperation('deleteAlarmCondition',source,{eventId,apply});
 export function updateAlarmField(source,tag,field,expected,value,{apply=false}={}) {
   return invokePublicOperation('updateAlarmField',source,{tag,field,expected,value,apply});

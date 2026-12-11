@@ -26,7 +26,15 @@ export function industrialRequest(bindings,target,operation,args) {
     return {method:'GET',path:'/api/v1/khtaglist?'+new URLSearchParams({groupId:args.groupId})};
   }
   if (operation === 'ackAlarmCondition' || operation === 'deleteAlarmCondition') {
+    // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+    if (operation==='ackAlarmCondition' && target.driver==='ks') {
+      const tag=target.selectedAlarm?.point;
+      if (!tag || typeof args.remark!=='string' || args.remark.length>200)
+        throw new ClientError(400,'请选择当前 KS 报警，确认备注最多 200 字。');
+      return {method:'POST',path:'/api/v2/confirmtagalarm',body:{tagArray:[{N:tag,AckRemark:args.remark}]}};
+    }
     const condition=target.selectedCondition;
+    // end
     if (target.driver !== 'events' || !condition) throw new ClientError(409,'需要从当前报警工程选取一条有效事件。');
     const body={tagArray:[{tag_id:condition.tagId,condition_id:condition.conditionId,alarm_type:condition.alarmType}]};
     if (operation==='deleteAlarmCondition') return {method:'DELETE',path:'/api/v2/deletealarm',body};

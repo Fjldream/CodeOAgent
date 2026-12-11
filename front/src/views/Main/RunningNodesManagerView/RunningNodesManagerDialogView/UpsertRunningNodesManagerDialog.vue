@@ -215,9 +215,11 @@ const projectTreeData = computed(() => {
   }
   const appTypeName = currentGroupName.value.split('/')[0];
   const groupName = currentGroupName.value.split('/')[1];
+  // modified by jinlong.feng at 2026-12-10 运维中心已发布工程选择修复
   const match = rawData.find(
-    (group) => group.groupName === groupName && groupTypeMap[group.groupType].text === appTypeName,
+    (group) => group.groupName === groupName && groupTypeMap[group.groupType]?.text === appTypeName,
   );
+  // end
   if (match) {
     // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
     return selectableProjects(match).map(item => ({

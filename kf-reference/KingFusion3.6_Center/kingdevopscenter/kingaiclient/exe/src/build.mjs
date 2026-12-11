@@ -17,9 +17,18 @@ const chartEntry = fileURLToPath(new URL('./responsive-echarts.js', import.meta.
 const documentsEntry = fileURLToPath(new URL('./document-sdk.js',import.meta.url));
 const reportsEntry = fileURLToPath(new URL('./report-sdk.js',import.meta.url));
 // end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+const sceneEntry = fileURLToPath(new URL('./scene3d.js', import.meta.url));
+const threeModule = join(dirname(require.resolve('three')), 'three.module.js');
+import { readFileSync } from 'node:fs';
+import { glbPrefix, isModel } from './glb-model.mjs';
 const builtInImports = new Map([
+// end
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  ['@kf/scene3d',sceneEntry],
   ['@kf/documents',documentsEntry],
+// end
   ['@kf/reports', reportsEntry],
 // end
   ['echarts', chartEntry],
@@ -46,7 +55,14 @@ export async function buildClient(root, outDir) {
         resolveId(input, importer) {
           // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+          if (importer === sceneEntry && input === '@kf/client') return fileURLToPath(new URL('./variable-sdk.js',import.meta.url));
+// end
+          if (importer === sceneEntry && input.startsWith('three/addons/')) return require.resolve(input);
+          if (input === 'three' && (importer === sceneEntry || importer?.startsWith(dirname(dirname(threeModule)) + sep))) return threeModule;
           if (importer === documentsEntry && input === '@kf-internal/zip') return require.resolve('jszip/dist/jszip.min.js');
+// end
           if (importer === reportsEntry && input === '@kf-internal/excel') return require.resolve('exceljs/dist/exceljs.min.js');
 // end
           if (importer === chartEntry && input === '@kf-internal/echarts-core') return require.resolve('echarts/dist/echarts.esm.min');
@@ -65,11 +81,22 @@ export async function buildClient(root, outDir) {
             ? resolve(dirname(importer), source) : '';
           // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
           // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+          if (isModel(local)) {
+            if (!inside(local) || !inside(realpathSync(local))) this.error('请引用工程内的 GLB 模型。');
+            return '\0kf-glb:' + local;
+          }
+// end
           if (!inside(local) && local !== vueRuntime) this.error('请引用工程内文件、Vue、@kf/client、Element Plus 或 ECharts。');
           // end
           // end
         },
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        load(id) {
+          if (id.startsWith('\0kf-glb:')) return 'export default ' + JSON.stringify(glbPrefix + readFileSync(id.slice(8)).toString('base64'));
+        },
       }, vuePlugin()],
+// end
       resolve: { alias: { vue: vueRuntime } },
       build: { outDir, emptyOutDir: true, reportCompressedSize: false, sourcemap: false, modulePreload: { polyfill: false } },
     });

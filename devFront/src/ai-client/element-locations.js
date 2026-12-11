@@ -14,7 +14,9 @@ function locations(source, file) {
       const id = path + '.' + index++;
       // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
       // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-      const marked = child.tagType === 0 || /^(?:el-[a-z]|El[A-Z])/.test(child.tag);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      const marked = child.tagType === 0 || /^(Scene3D|scene-3d)$/.test(child.tag) || /^(?:el-[a-z]|El[A-Z])/.test(child.tag);
+// end
       const loop = child.props.find(prop => prop.type === 7 && prop.name === 'for');
       const loops = Boolean(loop);
       const binding = loops && child.props.find(prop => prop.name === 'bind' && prop.arg?.content === 'key');
@@ -67,5 +69,26 @@ export function elementRange(file, source, selection) {
   const {loc} = matches[0].node;
   if (source.slice(loc.start.offset,loc.end.offset) !== loc.source) throw Error('选区与当前源码不一致。');
   return {start:loc.start.offset, end:loc.end.offset};
+}
+// end
+
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+export function sceneBindingSource(file, source, elementId) {
+  const scene = locations(source,file).find(entry => entry.id === elementId && /^(Scene3D|scene-3d)$/.test(entry.node.tag));
+  if (!scene) throw Error('三维场景已变化，请重新点选。');
+  const {node} = scene;
+  const props = node.props.filter(p => ['part-bindings','partBindings'].includes(p.name === 'bind' ? p.arg?.content : p.name));
+  if (props.some(p=>p.type !== 6) || props.length > 1) throw Error('这组绑定由页面代码计算，请交给 AI 修改。');
+  const attr = props[0];
+  const rows = attr ? JSON.parse(attr.value.content) : [];
+  if (!Array.isArray(rows)) throw Error('三维部件绑定格式有误，请核对页面。');
+  function replace(next) {
+    const encoded = JSON.stringify(next).replaceAll('&','&amp;').replaceAll("'","&#39;").replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const offset = node.loc.start.offset + node.tag.length + 1;
+    const text = next.length ? "part-bindings='" + encoded + "'" : '';
+    return attr ? source.slice(0,attr.loc.start.offset) + text + source.slice(attr.loc.end.offset)
+      : source.slice(0,offset) + (text ? ' ' + text : '') + source.slice(offset);
+  }
+  return {rows,replace};
 }
 // end

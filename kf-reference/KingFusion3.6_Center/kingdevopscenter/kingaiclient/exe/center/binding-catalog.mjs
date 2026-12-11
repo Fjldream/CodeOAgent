@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
 import { fieldReader } from './field-data.mjs';
-import {alarmSourceReader,selectedCondition} from '../src/alarm-source.mjs';
+// modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+import {alarmSourceReader,selectedCondition,currentAlarmForAck,alarmAccess} from '../src/alarm-source.mjs';
+// end
 // end
 import { createVariableDirectory } from './project-variables.mjs';
 // end
@@ -15,7 +17,10 @@ import { readLiveSources } from '../src/multi-source-data.mjs';
 
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 import {operationSources, calculationMethods} from './operation-sources.mjs';
+// modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
 import {invokeSource, operationTarget,requiresControlPermission} from '../src/public-operation.mjs';
+import {configuredSetpoint,setpointPermission} from '../src/setpoint-access.mjs';
+// end
 // end
 export const emptyBindings = () => ({schema:2, pressure:null, alarm:null});
 
@@ -118,7 +123,33 @@ export function createBindingCatalog(settings, WebSocket, call) {
     if (kind === 'calculation') return {...selected,scripts:await calculationMethods(call, actor.token, row.projectId)};
     return selected;
   }
-  async function invoke(actor, bindings, query, beforeDispatch) {
+  // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+  // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+  async function authorizeAlarmSource(actor,bindings,ref) {
+    const source = await liveSource(actor,ref);
+    const row = bindings.dataSources?.find(item=>item.appId===source.appId && item.projectId===source.projectId && item.liveAlarm?.ref===ref);
+    if (!row) throw new ClientError(403,'请选择已登记的实时报警来源。');
+    const projects = [{projectId:source.projectId,projectType:3}];
+    if (source.alarmTarget) projects.push({projectId:source.alarmTarget.projectId,projectType:4});
+    const result = await call(actor.token,'/api/project/permissions',{projects});
+    if (!projects.every(p=>result.items?.some(item=>item.projectId===p.projectId && Number(item.projectType)===p.projectType &&
+        item.hasProjectPermission===true && item.reason==='CREATOR'))) throw new ClientError(403,'授予报警确认权限需要对应来源的控制权限。');
+    return {ref,appId:source.appId,projectId:source.projectId,driver:source.driver || 'ks'};
+  }
+  async function authorizeSetpoint(actor,bindings,ref) {
+  // end
+    const point = configuredSetpoint(bindings,ref);
+    const source = (await variables.sources(actor)).find(row=>row.id===point.sourceId && row.realtime &&
+      row.projectId===point.projectId && row.appId===point.appId);
+    if (!source) throw new ClientError(403,'设定值来源不可用。');
+    const result = await call(actor.token,'/api/project/permissions',{projects:[{projectId:source.projectId,projectType:3}]});
+    if (!result.items?.some(row=>row.projectId===source.projectId && Number(row.projectType)===3 &&
+        row.hasProjectPermission===true && row.reason==='CREATOR'))
+      throw new ClientError(403,'仅持有来源控制权限的工程管理人员可以授权该设定值。');
+    return point;
+  }
+  async function invoke(actor, bindings, query, beforeDispatch, project) {
+  // end
     const {kind,row} = operationTarget(bindings,query);
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
     let target;
@@ -129,22 +160,56 @@ export function createBindingCatalog(settings, WebSocket, call) {
       target = {...source,source:source.name,sourceId:source.id,dataSourceName:source.projectName};
     } else if (kind === 'liveAlarm') {
       const source = await liveSource(actor,row.liveAlarm.ref);
-      if (source.appId !== row.appId || source.projectId !== row.projectId || !source.alarmTarget)
+      // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+      const confirmOperation = ['alarmPermission','ackAlarmCondition'].includes(query.operation);
+      if (source.appId !== row.appId || source.projectId !== row.projectId || (!source.alarmTarget && !confirmOperation))
+      // end
         throw new ClientError(409,'报警工程与已登记的来源不符。');
-      target = {...source,source:source.name,dataSourceName:source.projectName,operatorName:actor.userName};
+      // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+      target = {...source,driver:source.driver || 'ks',source:source.name,dataSourceName:source.projectName,operatorName:actor.userName};
+      const access = alarmAccess(project,actor.userId,row);
+      if (query.operation==='alarmPermission') return access;
+      if (project?.setpointAccess && query.args.apply===true && requiresControlPermission(query.operation) &&
+          !(query.operation==='ackAlarmCondition' && access.allowed)) throw new ClientError(403,'当前岗位无权对该报警来源执行此操作。');
+      // end
       if (['ackAlarmCondition','deleteAlarmCondition'].includes(query.operation)) {
-        const alarms = readLive(actor.token,liveBinding(source),source.name,source.projectName,'ws://127.0.0.1:'+source.port+'/',source.alarmTarget.name);
-        target.selectedCondition = selectedCondition(alarms,row.appId,query.args.eventId);
+        // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+        const alarms = readLive(actor.token,liveBinding(source),source.name,source.projectName,'ws://127.0.0.1:'+source.port+'/',source.alarmTarget?.name);
+        if (query.operation==='ackAlarmCondition') target.selectedAlarm=currentAlarmForAck(alarms,row.appId,query.args.eventId);
+        if (source.alarmTarget) target.selectedCondition = selectedCondition(alarms,row.appId,query.args.eventId);
+        // end
       }
     } else target = await businessTarget(actor,row,kind);
     if (requiresControlPermission(query.operation) && query.args.apply === true) {
       const projects=[{projectId:row.projectId,projectType:target.projectType ?? 3}];
-      if (kind==='liveAlarm') projects.push({projectId:target.alarmTarget.projectId,projectType:4});
+      // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+      if (kind==='liveAlarm' && target.alarmTarget) projects.push({projectId:target.alarmTarget.projectId,projectType:4});
+      // end
       const permission = await call(actor.token,'/api/project/permissions',{projects});
+      // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+      if (project?.setpointAccess && kind==='point' && !permission.items?.some(item=>
+        item.projectId===row.projectId && Number(item.projectType)===3 && item.hasProjectPermission===true))
+        throw new ClientError(403,'当前账号已失去设定值来源权限。');
+      // end
       target.mayControl = projects.every(expected=>permission.items?.some(item=>item.projectId === expected.projectId &&
+        // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
         Number(item.projectType) === expected.projectType && item.hasProjectPermission === true && item.reason === 'CREATOR'));
+      if (project?.setpointAccess && ['ackAlarmCondition','acknowledgePointAlarm'].includes(query.operation)) {
+        target.mayControl = alarmAccess(project,actor.userId,row).allowed && projects.every(p=>permission.items?.some(item=>
+          item.projectId===p.projectId && Number(item.projectType)===p.projectType && item.hasProjectPermission===true));
+      }
+        // end
+    }
+    // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+    const scoped = project?.setpointAccess && ['writePoint','writeField','setpointPermission'].includes(query.operation);
+    if (query.operation==='setpointPermission' || scoped) {
+      const access = setpointPermission(project,actor.userId,bindings,target,query);
+      if (query.operation==='setpointPermission') return access;
+      target.mayControl = target.realtime===true && query.operation==='writePoint' && access.allowed;
+      target.readbackSetpoint = target.mayControl;
     }
     beforeDispatch?.();
+    // end
     return invokeSource(actor.token,target,'http://127.0.0.1:'+target.port,query,fetch,bindings);
 // end
   }
@@ -249,18 +314,20 @@ export function createBindingCatalog(settings, WebSocket, call) {
 // end
     // end
   }
-  async function read(actor, refs) {
+  // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+async function read(actor, refs, track) {
+// end
     // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
     // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
     const {bindings,items} = await resolve(actor,refs,false,false);
     // end
     const result = {point:null,events:[]};
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
-    if (refs.variables?.length) result.variables = await variables.read(actor,refs.variables,Array.isArray(refs.dataSources));
+    if (refs.variables?.length) result.variables = await variables.read(actor,refs.variables,Array.isArray(refs.dataSources),track,WebSocket);
 // end
     // end
     if (items.pressure) {
-      try { result.point = await items.pressure.reader.pointValue(actor.token,bindings.pressure); }
+      try { result.point = await items.pressure.reader.pointValue(actor.token,bindings.pressure,track); }
       catch { result.pointError = '所选 KF 点暂不可读。'; }
     } else result.pointError = '尚未绑定点位。';
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
@@ -370,7 +437,11 @@ export function createBindingCatalog(settings, WebSocket, call) {
     return output;
   }
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
-  return {deployedSources,candidates,resolve,read,projectDataSources,alarmArchiveSources:variables.alarmArchiveSources,alarmHistory:variables.alarmHistory,
+  // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+  // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+  return {authorizeAlarmSource,authorizeSetpoint,deployedSources,candidates,resolve,read,projectDataSources,alarmArchiveSources:variables.alarmArchiveSources,alarmHistory:variables.alarmHistory,
+  // end
+  // end
   // end
     // end
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理

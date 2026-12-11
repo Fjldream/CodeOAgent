@@ -2,6 +2,11 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
 // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
 // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+import {pipeline} from 'node:stream/promises';
+import {Readable} from 'node:stream';
+import {pointStreamType,servePointStream} from './point-stream.mjs';
+// end
 import {withStudioDialogue} from './studio-dialogue.mjs';
 import {modelRouting} from './model-provider.mjs';
 // end
@@ -21,6 +26,9 @@ import { body, http, json, serveFile } from './http.mjs';
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 import {exportTable,printableTable} from './report-host.mjs';
+// end
+// modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+import {terminalMailbox} from './terminal-inbox.mjs';
 // end
 import {runtimeFiles} from './runtime-files.mjs';
 // end
@@ -365,6 +373,14 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
       if (query.operation === 'manageDirectory') throw new ClientError(409,'KF 用户和组由已部署的运行 App 管理。');
       if (query.operation === 'identityDirectory') throw new ClientError(409,'KF 管理目录请在已部署的 App 中查看。');
       if (query.operation === 'projectAccess') throw new ClientError(409,'查看运行角色请打开已部署的 App。');
+      // modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+      if (query.operation === 'terminalInbox' || query.operation === 'terminalSend') {
+        if (draft) verifyDevelopment(current.project);
+        const project = draft ? current.project : readJson(join(active.directory,'project.json'));
+        const root = join(state.directory,draft ? 'preview-storage' : 'runtime-storage',appId);
+        return json(res,{value:terminalMailbox(root,project,actor,query),appId,revision});
+      }
+      // end
       if (query.operation === 'onlineCount') throw new ClientError(409,'在线客户端数量请在已部署的 App 中查看。');
       if (['loginHistory','appLoginHistory'].includes(query.operation)) throw new ClientError(409,'运行登录记录请在已部署的 App 中查看。');
       const value = query.operation === 'printTable' ? printableTable(query.args || {}) : query.operation === 'downloadTable' ? await exportTable(query.args || {}) : query.operation === 'currentUser' ? {id:String(actor.userId),name:actor.userName || '',type:actor.userType || ''} : ['files','downloadProjectFile','uploadProjectFile'].includes(query.operation)
@@ -379,9 +395,11 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
             if (live?.releaseId !== revision || live.commandId !== current.commandId || live.status === 'stopped')
               throw new ClientError(409,'运行版本已变化，本次操作未发送。');
           }
-        });
+        // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+        },draft ? current.project : readJson(join(active.directory,'project.json')));
 // end
       const latest = draft ? store.open(tenant,projectId) : node.read(tenant,appId)?.deployment;
+        // end
       if (draft) verifyDevelopment(state.project);
       if (draft ? latest.deleted || latest.revision !== revision :
           latest?.releaseId !== revision || latest.commandId !== current.commandId || latest.status === 'stopped')
@@ -422,12 +440,23 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
       if (action === 'draft-snapshot' && method === 'POST') {
         const {revision} = await body(req);
         if (revision !== draft.revision) throw new ClientError(409,'草稿已变化，请重新打开。');
-        const data = await center.bindingCatalog.read(actor,draft.bindings);
-        // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-        verifyDevelopment(state.project);
-        // end
-        if (store.open(tenant,projectId).revision !== revision) throw new ClientError(409,'读取期间草稿已更新。');
-        return json(res,{...data,name:draft.name,mode:'kf',appId:projectId,releaseId:revision});
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+        const read = async track => {
+          const current = track ? await authorize(req) : actor;
+          const project = store.open(tenant,projectId);
+          if (current.tenant !== actor.tenant || current.userId !== actor.userId || project.deleted)
+            throw new ClientError(403,'工程访问授权已变化。');
+          const mayRead = header => access ? access.canEdit(header,current) : header.ownerId === current.userId;
+          if (!mayRead(project.project)) throw new ClientError(403,'工程访问授权已变化。');
+          if (project.revision !== revision) throw new ClientError(409,'草稿已变化，请重新打开。');
+          const data = await center.bindingCatalog.read(current,draft.bindings,track);
+          const latest = store.open(tenant,projectId);
+          if (!mayRead(latest.project)) throw new ClientError(403,'工程访问授权已变化。');
+          if (latest.deleted || latest.revision !== revision) throw new ClientError(409,'读取期间草稿已更新。');
+          return {...data,name:draft.name,mode:'kf',appId:projectId,releaseId:revision};
+        };
+        return req.headers.accept === pointStreamType ? servePointStream(res,read) : json(res,await read());
+// end
       }
     }
     // end
@@ -438,19 +467,27 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
       if (active.deployment.status === 'stopped') throw new ClientError(409, '智能客户端已在运维中心停止。');
       // end
       if (action === 'installed') return json(res, center.installed(active));
-      const data = await center.snapshot(actor, active);
-      // modified by jinlong.feng at 2026-12-02 智能客户端运维调度
-      const latest = node.read(tenant, appId)?.deployment;
-      if (latest?.releaseId !== active.deployment.releaseId || latest.commandId !== active.deployment.commandId || latest.status === 'stopped') {
-        throw new ClientError(409, '节点运行状态已变化，请重新打开。');
-      }
-      // end
-      return json(res, data);
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+      const read = async track => {
+        const current = track ? await authorize(req) : actor;
+        if (current.tenant !== actor.tenant || current.userId !== actor.userId ||
+            !(current.admin || store.open(tenant,projectId).project.ownerId === current.userId))
+          throw new ClientError(403,'运行授权已变化。');
+        const data = await center.snapshot(current,active,track);
+        const latest = node.read(tenant,appId)?.deployment;
+        if (latest?.releaseId !== active.deployment.releaseId || latest.commandId !== active.deployment.commandId || latest.status === 'stopped')
+          throw new ClientError(409,'节点运行状态已变化，请重新打开。');
+        return data;
+      };
+      return req.headers.accept === pointStreamType ? servePointStream(res,read) : json(res,await read());
+// end
     }
     // end
 
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
     if (!action && method === 'GET') {
-      const project = store.read(tenant, projectId);
+      const project = store.read(tenant, projectId, {sourceOnly:url.searchParams.get('view') === 'source'});
+// end
       const deployment = node.read(tenant, appId)?.deployment ?? null;
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
       const releases = project.lifecycle === 'native' ? (center?.nativePublication?.list(store, tenant, projectId) ?? []) : projectReleases(store, tenant, projectId);
@@ -477,7 +514,9 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
     if ((!action || action === 'source-tree') && method === 'PUT') {
       // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
       // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 * 1024);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+const { revision, name, files, bindings, folders } = await body(req, 32 * 1024 * 1024);
+// end
 // end
       if (action === 'source-tree' && !Array.isArray(folders)) throw new ClientError(400,'缺少完整的工程目录清单。');
       // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
@@ -532,6 +571,22 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
       const { runtimeToken } = await body(req);
       if (typeof runtimeToken !== 'string' || !runtimeToken || runtimeToken.length > 16384 || /\s/.test(runtimeToken)) throw new ClientError(400, '需要运行账号令牌。');
       const url = new URL('/apps/' + appId + '/v/' + installed.releaseId + '/api/snapshot', runtimeOrigin);
+      // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+      if (req.headers.accept === pointStreamType) {
+        // The standalone preview delegates the runtime token and streams only this installed version.
+        const controller = new AbortController();
+        res.once('close',()=>controller.abort());
+        const response = await fetch(url,{redirect:'error',signal:controller.signal,
+          headers:{Authorization:'Bearer '+runtimeToken,Accept:pointStreamType}});
+        if (!response.ok || !response.headers.get('content-type')?.includes(pointStreamType)) {
+          await response.body?.cancel();
+          throw new ClientError(response.ok ? 415 : response.status,'运行节点未提供可用的真实点位订阅。');
+        }
+        res.writeHead(200,{'Content-Type':pointStreamType,'Cache-Control':'no-store','X-Accel-Buffering':'no'});
+        await pipeline(Readable.fromWeb(response.body),res,{signal:controller.signal});
+        return;
+      }
+      // end
       const response = await fetch(url, { redirect:'error', signal:AbortSignal.timeout(8000), headers:{Authorization:'Bearer ' + runtimeToken} });
       if (!response.ok) throw new ClientError(response.status, '运行 App 未返回快照，请核对运行账号权限及部署状态。');
       const snapshot = await response.json();
@@ -545,8 +600,10 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
       // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
       if (!generateEdit && !routing) throw new ClientError(503, '当前环境尚未启用 OpenCode 改稿。');
       // end
-      const project = store.read(tenant, projectId);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      const project = store.read(tenant, projectId, {sourceOnly:true});
       // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+// end
       const input = await body(req);
       const {serveEdit} = await import('./edit-stream.mjs');
       const scope = [tenant,actor?.userId || tenant,projectId];
@@ -554,7 +611,9 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
       const { message, file, source, revision, history = [], selection = '' } = input;
       // end
       if (revision !== project.revision) throw new ClientError(409, '草稿版本已变化，请重新打开工程。');
-      if (!(Object.hasOwn(project.files, file) || (input.workspace && project.template === 2 && input.paths?.includes(file))) || typeof source !== 'string' || Buffer.byteLength(source) > 128000 ||
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      if (!/\.(vue|js|css)$/.test(file) || !(Object.hasOwn(project.files, file) || (input.workspace && project.template === 2 && input.paths?.includes(file))) || typeof source !== 'string' || Buffer.byteLength(source) > 128000 ||
+// end
           typeof selection !== 'string' || selection.length > 80 ||
           typeof message !== 'string' || !message.trim() || message.length > 8000 ||
           !Array.isArray(history) || history.length > 6 || history.some(item => !['user','assistant'].includes(item?.role) || typeof item.text !== 'string' || item.text.length > 4000)) {
@@ -624,7 +683,9 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
     if (action === 'runtime-access' && method === 'PUT') {
       if (state.project.lifecycle !== 'native' || !canManageProject(state.project)) throw new ClientError(403, '需要工程管理权限才能修改运行授权。');
-      const {revision, userIds} = await body(req);
+      // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+      const {revision, userIds, setpointAccess} = await body(req);
+      // end
       if (!Array.isArray(userIds) || userIds.length > 1000 || userIds.some(id => !/^[1-9][0-9]{0,15}$/.test(String(id)))) {
         throw new ClientError(400, '运行用户清单无效。');
       }
@@ -635,7 +696,23 @@ const { revision, name, files, bindings, folders } = await body(req, 10 * 1024 *
       if (selected.some(id => !available.has(id))) throw new ClientError(400, '所选运行用户不属于当前可见人员清单。');
       if (!canManageProject(store.open(tenant, projectId).project)) throw new ClientError(403, '当前工程管理权限已变化。');
       // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
-      return json(res, store.save(tenant, projectId, revision, {runtimeUsers: selected}, actor.userId));
+      // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+      let policy = state.project.setpointAccess;
+      if (setpointAccess !== undefined) {
+        if (!setpointAccess || !Array.isArray(setpointAccess.operators) || setpointAccess.operators.some(id=>!selected.includes(id)))
+          throw new ClientError(400,'值班员须从本工程的运行用户中选择。');
+        const operators = [...new Set(setpointAccess.operators)];
+        const bindings = readJson(join(state.draftPath,'bindings.json'));
+        const point = setpointAccess.ref ? await center.bindingCatalog.authorizeSetpoint(actor,bindings,setpointAccess.ref) : null;
+        // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+        const alarmRef = Object.hasOwn(setpointAccess,'alarmRef') ? setpointAccess.alarmRef : policy?.alarmSource?.ref;
+        const alarmSource = alarmRef ? await center.bindingCatalog.authorizeAlarmSource(actor,bindings,alarmRef) : null;
+        if (operators.length && !point && !alarmSource) throw new ClientError(400,'请选择可操作的设定值或可确认的报警来源。');
+        policy = {operators,point,...(alarmSource && {alarmSource})};
+        // end
+      } else if (policy) policy = {...policy,operators:policy.operators.filter(id=>selected.includes(id))};
+      return json(res, store.save(tenant, projectId, revision, {runtimeUsers:selected,setpointAccess:policy}, actor.userId));
+      // end
       // end
     }
     // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
@@ -763,11 +840,19 @@ export function createRuntime({ node, tenant, authorize, readData, mode, framePa
       if (path === 'api/status') return json(res, { ...deployment, mode });
       const project = readJson(join(directory, 'project.json'));
       const bindings = readJson(join(directory, 'bindings.json'));
-      const data = await readData(bindings, token);
-      if (node.read(tenant, appId)?.deployment.releaseId !== releaseId) {
-        throw new ClientError(409, '此 App 已切换版本，请重开运行入口。');
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+      const read = async track => {
+        const data = await readData(bindings,token,track);
+        if (node.read(tenant,appId)?.deployment.releaseId !== releaseId)
+          throw new ClientError(409,'此 App 已切换版本，请重开运行入口。');
+        return {...data,name:project.name,appId,releaseId,mode};
+      };
+      if (req.headers.accept === pointStreamType) {
+        if (mode !== 'kf') throw new ClientError(409,'目标 App 当前使用模拟数据源。');
+        return servePointStream(res,read);
       }
-      return json(res, { ...data, name: project.name, appId, releaseId, mode });
+      return json(res,await read());
+// end
     }
     return serveFile(res, join(directory, 'site'), path || 'index.html');
   }, frameParent);

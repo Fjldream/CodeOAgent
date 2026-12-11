@@ -5,7 +5,10 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-import { imagePrefix, imageType, maxImageBytes, maxProjectImageBytes, validSourcePath } from './project-assets.mjs';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { isModel, maxModelBytes, maxProjectModelBytes, readGlb } from './glb-model.mjs';
+import { assetPrefix, assetType, imagePrefix, imageType, maxImageBytes, maxProjectImageBytes, validSourcePath } from './project-assets.mjs';
+// end
 // end
 
 const template = fileURLToPath(new URL('../template/', import.meta.url));
@@ -20,7 +23,9 @@ export function sourcePath(name) {
 // end
 }
 
-export function projectSources(directory, project) {
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+export function projectSources(directory, project, sourceOnly = false) {
+// end
   if (project.template !== 2) return Object.fromEntries(editableFiles.map(name => [name, readFileSync(join(directory, name), 'utf8')]));
   const files = {};
   function visit(folder) {
@@ -28,11 +33,17 @@ export function projectSources(directory, project) {
       const path = folder + '/' + entry.name;
       if (entry.isDirectory()) visit(path);
       // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-else if (entry.isFile() && sourcePath(path)) {
-        files[path] = imageType(path)
-          ? imagePrefix(path) + readFileSync(join(directory,path)).toString('base64')
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      else if (entry.isFile() && sourcePath(path)) {
+        if (sourceOnly && isModel(path)) {
+          files[path] = null;
+          continue;
+        }
+        files[path] = assetType(path)
+          ? assetPrefix(path) + readFileSync(join(directory,path)).toString('base64')
           : readFileSync(join(directory,path),'utf8');
       }
+// end
 // end
       else throw new ClientError(422,'工程源码目录含有不支持的文件。');
     }
@@ -44,22 +55,40 @@ else if (entry.isFile() && sourcePath(path)) {
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
 function validContent(file, source) {
   if (typeof source !== 'string') return false;
-  if (!imageType(file)) return Buffer.byteLength(source) <= 128000;
-  const prefix = imagePrefix(file);
-  if (!source.startsWith(prefix) || source.length > prefix.length + Math.ceil(maxImageBytes / 3) * 4) return false;
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  if (!assetType(file)) return Buffer.byteLength(source) <= 128000;
+  const prefix = assetPrefix(file);
+  const limit = isModel(file) ? maxModelBytes : maxImageBytes;
+// end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  if (!source.startsWith(prefix) || source.length > prefix.length + Math.ceil(limit / 3) * 4) return false;
+// end
   const data = source.slice(prefix.length);
   const bytes = Buffer.from(data, 'base64');
-  return bytes.length > 0 && bytes.length <= maxImageBytes && bytes.toString('base64') === data;
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  if (!bytes.length || bytes.length > limit || bytes.toString('base64') !== data) return false;
+  if (isModel(file)) {
+    try { readGlb(bytes); } catch (error) { throw new ClientError(400, file + '：' + error.message); }
+  }
+  return true;
+// end
 }
 
 function validateSources(files) {
   const names = Object.keys(files);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  const modelBytes = names.filter(isModel).reduce((total, path) =>
+    total + Buffer.byteLength(files[path].slice(assetPrefix(path).length), 'base64'), 0);
+  if (modelBytes > maxProjectModelBytes) throw new ClientError(422, '工程 GLB 模型总量超过 16 MiB。');
   const images = names.filter(imageType);
+// end
   if (images.reduce((bytes, path) => bytes + Buffer.byteLength(files[path].slice(imagePrefix(path).length),'base64'), 0) > maxProjectImageBytes) {
     throw new ClientError(422, '工程图片总量超过 6 MiB。');
   }
   if (names.length > 48 || new Set(names.map(name => name.normalize('NFC').toLowerCase())).size !== names.length ||
-      names.filter(path => !imageType(path)).reduce((size, path) => size + Buffer.byteLength(files[path]), 0) > 420000) {
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      names.filter(path => !assetType(path)).reduce((size, path) => size + Buffer.byteLength(files[path]), 0) > 420000) {
+// end
     throw new ClientError(422,'工程文件重名或超出 48 个文件、420 KB 源码的范围。');
   }
 }
@@ -199,7 +228,9 @@ function writeRevision(directory, revision, previous, project, files, bindings, 
     for (const [name, source] of Object.entries(files)) {
       mkdirSync(dirname(join(staging,name)), {recursive:true});
       // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-writeFileSync(join(staging,name), imageType(name) ? Buffer.from(source.slice(imagePrefix(name).length), 'base64') : source);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+writeFileSync(join(staging,name), assetType(name) ? Buffer.from(source.slice(assetPrefix(name).length), 'base64') : source);
+// end
 // end
     }
     // end
@@ -250,7 +281,12 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
       if (typeof description !== 'string' || description.length > 1000) throw new ClientError(400, '工程描述最多 1000 个字符。');
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
       if (description.trim()) project.description = description.trim();
-      if (nativeLifecycle) project.lifecycle = 'native';
+      // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+      if (nativeLifecycle) {
+        project.lifecycle = 'native';
+        project.setpointAccess = {operators:[],point:null};
+      }
+      // end
 // end
     // end
     // end
@@ -296,7 +332,9 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
           ([file, source]) => !(current.project.template === 2 ? sourcePath(file) : editableFiles.includes(file)) ||
             // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
 !validContent(file, source),
-        )) throw new ClientError(400, '文件路径或内容无效，源码上限 128 KB，单张图片上限 2 MiB。');
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        )) throw new ClientError(400, '文件路径或内容无效，源码上限 128 KB，单张图片上限 2 MiB，单个 GLB 上限 8 MiB。');
+// end
 // end
         // modified by jinlong.feng at 2026-12-02 智能客户端工程文件结构管理
         if (changes.folders !== undefined) {
@@ -317,7 +355,10 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
           project.description = changes.description.trim();
         }
         // end
+        // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
         if (changes.runtimeUsers !== undefined) project.runtimeUsers = [...changes.runtimeUsers];
+        if (changes.setpointAccess !== undefined) project.setpointAccess = changes.setpointAccess;
+        // end
 // end
         const revision = newRevision();
         // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
@@ -330,7 +371,9 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
         return { ...project, revision };
       });
     },
-    read(tenant, projectId) {
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    read(tenant, projectId, {sourceOnly = false} = {}) {
+// end
       const state = open(tenant, projectId);
       // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
       if (state.deleted) throw new ClientError(404, '工程已删除。');
@@ -338,7 +381,9 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
       return {
         ...state.project, revision: state.revision, bindings: readJson(join(state.draftPath, 'bindings.json')),
         // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-        files: projectSources(state.draftPath, state.project),
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        files: projectSources(state.draftPath, state.project, sourceOnly),
+// end
         // end
       };
     },

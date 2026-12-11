@@ -11,7 +11,10 @@ import { ClientError } from './project-store.mjs';
 import {readDecisions, resolveQuestionPoints, plannerQuestion, clarificationIssue} from './edit-clarification.mjs';
 // end
 // end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { sceneContext } from './scene-context.mjs';
 import {validSourcePath as sourcePath} from './project-assets.mjs';
+// end
 // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
 // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
 import {editBase,workspaceTaskId} from './edit-checkpoints.mjs';
@@ -251,7 +254,11 @@ function checkedPlan(raw, workspace, selected) {
 
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
 // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
-export async function generateWorkspaceEdit(model, input, project, onDelta, signal, checkpoints) {
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+export async function generateWorkspaceEdit(generateModel, input, project, onDelta, signal, checkpoints) {
+  const context3d = sceneContext(input);
+  const model = context3d ? request => generateModel({...request,sceneContext:context3d}) : generateModel;
+// end
   // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
   // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
   const workspace = readWorkspace(input,project,input.conversation !== undefined);

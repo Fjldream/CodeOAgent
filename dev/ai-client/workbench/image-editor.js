@@ -15,19 +15,37 @@ export function registerImagePreview(host) {
   class ImagePane extends SimpleEditorPane {
     constructor(group) { super(id, group); }
     initialize() {
-      const image = document.createElement('img');
-      image.style.cssText = 'display:block;max-width:100%;max-height:100%;object-fit:contain;margin:auto';
-      return image;
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      const container = document.createElement('div');
+      container.style.cssText = 'height:100%;width:100%';
+      return container;
     }
     async renderInput(input) {
-      const image = this.container;
+      const path = projectPath(input.resource);
+      if (path.endsWith('.glb')) {
+        const frame = document.createElement('iframe');
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.title = input.getName();
+        frame.style.cssText = 'display:block;border:0;width:100%;height:100%';
+        this.container.replaceChildren(frame);
+        frame.srcdoc = await host.modelDocument(path);
+        return {dispose() { frame.remove(); }};
+      }
+      const image = document.createElement('img');
+      image.style.cssText = 'display:block;max-width:100%;max-height:100%;object-fit:contain;margin:auto';
       image.alt = input.getName();
-      image.src = host.files()[projectPath(input.resource)];
-      return {dispose() {}};
+      image.src = host.files()[path];
+      this.container.replaceChildren(image);
+      return {dispose() { image.remove(); }};
     }
   }
-  registerEditorPane(id, '工程图片', ImagePane, [ImageInput]);
-  registerEditor('*.{png,jpg,jpeg,gif,webp,svg,ico}', {id, label:'工程图片', priority:RegisteredEditorPriority.default},
+// end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  registerEditorPane(id, '工程资源', ImagePane, [ImageInput]);
+// end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  registerEditor('*.{png,jpg,jpeg,gif,webp,svg,ico,glb}', {id, label:'工程资源', priority:RegisteredEditorPriority.default},
+// end
     {canSupportResource: uri => Boolean(projectPath(uri))}, {
       createEditorInput({resource, options}) {
         const input = new ImageInput(resource);

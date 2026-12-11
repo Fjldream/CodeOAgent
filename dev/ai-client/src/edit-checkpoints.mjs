@@ -94,7 +94,15 @@ export function editBase(input, project, files) {
   const data = [project.revision, project.bindings, files, input.file, input.message, input.history,
     input.selection, input.range, input.referenceId, input.workspace.selectedInstance, input.workspace.decisions];
   // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+  if (input.conversation?.modelPath) data.push(input.conversation.modelPath);
+  if (input.workspace.sceneModels?.length || input.conversation?.sceneSelection) {
+// end
+    data.push(input.workspace.sceneModels, input.conversation?.sceneSelection);
+  }
   if (input.modelSelection) data.push(input.modelSelection);
+// end
   return digest(JSON.stringify(data, (_, value) => {
   // end
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value;

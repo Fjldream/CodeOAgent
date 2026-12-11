@@ -204,6 +204,20 @@ function inspectFile(file, files, alias, method, aggregate) {
   function script(text, offset) { inspect(babelParse(text, moduleOptions), offset); }
   function template(node) {
     // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+    if (node?.type === 1 && /^(Scene3D|scene-3d)$/.test(node.tag) && (!method || method === 'usePoint')) {
+      const attr=node.props.find(p=>p.type===6 && ['part-bindings','partBindings'].includes(p.name));
+      if (attr) {
+        try {
+          for (const row of JSON.parse(attr.value.content)) for (const field of row.fields || []) {
+            if (!field.alias) continue;
+            literalAliases.add(field.alias);
+            if (field.alias === alias) lines.add(attr.loc.start.line);
+          }
+        } catch {warnings.add('三维部件绑定需要核对');}
+      }
+    }
+// end
     if (node?.type === 1 && /^(?:polyline|canvas|HistoryTrend|history-trend|v-chart|VChart)$/i.test(node.tag)) chart = true;
     if (node?.type === 2 && /历史曲线|历史趋势|historical trend/i.test(node.content)) chart = true;
     // end

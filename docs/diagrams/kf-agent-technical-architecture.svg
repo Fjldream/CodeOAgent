@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1840" height="1210" viewBox="0 0 1840 1210" role="img" aria-labelledby="title desc"><title id="title">KF 双 Agent 技术架构与调用关系</title><desc id="desc">箭头由调用方指向被调用方。5176 共享模式下，两条 Agent API 共用模型目录和 KF 身份。开发助手 kfguide 经 MCP 标准输入输出调用工程工具；智能客户端 kfconversation 经本地 HTTP MCP 调用工作台工具，edit_draft 委托 kfclient 生成候选稿。</desc>
+<!-- modified by jinlong.feng at 2026-12-08 KF双Agent技术架构图 -->
+<defs>
+<marker id="dev" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.3" markerHeight="5.3" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#2d6285"/></marker>
+<marker id="vue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.3" markerHeight="5.3" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#137565"/></marker>
+<marker id="shared" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.3" markerHeight="5.3" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#70529b"/></marker>
+</defs><g font-family="PingFang SC,Hiragino Sans GB,Microsoft YaHei,sans-serif">
+<rect x="0" y="0" width="1840" height="1210" rx="0" fill="#f8fafb" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="48" y="64" text-anchor="start" font-size="43" font-weight="650" fill="#1c3443">KF 双 Agent 技术架构</text>
+<text x="49" y="103" text-anchor="start" font-size="23" font-weight="400" fill="#405663">5176 共享模型模式  /  模型目录已启用时的主要调用路径</text>
+<text x="1788" y="80" text-anchor="end" font-size="19" font-weight="400" fill="#405663">箭尾为调用方，箭头为被调用方；返回值与流式事件省略。</text>
+<rect x="40" y="137" width="1760" height="173" rx="12" fill="#f2eef8" stroke="#dacfe5" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="63" y="170" text-anchor="start" font-size="22" font-weight="650" fill="#70529b">共用的模型接入</text>
+<rect x="76" y="191" width="910" height="96" rx="12" fill="white" stroke="#c8b7df" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="94" y="225" text-anchor="start" font-size="24" font-weight="650" fill="#70529b">本轮模型连接  ·  bindModel</text>
+<text x="94" y="256" text-anchor="start" font-size="18" font-weight="400" fill="#405663">两套 Agent API 均按本轮选择申请租约；本机代理只接受该轮凭据。</text>
+<rect x="1110" y="191" width="341" height="96" rx="12" fill="white" stroke="#c8b7df" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="1128" y="225" text-anchor="start" font-size="24" font-weight="650" fill="#70529b">KF Center 模型目录服务</text>
+<text x="1128" y="256" text-anchor="start" font-size="18" font-weight="400" fill="#405663">model-catalog  /  租约与转发</text>
+<rect x="1540" y="191" width="223" height="96" rx="12" fill="white" stroke="#c8b7df" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="1558" y="225" text-anchor="start" font-size="24" font-weight="650" fill="#70529b">大模型推理服务</text>
+<text x="1558" y="256" text-anchor="start" font-size="16" font-weight="400" fill="#405663">本地 Qwen 或 DeepSeek</text>
+<path d="M988 236 L1105 236" fill="none" stroke="#70529b" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#shared)"/>
+<text x="1047" y="222" text-anchor="middle" font-size="13" font-weight="400" fill="#70529b">lease / completion</text>
+<path d="M1452 236 L1536 236" fill="none" stroke="#70529b" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#shared)"/>
+<text x="1494" y="222" text-anchor="middle" font-size="15" font-weight="400" fill="#70529b">推理请求</text>
+<rect x="40" y="351" width="1760" height="536" rx="15" fill="#fff" stroke="#b8c6d0" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="63" y="387" text-anchor="start" font-size="23" font-weight="650" fill="#1c3443">开发助手服务进程</text>
+<text x="283" y="387" text-anchor="start" font-size="19" font-weight="400" fill="#405663">dev/agent  ·  共享模式下，智能客户端的改稿模块也在此运行</text>
+<rect x="59" y="410" width="835" height="455" rx="12" fill="#f0f5f9" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<rect x="916" y="410" width="864" height="455" rx="12" fill="#edf6f3" stroke="none" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="81" y="447" text-anchor="start" font-size="25" font-weight="650" fill="#2d6285">开发助手 Agent</text>
+<text x="940" y="447" text-anchor="start" font-size="25" font-weight="650" fill="#137565">智能客户端 Agent</text>
+<rect x="81" y="477" width="329" height="84" rx="12" fill="white" stroke="#a9c4d5" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="99" y="511" text-anchor="start" font-size="24" font-weight="650" fill="#2d6285">助手模型中继</text>
+<text x="99" y="542" text-anchor="start" font-size="18" font-weight="400" fill="#405663">/internal/v1/chat/completions</text>
+<rect x="81" y="619" width="329" height="100" rx="12" fill="white" stroke="#a9c4d5" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="99" y="653" text-anchor="start" font-size="24" font-weight="650" fill="#2d6285">OpenCode  ·  kfguide</text>
+<text x="99" y="684" text-anchor="start" font-size="18" font-weight="400" fill="#405663">工程问答、工具选择、内容生成</text>
+<rect x="523" y="619" width="347" height="100" rx="12" fill="white" stroke="#a9c4d5" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="541" y="653" text-anchor="start" font-size="24" font-weight="650" fill="#2d6285">KF MCP  ·  mcp.ts</text>
+<text x="541" y="684" text-anchor="start" font-size="18" font-weight="400" fill="#405663">按入口提供可调用的工具</text>
+<rect x="81" y="770" width="329" height="78" rx="12" fill="white" stroke="#a9c4d5" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="99" y="804" text-anchor="start" font-size="24" font-weight="650" fill="#2d6285">开发助手 API / 编排</text>
+<text x="99" y="835" text-anchor="start" font-size="18" font-weight="400" fill="#405663">意图、会话、证据与交付复核</text>
+<rect x="523" y="770" width="347" height="78" rx="12" fill="white" stroke="#a9c4d5" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="541" y="804" text-anchor="start" font-size="24" font-weight="650" fill="#2d6285">本轮工具执行器</text>
+<text x="541" y="835" text-anchor="start" font-size="18" font-weight="400" fill="#405663">检查调用授权，执行查询或校验</text>
+<path d="M245 476 L245 461 L868 461 L868 290" fill="none" stroke="#2d6285" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#dev)"/>
+<text x="690" y="332" text-anchor="start" font-size="16" font-weight="400" fill="#2d6285">按本轮模型连接转发</text>
+<path d="M250 618 L250 564" fill="none" stroke="#2d6285" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#dev)"/>
+<text x="263" y="599" text-anchor="start" font-size="16" font-weight="400" fill="#2d6285">请求推理</text>
+<path d="M411 671 L519 671" fill="none" stroke="#2d6285" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#dev)"/>
+<text x="464" y="657" text-anchor="middle" font-size="17" font-weight="400" fill="#2d6285">stdio</text>
+<path d="M696 720 L696 767" fill="none" stroke="#2d6285" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#dev)"/>
+<text x="708" y="748" text-anchor="start" font-size="15" font-weight="400" fill="#2d6285">HTTP  /internal/{工具名}</text>
+<path d="M246 769 L246 722" fill="none" stroke="#2d6285" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#dev)"/>
+<text x="260" y="748" text-anchor="start" font-size="15" font-weight="400" fill="#2d6285">启动或续接会话</text>
+<rect x="938" y="477" width="342" height="84" rx="12" fill="white" stroke="#a3c9be" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="956" y="511" text-anchor="start" font-size="24" font-weight="650" fill="#137565">OpenAI 兼容连接</text>
+<text x="956" y="542" text-anchor="start" font-size="18" font-weight="400" fill="#405663">OpenCode 的 provider 配置</text>
+<rect x="1411" y="477" width="344" height="84" rx="12" fill="white" stroke="#a3c9be" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="1429" y="511" text-anchor="start" font-size="24" font-weight="650" fill="#137565">OpenCode  ·  kfclient</text>
+<text x="1429" y="542" text-anchor="start" font-size="18" font-weight="400" fill="#405663">规划、分文件生成、针对错误续修</text>
+<rect x="938" y="619" width="342" height="100" rx="12" fill="white" stroke="#a3c9be" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="956" y="653" text-anchor="start" font-size="21" font-weight="650" fill="#137565">OpenCode  ·  kfconversation</text>
+<text x="956" y="684" text-anchor="start" font-size="18" font-weight="400" fill="#405663">智能客户端对话与工具选择</text>
+<rect x="1411" y="619" width="344" height="100" rx="12" fill="white" stroke="#a3c9be" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="1429" y="653" text-anchor="start" font-size="24" font-weight="650" fill="#137565">工作台 MCP  ·  studio</text>
+<text x="1429" y="684" text-anchor="start" font-size="18" font-weight="400" fill="#405663">read_project、inspect_preview</text>
+<text x="1429" y="711" text-anchor="start" font-size="18" font-weight="400" fill="#405663">edit_draft 委托改稿</text>
+<rect x="938" y="770" width="342" height="78" rx="12" fill="white" stroke="#a3c9be" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="956" y="804" text-anchor="start" font-size="24" font-weight="650" fill="#137565">智能客户端改稿 API / 编排</text>
+<text x="956" y="835" text-anchor="start" font-size="18" font-weight="400" fill="#405663">读工程、校验版本、保存检查点</text>
+<path d="M1200 476 L1200 461 L1310 461 L1310 322 L958 322 L958 290" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1324" y="332" text-anchor="start" font-size="16" font-weight="400" fill="#137565">使用本轮模型连接</text>
+<path d="M1107 618 L1107 564" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1120" y="598" text-anchor="start" font-size="16" font-weight="400" fill="#137565">请求推理</text>
+<path d="M1410 522 L1283 522" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1346" y="509" text-anchor="middle" font-size="16" font-weight="400" fill="#137565">请求推理</text>
+<path d="M1281 670 L1408 670" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1345" y="654" text-anchor="middle" font-size="16" font-weight="400" fill="#137565">本机 HTTP</text>
+<path d="M1582 618 L1582 564" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1594" y="596" text-anchor="start" font-size="16" font-weight="400" fill="#137565">改稿编排启动</text>
+<path d="M1108 769 L1108 722" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1120" y="748" text-anchor="start" font-size="15" font-weight="400" fill="#137565">启动或续接会话</text>
+<text x="1414" y="787" text-anchor="start" font-size="17" font-weight="400" fill="#405663">读取工具使用本轮已授权的</text>
+<text x="1414" y="813" text-anchor="start" font-size="17" font-weight="400" fill="#405663">工程草稿和发送时的预览快照。</text>
+<rect x="65" y="971" width="348" height="121" rx="12" fill="white" stroke="#a9c4d5" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="83" y="1005" text-anchor="start" font-size="24" font-weight="650" fill="#2d6285">5176  ·  助手浮窗</text>
+<text x="83" y="1036" text-anchor="start" font-size="18" font-weight="400" fill="#405663">开发中心 / 原生编辑器</text>
+<text x="83" y="1063" text-anchor="start" font-size="18" font-weight="400" fill="#405663">发送问题，接收答复与回执</text>
+<rect x="508" y="971" width="375" height="121" rx="12" fill="white" stroke="#c8b7df" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="526" y="1005" text-anchor="start" font-size="24" font-weight="650" fill="#70529b">KF 工程与运行服务</text>
+<text x="526" y="1036" text-anchor="start" font-size="18" font-weight="400" fill="#405663">Center 核权并回读配置；按需</text>
+<text x="526" y="1063" text-anchor="start" font-size="18" font-weight="400" fill="#405663">定位节点、目标 App 并读取实证。</text>
+<rect x="938" y="971" width="342" height="121" rx="12" fill="white" stroke="#a3c9be" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="956" y="1005" text-anchor="start" font-size="24" font-weight="650" fill="#137565">5176  ·  Vue 工程工作台</text>
+<text x="956" y="1036" text-anchor="start" font-size="18" font-weight="400" fill="#405663">发送改稿请求；接收候选，</text>
+<text x="956" y="1063" text-anchor="start" font-size="18" font-weight="400" fill="#405663">在浏览器中构建与预览。</text>
+<rect x="1411" y="971" width="355" height="121" rx="12" fill="white" stroke="#c8b7df" stroke-width="1.5" stroke-dasharray="none"/>
+<text x="1429" y="1005" text-anchor="start" font-size="24" font-weight="650" fill="#70529b">KF 智能客户端工程服务</text>
+<text x="1429" y="1036" text-anchor="start" font-size="18" font-weight="400" fill="#405663">Center /api/ai-client/projects</text>
+<text x="1429" y="1063" text-anchor="start" font-size="18" font-weight="400" fill="#405663">工程权限、草稿版本与发布</text>
+<path d="M240 970 L240 852" fill="none" stroke="#2d6285" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#dev)"/>
+<text x="254" y="925" text-anchor="start" font-size="16" font-weight="400" fill="#2d6285">/api/assistant/…/turns</text>
+<path d="M692 850 L692 967" fill="none" stroke="#2d6285" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#dev)"/>
+<text x="706" y="927" text-anchor="start" font-size="16" font-weight="400" fill="#2d6285">授权查询 / 定向取证</text>
+<path d="M1090 970 L1090 852" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1104" y="926" text-anchor="start" font-size="15" font-weight="400" fill="#137565">/api/assistant/smart-client/{工程}/edit</text>
+<path d="M1281 835 L1660 835 L1660 967" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1672" y="926" text-anchor="start" font-size="15" font-weight="400" fill="#137565">核权、读版本</text>
+<path d="M1281 1032 L1407 1032" fill="none" stroke="#137565" stroke-width="2.6" stroke-linejoin="round" marker-end="url(#vue)"/>
+<text x="1344" y="1018" text-anchor="middle" font-size="16" font-weight="400" fill="#137565">读写草稿</text>
+<path d="M49 1122 H1791" stroke="#c7d2d9"/>
+<text x="52" y="1154" text-anchor="start" font-size="19" font-weight="650" fill="#70529b">共用</text>
+<text x="125" y="1154" text-anchor="start" font-size="19" font-weight="400" fill="#1c3443">OpenCode 运行程序、模型目录与推理服务、KF 登录身份。</text>
+<text x="52" y="1186" text-anchor="start" font-size="19" font-weight="650" fill="#1c3443">各自持有</text>
+<text x="161" y="1186" text-anchor="start" font-size="19" font-weight="400" fill="#1c3443">Agent 配置、会话、MCP 工具集与交付校验。开发助手保存个人方案和回执；智能客户端保存工程对话、改稿检查点和版本化草稿。</text>
+</g><!-- end --></svg>

@@ -24,6 +24,14 @@
 核对实时处理状态时，从开发助手的 `dev/agent/src/query-activity.ts` 和智能客户端的 `dev/ai-client/src/model-progress.mjs` 分别追到两个前端入口 `devFront/src/assistant/AssistantPanel.vue`、`devFront/src/ai-client/ClientProjectStudio.vue`。两处共用 `devFront/src/assistant/QueryActivity.vue`。工作台的进度还经过 `studio-chat-progress.js` 和 `StudioChatHistory.vue`。检查 Center 开发宿主中是否包含同版 `model-progress.mjs`，并核对同轮改稿重试能否沿用已生成的候选文件。
 <!-- end -->
 
+<!-- modified by jinlong.feng at 2026-12-11 智能客户端开发态与运行态源码同步 -->
+### 三维资源、订阅和运行岗位
+
+- 三维场景要核对 `devFront/package.json` 及锁文件中的 Three.js、`src/ai-client/ProjectModels.vue` 和 `ScenePartInspector.vue`。从工作台继续追到 `dev/ai-client/workbench/image-editor.js`、`src/glb-model.mjs`、`src/scene3d.js`、`src/scene-context.mjs` 与 `dev/agent/src/smart-client-edit.ts`。客户上传的模型保存在客户工程。发布编译与浏览器离线验收见 [三维回归](../dev/ai-client/test/scene3d.test.mjs)。
+- 点位订阅由 `dev/ai-client/src/point-stream.mjs` 和浏览器模块 `center/point-stream.js` 配合。核对 Center 开发服务与两处运行宿主的订阅接口、静态脚本路由和 `runtime/prepare.mjs` 文件清单。岗位设定值、报警确认和终端消息分别追到 `src/setpoint-access.mjs`、`src/alarm-source.mjs`、`src/terminal-inbox.mjs`，并检查 `runtime/host.mjs`、`runtime/data.mjs`、`src/public-operation.mjs` 与页面 SDK。
+- 运维中心选择已发布工程时，从 `front/src/views/Main/RunningNodesManagerView/RunningNodesManagerDialogView/UpsertRunningNodesManagerDialog.vue` 核对工程类型映射。助手和智能客户端的调用关系见[架构图](diagrams/kf-agent-architecture.svg)和[技术调用图](diagrams/kf-agent-technical-architecture.svg)。
+<!-- end -->
+
 ## KF 原目录与服务边界
 
 下表中的路径从 KF 源码根算起。远端快照统一在路径前加 `kf-reference/`，合并回 KF 时去掉这一层。表内是查找起点。如果功能新增了服务或调用落到表外文件，把实际路径和引用关系一并补进来。

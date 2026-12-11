@@ -115,10 +115,16 @@ export function createNativeReader({ pointOrigin, alarmOrigin, sourceOffset = '+
   }
   const pointUrl = endpoint(pointOrigin, '/api/v2/realtimedata');
   const alarmUrl = endpoint(alarmOrigin, '/v2/alarm/requesthandler');
-  return async (bindings, token) => {
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  return async (bindings, token, track) => {
+// end
     const { pressure, alarm } = bindings;
     const now = Date.now();
     const [point, events] = await Promise.allSettled([
+      // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+      track ? track(globalThis.WebSocket,token,{url:pointUrl.origin.replace(/^http/,'ws')+'/',
+        dataSourceName:pressure.source,offset:sourceOffset},[pressure],true) :
+      // end
       request(pointUrl, token, { tag: [pressure.tag] }, { datasourcename: encodeURIComponent(pressure.source) })
         .then((result) => readPressure(result, pressure, sourceOffset)),
       request(alarmUrl, token, { user_handle: 'string', operation: 'query_alarm',

@@ -60,7 +60,9 @@ export async function editSmartClient(center:Center, token:string, owner:string,
   // end
 // end
   if (!model) throw new HttpError(503,'此开发助手尚未启用模型。');
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
   if (!input || typeof input.file !== 'string' || typeof input.source !== 'string' || Buffer.byteLength(input.source)>128000 ||
+// end
       typeof input.message !== 'string' || !input.message.trim() || input.message.length>8000 ||
       typeof input.revision !== 'string' || !/^[a-f0-9]{32}$/.test(input.revision) ||
       typeof input.selection !== 'string' || input.selection.length>80 ||
@@ -79,10 +81,14 @@ export async function editSmartClient(center:Center, token:string, owner:string,
     throw new HttpError(400,'改稿选区无效。');
   }
   async function verify() {
-    const project = await center.call(token,'/ai-client/projects/'+encodeURIComponent(projectId));
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    const project = await center.call(token,'/ai-client/projects/'+encodeURIComponent(projectId),{view:'source'});
+// end
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
     const pendingFile = project?.template === 2 && sourcePath(input.file) && input.paths?.includes(input.file);
-    if (project?.projectId!==projectId || !project.files || !(Object.hasOwn(project.files,input.file) || pendingFile)) {
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    if (project?.projectId!==projectId || !project.files || !/\.(vue|js|css)$/.test(input.file) || !(Object.hasOwn(project.files,input.file) || pendingFile)) {
+// end
     // end
       throw new HttpError(404,'当前账号无可改稿的目标文件。');
     }

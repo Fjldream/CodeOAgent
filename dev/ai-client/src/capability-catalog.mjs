@@ -77,7 +77,13 @@ function operationExample(method, expression, label) {
 }
 // end
 export const clientCapabilities = [
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  {id:'scene3d',name:'交互三维场景',status:available,
+    usage:'通过 @kf/scene3d 的 Scene3D 组合基础形状或工程 GLB。自然语言可调整布局、材质、各部件状态和点击详情。',
+    example:() => ({script:'import { Scene3D } from "@kf/scene3d"\nconst objects = [{id:"unit", type:"box", size:[2,1,1], color:"#5090be"}]',
+      template:'<Scene3D :objects="objects" label="三维视图" />'})},
   {id:'binding',name:'工程变量绑点',status:available,
+// end
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
     usage:'先在「数据源管理」添加工程可用的数据源，再到「工程变量 → 快速添加」从已登记来源按分组或粘贴点名选点，保存工程别名。换绑保留别名，两页可复用同一个变量。Vue 读取已配置的别名。'},
 // end
@@ -176,7 +182,9 @@ async function load(start, end) {
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
   {id:'alarm-condition',name:'确认、删除当前报警条件',status:available,
-    usage:'从 useAlarms().events 的当前事件取得 sourceId 和 id。ackAlarmCondition(sourceId,id,remark) 或 deleteAlarmCondition(sourceId,id) 默认演练。正式操作前重新核对事件，用户确认且对报警工程及来源均有控制权限。删除针对原生实时条件。',
+    // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+    usage:'用 getAlarmPermission(sourceId) 取得当前账号的 allowed 和 scope。巡检员只读。值班员从 useAlarms().events 选择当前报警，用 ackAlarmCondition(sourceId,id,remark,{apply:true}) 请求确认。KS 按点名确认该点当前报警，报警工程按条件确认。页面显示源回执，并根据确认事件更新状态。',
+    // end
     example:()=>({script:'import {ref} from "vue"\nimport {useAlarms,ackAlarmCondition} from "@kf/client"\nconst {events}=useAlarms()\nconst result=ref("")\nasync function check(row){try{result.value=await ackAlarmCondition(row.sourceId,row.id,"已核对")}catch(e){result.value=e.message}}',
       template:'<el-button v-for="row in events.filter(item=>item.condition)" :key="row.id" @click="check(row)">演练确认 {{ row.point }}</el-button><pre>{{ result }}</pre>'})},
   {id:'history-append',name:'KH 历史补录',status:available,variable:true,
@@ -218,6 +226,13 @@ async function load(start, end) {
     example:operationExample('listIdentityDirectory',()=>'listIdentityDirectory("roles")','读取角色目录')},
   {id:'logout',name:'退出运行登录',status:available,usage:'logout() 由运行宿主确认并退出当前 App，返回 KF 登录页。',
     example:operationExample('logout',()=>'logout()','退出运行 App')},
+  // modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+  {id:'terminal-mailbox',name:'跨终端岗位消息',status:available,
+    usage:'同一运行实例的已授权用户可用 sendTerminalMessage(recipientId,text) 投递到指定用户收件箱。接收端用 getTerminalInbox() 读取本人最近 100 条；页面可在进入时或用户刷新时读取。草稿预览与发布实例分别存储。返回已投递不代表对方已读。',
+    // modified by jinlong.feng at 2026-12-11 终端收件箱公开示例
+    example:operationExample('getTerminalInbox',()=>'getTerminalInbox()','读取我的收件箱')},
+    // end
+  // end
   {id:'client-count',name:'在线客户端数量',status:available,
     usage:'getClientCount() 通过 KF 原生运行会话读取在线数量，按当前账号授权。',
     example:operationExample('getClientCount',()=>'getClientCount()','查询在线数量')},
@@ -280,7 +295,9 @@ async function load(start, end) {
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
   {id:'write',name:'写入点值或变量域',status:available,variable:true,
-    usage:'writePoint 和 writeField 默认演练。实际操作须显式传 {apply:true}，通过宿主确认，并具有来源控制权限。核对回执后再读现场值。',
+    // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+    usage:'先用 getSetpointPermission(来源,变量别名) 查询 allowed 和 role；巡检员只展示 usePoint 的当前值。值班员调用 writePoint(来源,别名,新值,{apply:true})，宿主确认后显示 receipt 和 readback 的实际值、质量与源时间。回读失败或与设定不符时明确提示。writeField 单独校验。',
+    // end
     example:operationExample('writePoint',({sourceId,alias})=>'writePoint('+literal(sourceId || '点值来源')+', '+literal(alias)+', 0)','演练写入')},
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力

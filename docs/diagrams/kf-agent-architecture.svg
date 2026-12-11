@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1060" viewBox="0 0 1560 1060" role="img" aria-labelledby="title desc"><title id="title">KF 开发助手与智能客户端 Agent 架构</title><desc id="desc">5176 开发中心的两条路径。开发助手读取 KF 工程与运行证据；智能客户端生成并校验 Vue 页面草稿。两者通过 OpenCode 使用选定模型，工程访问由 KF 授权。</desc>
+<!-- modified by jinlong.feng at 2026-12-08 KF双Agent架构图 -->
+<defs>
+<marker id="a52718c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#52718c" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="a227b71" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#227b71" stroke-width="1.7" stroke-linejoin="round"/></marker>
+<marker id="a536897" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#536897" stroke-width="1.7" stroke-linejoin="round"/></marker>
+</defs><g font-family="PingFang SC,Hiragino Sans GB,Microsoft YaHei,Noto Sans CJK SC,sans-serif">
+<rect x="0" y="0" width="1560" height="1060" rx="0" fill="#f5f7f8" stroke="none" stroke-width="1.4"/>
+<text x="48" y="68" text-anchor="start" font-size="43" font-weight="600" fill="#1a3142">KF 开发助手与智能客户端</text>
+<text x="50" y="106" text-anchor="start" font-size="23" font-weight="400" fill="#526676">Agent 架构  /  5176 开发中心 · 共享模型模式</text>
+<text x="1510" y="71" text-anchor="end" font-size="18" font-weight="400" fill="#526676">2026.12.08</text>
+<rect x="48" y="146" width="568" height="90" rx="12" fill="#315e82" stroke="none" stroke-width="1.4"/>
+<text x="71" y="184" text-anchor="start" font-size="27" font-weight="600" fill="#fff">开发助手</text>
+<text x="71" y="215" text-anchor="start" font-size="19" font-weight="400" fill="#fff">开发中心或原生工程编辑器中的助手对话</text>
+<rect x="944" y="146" width="568" height="90" rx="12" fill="#1d7068" stroke="none" stroke-width="1.4"/>
+<text x="967" y="184" text-anchor="start" font-size="27" font-weight="600" fill="#fff">智能客户端</text>
+<text x="967" y="215" text-anchor="start" font-size="19" font-weight="400" fill="#fff">Vue 工程工作台中的开发对话与运行预览</text>
+<path d="M332 237 L332 266" fill="none" stroke="#52718c" stroke-width="2" marker-end="url(#a52718c)"/>
+<path d="M332 401 L332 430" fill="none" stroke="#52718c" stroke-width="2" marker-end="url(#a52718c)"/>
+<path d="M332 575 L332 604" fill="none" stroke="#52718c" stroke-width="2" marker-end="url(#a52718c)"/>
+<path d="M332 747 L332 776" fill="none" stroke="#52718c" stroke-width="2" marker-end="url(#a52718c)"/>
+<path d="M1228 237 L1228 266" fill="none" stroke="#227b71" stroke-width="2" marker-end="url(#a227b71)"/>
+<path d="M1228 401 L1228 430" fill="none" stroke="#227b71" stroke-width="2" marker-end="url(#a227b71)"/>
+<path d="M1228 575 L1228 604" fill="none" stroke="#227b71" stroke-width="2" marker-end="url(#a227b71)"/>
+<path d="M1228 747 L1228 776" fill="none" stroke="#227b71" stroke-width="2" marker-end="url(#a227b71)"/>
+<rect x="48" y="269" width="568" height="130" rx="12" fill="#ffffff" stroke="#cbd6dd" stroke-width="1.4"/>
+<rect x="68" y="289" width="5" height="23" rx="2" fill="#315e82" stroke="none" stroke-width="1.4"/>
+<text x="87" y="309" text-anchor="start" font-size="24" font-weight="600" fill="#1a3142">判断本轮意图与交付项</text>
+<text x="70" y="345" text-anchor="start" font-size="19" font-weight="400" fill="#405563">结合用户原话、必要的近期对话与当前工程。</text>
+<text x="70" y="375" text-anchor="start" font-size="19" font-weight="400" fill="#405563">按需取用个人方案背景，再确定工具范围。</text>
+<rect x="944" y="269" width="568" height="130" rx="12" fill="#ffffff" stroke="#cbd6dd" stroke-width="1.4"/>
+<rect x="964" y="289" width="5" height="23" rx="2" fill="#1d7068" stroke="none" stroke-width="1.4"/>
+<text x="983" y="309" text-anchor="start" font-size="24" font-weight="600" fill="#1a3142">判断是咨询、定位还是改页面</text>
+<text x="966" y="345" text-anchor="start" font-size="19" font-weight="400" fill="#405563">结合当前话题、工程文件、选区和预览。</text>
+<text x="966" y="375" text-anchor="start" font-size="19" font-weight="400" fill="#405563">明确委托改稿后，才进入页面修改流程。</text>
+<rect x="658" y="274" width="244" height="121" rx="12" fill="#e9edf8" stroke="#c6cee3" stroke-width="1.4"/>
+<text x="780" y="311" text-anchor="middle" font-size="25" font-weight="600" fill="#344979">OpenCode</text>
+<text x="780" y="344" text-anchor="middle" font-size="18" font-weight="400" fill="#344979">调用本轮选定的模型</text>
+<text x="780" y="372" text-anchor="middle" font-size="16" font-weight="400" fill="#344979">本地 Qwen / DeepSeek</text>
+<path d="M620 333 L654 333" fill="none" stroke="#536897" stroke-width="2" marker-end="url(#a536897)" marker-start="url(#a536897)"/>
+<path d="M906 333 L940 333" fill="none" stroke="#536897" stroke-width="2" marker-end="url(#a536897)" marker-start="url(#a536897)"/>
+<rect x="48" y="433" width="568" height="140" rx="12" fill="#ffffff" stroke="#cbd6dd" stroke-width="1.4"/>
+<rect x="68" y="453" width="5" height="23" rx="2" fill="#315e82" stroke="none" stroke-width="1.4"/>
+<text x="87" y="473" text-anchor="start" font-size="24" font-weight="600" fill="#1a3142">选择专项工具，按权限执行</text>
+<text x="70" y="509" text-anchor="start" font-size="19" font-weight="400" fill="#405563">查已保存的变量、点位、绑定和报警规则；</text>
+<text x="70" y="539" text-anchor="start" font-size="19" font-weight="400" fill="#405563">查目标 App 的读值或报警事件，也可生成脚本。</text>
+<rect x="944" y="433" width="568" height="140" rx="12" fill="#ffffff" stroke="#cbd6dd" stroke-width="1.4"/>
+<rect x="964" y="453" width="5" height="23" rx="2" fill="#1d7068" stroke="none" stroke-width="1.4"/>
+<text x="983" y="473" text-anchor="start" font-size="24" font-weight="600" fill="#1a3142">查工程与预览，或生成候选稿</text>
+<text x="966" y="509" text-anchor="start" font-size="19" font-weight="400" fill="#405563">咨询可直接依据源码和预览回答。</text>
+<text x="966" y="539" text-anchor="start" font-size="19" font-weight="400" fill="#405563">改稿时先规划范围，再按文件生成或局部修改。</text>
+<rect x="658" y="441" width="244" height="123" rx="12" fill="#edf1f4" stroke="#cbd6dd" stroke-width="1.4"/>
+<text x="780" y="477" text-anchor="middle" font-size="19" font-weight="600" fill="#374c5e">KF 身份与工程权限</text>
+<text x="780" y="510" text-anchor="middle" font-size="17" font-weight="400" fill="#485f70">按当前账号核对工程</text>
+<text x="780" y="538" text-anchor="middle" font-size="17" font-weight="400" fill="#485f70">及可访问的实例或草稿</text>
+<path d="M656 504 L620 504" fill="none" stroke="#52718c" stroke-width="2" marker-end="url(#a52718c)"/>
+<path d="M904 504 L940 504" fill="none" stroke="#52718c" stroke-width="2" marker-end="url(#a52718c)"/>
+<rect x="48" y="607" width="568" height="138" rx="12" fill="#ffffff" stroke="#cbd6dd" stroke-width="1.4"/>
+<rect x="68" y="627" width="5" height="23" rx="2" fill="#315e82" stroke="none" stroke-width="1.4"/>
+<text x="87" y="647" text-anchor="start" font-size="24" font-weight="600" fill="#1a3142">复核答复与依据</text>
+<text x="70" y="683" text-anchor="start" font-size="19" font-weight="400" fill="#405563">逐项核对对象、证据、脚本或调用示例。</text>
+<text x="70" y="713" text-anchor="start" font-size="19" font-weight="400" fill="#405563">区分用户要求、KF 已保存配置和 App 实测。</text>
+<rect x="944" y="607" width="568" height="138" rx="12" fill="#ffffff" stroke="#cbd6dd" stroke-width="1.4"/>
+<rect x="964" y="627" width="5" height="23" rx="2" fill="#1d7068" stroke="none" stroke-width="1.4"/>
+<text x="983" y="647" text-anchor="start" font-size="24" font-weight="600" fill="#1a3142">校验候选稿，失败时局部续修</text>
+<text x="966" y="683" text-anchor="start" font-size="19" font-weight="400" fill="#405563">核对修改范围和替换位置，再编译、预览。</text>
+<text x="966" y="713" text-anchor="start" font-size="19" font-weight="400" fill="#405563">定位失败时保留可用修改，仅修正有问题的项。</text>
+<rect x="48" y="779" width="568" height="139" rx="12" fill="#e6eff6" stroke="none" stroke-width="1.4"/>
+<text x="70" y="820" text-anchor="start" font-size="24" font-weight="600" fill="#315e82">交付给开发人员</text>
+<text x="70" y="858" text-anchor="start" font-size="19" font-weight="400" fill="#1a3142">答复、脚本、证据或方案下一步。</text>
+<text x="70" y="890" text-anchor="start" font-size="19" font-weight="400" fill="#1a3142">用户在 KF 原生界面保存工程配置。</text>
+<rect x="944" y="779" width="568" height="139" rx="12" fill="#e3f1ed" stroke="none" stroke-width="1.4"/>
+<text x="966" y="820" text-anchor="start" font-size="24" font-weight="600" fill="#1d7068">交付到工程工作台</text>
+<text x="966" y="858" text-anchor="start" font-size="19" font-weight="400" fill="#1a3142">通过校验的页面进入编辑区，供用户预览。</text>
+<text x="966" y="890" text-anchor="start" font-size="19" font-weight="400" fill="#1a3142">用户保存、发布后，可在运维中心部署到节点 App。</text>
+<path d="M48 951H1512" stroke="#c4d0d8"/>
+<text x="48" y="988" text-anchor="start" font-size="21" font-weight="600" fill="#1a3142">续接依据</text>
+<text x="190" y="986" text-anchor="start" font-size="19" font-weight="400" fill="#1a3142">开发助手按个人方案保存已确认背景、工程归属、任务进度与回执。</text>
+<text x="190" y="1022" text-anchor="start" font-size="19" font-weight="400" fill="#1a3142">智能客户端按用户和工程保存对话，改稿检查点记录已完成文件，工程草稿按版本保存。</text>
+</g><!-- end --></svg>

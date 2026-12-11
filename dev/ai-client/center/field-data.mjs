@@ -56,7 +56,14 @@ export function fieldReader(config, WebSocket, call) {
     return entry;
   }
   // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-  async function pointValue(token, binding) {
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  async function pointValue(token, binding, track) {
+    if (track) {
+      track(WebSocket,token,{url:'ws://127.0.0.1:'+source.point.port+'/',appName:source.point.name,
+        dataSourceName:source.point.projectName || source.point.name},[binding],true);
+      return null;
+    }
+// end
     const response = await fetch('http://127.0.0.1:' + source.point.port + '/api/v2/realtimedata', {
       method:'POST', redirect:'error', signal:AbortSignal.timeout(4500),
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',datasourcename:encodeURIComponent(source.point.name)},
@@ -69,13 +76,15 @@ export function fieldReader(config, WebSocket, call) {
     const stream = subscription(token);
     return {events:readAlarms(stream.rows,binding,'+08:00'), ...(stream.problem && {alarmError:stream.problem})};
   }
-  async function read(token, bindings) {
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  async function read(token, bindings, track) {
+// end
     await permit(token);
     if (bindings.pressure.source !== source.point.name || bindings.alarm.serverId !== source.alarm.name) {
       throw new ClientError(409,'绑定来源与现场已配置的运行 App 不一致。');
     }
     const snapshot = {point:null, ...alarmEvents(token,bindings.alarm)};
-    try { snapshot.point = await pointValue(token,bindings.pressure); }
+    try { snapshot.point = await pointValue(token,bindings.pressure,track); }
     catch { snapshot.pointError = '点位暂不可读，请核对数据源和上游数采 App 的运行状态。'; }
     return snapshot;
   }

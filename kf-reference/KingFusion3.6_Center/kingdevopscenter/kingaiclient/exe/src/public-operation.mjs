@@ -3,14 +3,21 @@ import {randomInt} from 'node:crypto';
 import {ClientError} from './project-store.mjs';
 import {publicKfReason} from '../center/kf-request.mjs';
 
+// modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
 import {industrialKinds,industrialRequest} from './industrial-queries.mjs';
+import {readSetpointAfterWrite} from './setpoint-access.mjs';
+// end
 
 const kinds = new Map([...industrialKinds,['querySql','sql'],['changeSqlRow','sql'],['changeRedis','redis'],['changeMongo','mongo'],['queryRedis','redis'],['queryDocuments','mongo'],['callCalculation','calculation'],['mqttDeviceDirectory','calculation'],['changeMqttDevice','calculation']]);
 
 export const requiresControlPermission = name=>['updateAlarmField','changeRedis','changeMongo','changeSqlRow','appendHistory','changeMqttDevice','writePoint','writeField','acknowledgePointAlarm','ackAlarmCondition','deleteAlarmCondition'].includes(name);
 
 export function operationTarget(bindings, query) {
-  const kind = kinds.get(query.operation);
+  // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+  // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+  const kind = query.operation === 'alarmPermission' ? 'liveAlarm' : query.operation === 'setpointPermission' ? 'point' : kinds.get(query.operation);
+  // end
+  // end
   if (!kind || typeof query.source !== 'string' || !query.source.trim() || !query.args || Array.isArray(query.args) ||
       typeof query.args !== 'object') throw new ClientError(400,'无效的工程能力调用。');
   const available = (bindings.dataSources || []).filter(row => row[kind]);
@@ -88,6 +95,13 @@ export async function invokeSource(token,target,origin,query,request = fetch,bin
   }
   if (query.operation === 'updateAlarmField' && await readAlarmField() !== args.expected)
     throw new ClientError(409,'报警字段原值已经变化，请重新读取后确认。');
+  // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+  if (target.readbackSetpoint && query.operation==='writePoint') {
+    const point = bindings.variables.find(row=>row.alias===args.aliases[0]);
+    if (!Number.isFinite(args.value) || /^(2|6|int|short|long|整数)$/i.test(point.type) && !Number.isSafeInteger(args.value))
+      throw new ClientError(400,'请输入与该设定值类型一致的数值。');
+  }
+  // end
   const endpoint = origin + path;
   const response = await request(endpoint,{method,redirect:'error',signal:AbortSignal.timeout(15000),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',datasourcename:encodeURIComponent(target.dataSourceName)},
@@ -124,13 +138,34 @@ export async function invokeSource(token,target,origin,query,request = fetch,bin
     if (actual !== args.value) throw new ClientError(409,'回读的报警字段与新值不符，请核对现场配置。');
     return {simulated:false,source:target.source,tag:args.tag,field:args.field,value:actual};
   }
+  // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+  if (query.operation==='ackAlarmCondition' || query.operation==='acknowledgePointAlarm') {
+    if (reply?.errorCode!==0 || reply.data==null || reply.data==='null')
+      throw new ClientError(502,'报警来源未返回确认回执。');
+    let receipt=reply.data;
+    if (typeof receipt==='string') {
+      try { receipt=JSON.parse(receipt); } catch { /* Some drivers return a plain receipt. */ }
+    }
+    const codes = Array.isArray(receipt?.ErrorCodeArr) ? [...receipt.ErrorCodeArr] : [];
+    if (receipt?.ErrorCode!=null) codes.push(receipt.ErrorCode);
+    if (codes.some(code=>Number(code)!==0)) throw new ClientError(502,'报警来源拒绝确认，请刷新当前报警。');
+    return {simulated:false,operation:query.operation,source:target.source,eventId:args.eventId,receipt};
+  }
   if (query.operation === 'appendHistory') {
+  // end
     if (reply?.errorCode!==0 || reply.data==null) throw new ClientError(502,'缺少 KH 补录回执，请先回读原始记录。');
     return {simulated:false,source:target.source,receipt:reply.data,requiresReadback:true};
   }
   if (requiresControlPermission(query.operation)) {
     if (reply?.errorCode !== 0 || !Object.hasOwn(reply,'data')) throw new ClientError(502,'未取得 KF 操作回执，请先核对现场结果。');
+    // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+    if (target.readbackSetpoint && query.operation==='writePoint') {
+      const point = bindings.variables.find(row=>row.alias===args.aliases[0]);
+      const readback = await readSetpointAfterWrite(request,origin,token,target,point);
+      return {simulated:false,source:target.source,operation:query.operation,receipt:reply.data,readback};
+    }
     return {simulated:false,source:target.source,operation:query.operation,receipt:reply.data};
+    // end
   }
   if (query.operation !== 'querySql') {
     if (reply?.errorCode !== 0 || !Object.hasOwn(reply,'data')) throw new ClientError(502,'KF 工业数据回包格式无效。');

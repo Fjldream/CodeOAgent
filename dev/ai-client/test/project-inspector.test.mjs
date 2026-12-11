@@ -88,7 +88,11 @@ test(
           errorCode: 0,
           data: p.endsWith("oemConfig") ? { subItemList: [] } : [],
         };
-        if (p.endsWith("/projects")) data = [project];
+        // modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一
+        if (p.endsWith("/model-catalog")) data = { models: [], defaultId: "" };
+        else if (p.endsWith("/model-catalog/preference")) data = { selection: null };
+        // end
+        else if (p.endsWith("/projects")) data = [project];
         else if (p.endsWith("/conversation")) {
           data =
             r.request().method() === "PUT"
@@ -157,6 +161,22 @@ test(
         frontend +
           "/#/main/client-ai-workbench?group=default&project=inspector-test",
       );
+      // modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一
+      const projectActions = page.locator(".toolbar .commands:not(.ide-preview-commands)");
+      const configuration = projectActions.getByRole("button", { name: "工程配置" });
+      await expect(configuration).toBeVisible();
+      const actionLabels = await projectActions.getByRole("button").allTextContents();
+      const sharedDrawer = page.getByRole("complementary", { name: "工程配置" });
+      await page.getByText("代码编辑", { exact: true }).click();
+      assert.deepEqual(await projectActions.getByRole("button").allTextContents(), actionLabels);
+      await configuration.click();
+      await expect(page.locator(".source .project-inspector")).toBeInViewport();
+      await sharedDrawer.getByRole("button", { name: "数据源", exact: true }).click();
+      await page.getByText("AI 开发", { exact: true }).click();
+      await expect(page.locator(".preview .project-inspector")).toBeInViewport();
+      await expect(sharedDrawer.getByRole("button", { name: "数据源", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await sharedDrawer.getByRole("button", { name: "关闭工程配置" }).click();
+      // end
       await page.getByText("真实 KF", { exact: true }).click();
       const live = page.frameLocator(".live-canvas iframe"),
         input = live.getByRole("textbox", { name: "值班员" });
@@ -212,10 +232,12 @@ test(
         .first()
         .click();
       await expect(drawer.getByText("已保留 2 个已选点位")).toBeVisible();
-      await drawer
-        .getByRole("checkbox", { name: /StationB/ })
-        .locator("xpath=ancestor::label")
-        .click();
+// modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
+      await drawer.getByRole("button", {name:"新建",exact:true}).click();
+      const createSource = page.getByRole("dialog", {name:"新建数据源"});
+      await createSource.getByRole("checkbox", {name:/StationB/}).locator("xpath=ancestor::label").click();
+      await createSource.getByRole("button", {name:"添加到清单"}).click();
+// end
       await drawer.getByRole("button", { name: "保存并返回选点" }).click();
       await expect(
         drawer.getByRole("textbox", { name: "筛选点位" }),
@@ -249,9 +271,10 @@ test(
         ),
       ]);
       await button.click();
-      await drawer
-        .getByRole("button", { name: "KF 公共能力", exact: true })
-        .click();
+// modified by jinlong.feng at 2026-12-10 移除工程公共能力面板
+      await expect(drawer.getByRole("button", {name:"KF 公共能力", exact:true})).toHaveCount(0);
+      await drawer.getByRole("button", {name:"数据源", exact:true}).click();
+// end
       await drawer.getByRole("button", { name: "关闭工程配置" }).click();
       // modified by jinlong.feng at 2026-12-03 IDE 构建预览窗口
       await page.getByText("代码编辑", {exact:true}).click();

@@ -19,7 +19,10 @@ import {defaultPageDesign} from './page-style.mjs';
 import {studioSourceReads} from './studio-source-reads.mjs';
 // end
 
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { sceneContext } from './scene-context.mjs';
 const activeTopics = new Set();
+// end
 const system = [
   '你是 KF 智能客户端的协作助手，在同一话题中自然延续讨论。直接用中文回答，无需输出 JSON 或给对话分类。',
   '区分当前用户在询问、指出现象、商量方案，还是委托实施。追问前次交付、质疑现象时，先用工程与预览工具查证，解释已知原因，再等对方接话。只讨论时保持只读。明确要求动手（包括承接已商定的方案）直接调用 edit_draft；礼貌问句也可以是明确委托。只有影响交付的选择仍不清楚时才提问。',
@@ -27,7 +30,16 @@ const system = [
   '回答先说结论，再给与问题直接相关的工程依据。普通追问用几句中文讲清楚。预览摘要描述当前视口内可读取的内容。只有当前预览和工程工具返回的事实才能作为依据。',
   // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
   '委托明确时直接调用 edit_draft，把业务目标和保留条件简短交给写稿工具，它能读取完整的当前工程。只有要辨认对象或回答问题时才查具体文件；用 query 找文字、类名或函数，nextOffset 接着读，alreadyRead 表示当前版本的区段已在本话题读过。上下文压缩后若确实缺少原文，用 reread:true 读取需要的片段。',
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+  '支持自然语言组合三维场景和已导入的 GLB，sceneContext 列出资源路径、节点编号及用户选中的对象。指代当前部件时把它的 id 和节点编号带入 edit_draft 的目标。',
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+  '编辑三维部件标签与弹窗时，读取 sceneContext.selected 的 file、elementId、scope、id、node 和 fields，按页面 Scene3D 的 part-bindings 属性保留其他设备与其他读数。',
+// end
+  'modelPath 是本轮从资源库选用的 GLB。设备以场景实例 id 区分；为某个设备绑定工程变量时，将实例 id、变量别名及作用属性传给 edit_draft，同源模型的其他设备保留原绑定。',
+// end
   '一次改稿只提交一次目标。工具返回 working 时结束本轮工具调用，工作台会等待原任务并交付真实结果；无需轮询、重发或代写代码。返回 ready 后依据回执简短收尾，仅在用户明确要求检查具体实现时再按需读取候选文件。',
+// end
   // end
   // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
   '用户明确要改时，首次工具调用就填 summary，用一句话向用户说明本轮要交付的可见效果。需要先看工程或预览也可在读取工具里带上这句话，技术细节等读完再决定。直接执行已经明确的委托，尊重本轮范围。纯咨询、质疑、讨论或仍需澄清时正常答复，读取时省略 summary。',
@@ -420,7 +432,10 @@ export async function runOpenCodeDialogue({binary, env, idleTimeoutMs}, request)
         // modified by jinlong.feng at 2026-12-04 智能客户端通用KF默认视觉
         ...(!input.selection && !input.range && !referenceImage && {defaultPageDesign}),
         // end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        sceneContext: sceneContext(input),
         recentWorkbenchHistory: input.history,
+// end
         priorGoal: input.message !== input.conversation.text ? input.message : undefined,
         userMessage: input.conversation.text
       })

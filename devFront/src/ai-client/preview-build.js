@@ -28,9 +28,20 @@ const excelModule = '/*!\n'+excelLicense+'\n*/\nconst module={exports:{}};const 
 import variableSdk from '../../../dev/ai-client/src/variable-sdk.js?raw';
 const themeModule = 'element-plus/dist/index.css';
 // end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import scene3d from '../../../dev/ai-client/src/scene3d.js?raw';
+import threeRuntime from '../../node_modules/three/build/three.module.min.js?raw';
+import threeLicense from '../../node_modules/three/LICENSE?raw';
+import controlsSource from 'three/addons/controls/OrbitControls.js?raw';
+import loaderSource from 'three/addons/loaders/GLTFLoader.js?raw';
+import geometrySource from 'three/addons/utils/BufferGeometryUtils.js?raw';
 const libraryModules = {
+// end
   // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  '@kf/scene3d': scene3d,
   echarts: responsiveECharts,
+// end
   // end
   // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
@@ -52,7 +63,9 @@ import previewSelection from './preview-selection.js?raw';
 // end
 
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-import { imageType } from '../../../dev/ai-client/src/project-assets.mjs';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { assetType } from '../../../dev/ai-client/src/project-assets.mjs';
+// end
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
 import { projectCss, resolveResource } from './asset-references.js';
 import { decode } from '@jridgewell/sourcemap-codec';
@@ -131,7 +144,18 @@ function linkImports(code, filename, files, modules, original) {
       modules[specifier] = libraryModules[specifier];
       // modified by jinlong.feng at 2026-12-03 智能客户端 Vue 页面生成规范
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      if (specifier === '@kf/scene3d') {
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+        modules['@kf/client'] = variableSdk;
+// end
+        modules.three = '/*!\n' + threeLicense + '\n*/\n' + threeRuntime;
+        modules['three/addons/controls/OrbitControls.js'] = controlsSource;
+        modules['three/addons/loaders/GLTFLoader.js'] = loaderSource.replace("'../utils/BufferGeometryUtils.js'", "'three/addons/utils/BufferGeometryUtils.js'");
+        modules['three/addons/utils/BufferGeometryUtils.js'] = geometrySource;
+      }
       if (specifier === '@kf/documents') modules['@kf-internal/zip'] = zipModule;
+// end
       if (specifier === '@kf/reports') modules['@kf-internal/excel'] = excelModule;
 // end
       if (specifier === 'echarts') modules['@kf-internal/echarts-core'] = chartCore;
@@ -152,7 +176,9 @@ function linkImports(code, filename, files, modules, original) {
     }
     // end
     // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
-    if (imageType(resolved)) modules['kf/'+resolved] = 'export default ' + JSON.stringify(files[resolved]);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+    if (assetType(resolved)) modules['kf/'+resolved] = 'export default ' + JSON.stringify(files[resolved]);
+// end
     // end
     code = code.slice(0, node.source.start) + JSON.stringify('kf/' + resolved) + code.slice(node.source.end);
   }
@@ -182,7 +208,9 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
   for (const [file, source] of Object.entries(files)) {
     // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
     try {
-      if (imageType(file)) continue;
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+      if (assetType(file)) continue;
+// end
       if (file.endsWith('.css')) {
         const css = projectCss(source,file,available);
         const compiled = compileStyle({source:css,filename:file,id:'kf-file',scoped:false});
@@ -290,11 +318,27 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
     document.head.append(map);
     const style = document.createElement('style'); style.dataset.kfComponents=''; style.textContent = styles.join('\\n'); document.head.append(style);
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+    document.addEventListener('kf-scene-pick', event => {
+      const el = event.target;
+      if (!el.dataset.kfStudioFile || !el.dataset.kfStudioId) return;
+      notify('scene-part',{file:el.dataset.kfStudioFile,elementId:el.dataset.kfStudioId,part:event.detail});
+    });
+// end
     let pickEnabled = null;
     window.addEventListener('message', event => {
       const data = event.data;
       // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
       if (event.source !== parent || data?.channel !== 'kf-preview-inspect') return;
+// modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
+      if (data.action === 'apply-scene-bindings' && Array.isArray(data.rows)) {
+        for (const el of document.querySelectorAll('[data-kf-studio-id]')) {
+          if (el.dataset.kfStudioFile === data.file && el.dataset.kfStudioId === data.elementId)
+            el.dispatchEvent(new CustomEvent('kf-scene-bindings',{detail:data.rows}));
+        }
+        return;
+      }
+// end
       if (data.action === 'conversation-snapshot' && event.ports[0]) {
         const elements = [];
         const root = document.getElementById('app');
@@ -320,7 +364,18 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
           if (box.width && box.height && box.top < innerHeight && box.bottom > 0 && box.left < innerWidth && box.right > 0)
             text.push(value.slice(0,80));
         }
-        event.ports[0].postMessage({width:innerWidth,height:innerHeight,elements,text});
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        const selected = [...root.querySelectorAll('[data-kf-scene-selection]')].filter(el => el.getClientRects().length)
+          .sort((a,b) => Number(b.dataset.kfScenePickTime) - Number(a.dataset.kfScenePickTime))[0];
+        let sceneSelection;
+        if (selected) {
+          try { sceneSelection = {...JSON.parse(selected.dataset.kfSceneSelection),file:selected.closest('[data-kf-studio-file]')?.dataset.kfStudioFile}; }
+          catch { /* Ignore invalid project-authored attributes. */ }
+        }
+        event.ports[0].postMessage({width:innerWidth,height:innerHeight,elements,text,sceneSelection});
+// end
+// end
         event.ports[0].close();
         return;
       }
@@ -354,7 +409,13 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
 // end
       if (target) {
         // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        if (e.target.tagName === 'CANVAS' && target.dataset.kfSceneSelection) {
+          notify('select',{file:target.dataset.kfStudioFile,scenePart:true});
+          return;
+        }
         const selectedInstance = selectedPreviewInstance(target);
+// end
         notify('select', {file:selectedInstance.file,id:selectedInstance.elementId,label:selectedInstance.label,selectedInstance});
         // end
         return;
@@ -365,7 +426,12 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
     }, true);
     import('kf/src/main.js').then(() => notify('ready')).catch(error => notify('error', runtimeIssue(error)));`;
 // modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
-  return { issues, html: '<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; form-action \'none\'; base-uri \'none\'"><style>*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app"></div><script>' + boot + '<' + '/script></html>' };
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  const scenePolicy = modules['@kf/scene3d'] ? 'connect-src blob: data:; ' : '';
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+  return { issues, html: '<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' blob:; style-src \'unsafe-inline\'; img-src data: blob:; ' + scenePolicy + 'form-action \'none\'; base-uri \'none\'"><style>*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#192743}</style><div id="app"></div><script>' + boot + '<' + '/script></html>' };
+// end
+// end
 // end
 }
 // end

@@ -248,15 +248,21 @@ footer span {
 /* end */
 /* modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 */
 /* modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 */
-.studio.ai-mode {
-  --studio-inset: clamp(8px, .6vw, 12px);
-  --chat-inset: clamp(15px, 1.25vw, 24px);
-  --inspector-top: 50px;
+/* modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一 */
+.studio {
   --studio-control-height: 30px;
   --studio-control-radius: 5px;
   --studio-icon-size: 16px;
   --studio-blue: var(--el-color-primary);
   --control-border: #d3dbe7;
+}
+.ide-preview-commands { margin-left: auto; padding-right: 12px; border-right: 1px solid var(--control-border); }
+.coding > .source { position: relative; --inspector-top: 0px; }
+/* end */
+.studio.ai-mode {
+  --studio-inset: clamp(8px, .6vw, 12px);
+  --chat-inset: clamp(15px, 1.25vw, 24px);
+  --inspector-top: 50px;
   background: transparent;
   color: #202834;
   font-family: var(--theme-font-family), -apple-system, "PingFang SC", sans-serif;
@@ -303,38 +309,40 @@ footer span {
 .ai-mode .studio-modes :deep(.el-radio-button.is-active .el-radio-button__original-radio + .el-radio-button__inner) {
   background: #dfebff; color: #124ecf; box-shadow: none;
 }
-.ai-mode .commands { gap: 8px; }
-.ai-mode .commands small { margin-right: 4px; color: #596679; font-size: 13px; }
-.ai-mode .commands .el-button, .ai-mode .preview-actions .el-button, .ai-mode .studio-chat .new-topic {
+/* modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一 */
+.studio .commands { gap: 8px; }
+.studio .commands small { margin-right: 4px; color: #596679; font-size: 13px; }
+.studio .commands .el-button, .ai-mode .preview-actions .el-button, .ai-mode .studio-chat .new-topic {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   margin-block: 0; height: var(--studio-control-height); padding: 0 11px; border: 1px solid var(--control-border);
   border-radius: var(--studio-control-radius); background: #fff; color: #28384d;
   font-family: inherit; font-size: 14px; line-height: 1.2; font-weight: 500;
 }
-.ai-mode .commands .el-button--primary { padding-inline: 13px; }
-.ai-mode .commands .el-button:enabled:hover, .ai-mode .preview-actions .el-button:enabled:hover, .ai-mode .new-topic:enabled:hover {
+.studio .commands .el-button--primary { padding-inline: 13px; }
+.studio .commands .el-button:enabled:hover, .ai-mode .preview-actions .el-button:enabled:hover, .ai-mode .new-topic:enabled:hover {
   background: #f0f5ff; border-color: #aabfe4;
 }
-.ai-mode .commands .el-button--primary, .ai-mode .preview-actions .el-button--primary {
+.studio .commands .el-button--primary, .ai-mode .preview-actions .el-button--primary {
   background: var(--studio-blue); color: white; border-color: var(--studio-blue);
 }
-.ai-mode .commands .el-button--primary:enabled:hover, .ai-mode .preview-actions .el-button--primary:enabled:hover {
+.studio .commands .el-button--primary:enabled:hover, .ai-mode .preview-actions .el-button--primary:enabled:hover {
   background: #0348d3; border-color: #0348d3;
 }
-.ai-mode .commands .el-button[aria-expanded=true] { background:#e7efff; border-color:#a8beed; color:#1c4fae; }
+.studio .commands .el-button[aria-expanded=true] { background:#e7efff; border-color:#a8beed; color:#1c4fae; }
 .ai-mode .preview-actions .el-button:disabled { color: #758195; background: #f7f9fc; }
-.ai-mode :is(.commands, .preview-actions) :deep(.el-button > span) {
+.studio :is(.commands, .preview-actions) :deep(.el-button > span) {
   display: inline-flex; align-items: center; gap: 5px; font: inherit;
 }
 .ai-mode .action-label { font: inherit; }
-.ai-mode .studio-icon {
+.studio .studio-icon {
   fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
 }
-.ai-mode .studio-icon, .ai-mode :is(.pane-title, .new-topic) svg,
-.ai-mode :is(.commands, .preview-actions, .preview-size) :deep(.el-icon) {
+.studio .studio-icon, .ai-mode :is(.pane-title, .new-topic) svg,
+.studio :is(.commands, .preview-actions, .preview-size) :deep(.el-icon) {
   display: inline-flex; flex: none; width: var(--studio-icon-size); height: var(--studio-icon-size); font-size: var(--studio-icon-size);
 }
-.ai-mode :is(.commands, .preview-actions, .preview-size) :deep(.el-icon > svg) { width: 100%; height: 100%; }
+.studio :is(.commands, .preview-actions, .preview-size) :deep(.el-icon > svg) { width: 100%; height: 100%; }
+/* end */
 .ai-mode .panes { margin-top: 5px; border-color: #d3dbe6; }
 .ai-mode .panes h3 {
   flex: none; flex-wrap: nowrap; gap: 12px; height: var(--inspector-top); padding-inline: var(--chat-inset);
@@ -383,9 +391,11 @@ footer span {
 @container (max-width: 950px) {
   .ai-mode .project { gap: 5px; padding-inline: 4px 8px; }
   .ai-mode .project :is(.crumb, b) { font-size: 14px; }
-  .ai-mode .commands { gap: 5px; }
-  .ai-mode .commands .el-button { padding-inline: 10px; }
-  .ai-mode .commands .el-button--primary { min-width: 0; }
+  /* modified by jinlong.feng at 2026-12-07 智能客户端工程操作栏统一 */
+  .studio .commands { gap: 5px; }
+  .studio .commands .el-button { padding-inline: 10px; }
+  .studio .commands .el-button--primary { min-width: 0; }
+  /* end */
 }
 @container (max-width: 620px) {
   .ai-mode .toolbar { gap: 4px; }

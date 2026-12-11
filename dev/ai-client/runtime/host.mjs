@@ -1,11 +1,17 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
 import {readFileSync} from 'node:fs';
+import {pointStreamType,servePointStream} from '../src/point-stream.mjs';
+// end
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {body, http, json, serveFile} from '../src/http.mjs';
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 import {exportTable,printableTable} from '../src/report-host.mjs';
+// end
+// modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+import {terminalMailbox} from '../src/terminal-inbox.mjs';
 // end
 import {runtimeFiles} from '../src/runtime-files.mjs';
 // end
@@ -68,13 +74,18 @@ export function createInstanceHost(instance, identity, data, nativeLoginArtwork)
     }
     if (req.method === 'GET') {
       if (route === '/' || route === '/index.html') {
-        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data:; frame-src 'self' blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'");
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'");
+// end
         // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
         loginPage ??= loginDocument(nativeLoginArtwork);
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
         return res.end(loginPage);
         // end
       }
+      // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+      if (route === '/point-stream.js') return serveFile(res,shared,'point-stream.js');
+      // end
       if (route === '/runtime.js') return serveFile(res,shell,'runtime.js');
       if (route === '/history-bridge.js') return serveFile(res,shared,'history-bridge.js');
       if (route === '/cryptico.js') return serveFile(res,identity.browserCrypto,'cryptico.js');
@@ -104,6 +115,12 @@ export function createInstanceHost(instance, identity, data, nativeLoginArtwork)
           (admin || role.user?.some(id=>String(id)===String(actor.userId))));
         return json(res,{appId,revision:releaseId,value:roles.map(role=>({id:role.id,name:role.name,resources:role.resourceAuthInfo || []}))});
       }
+      // modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+      if (query.operation === 'terminalInbox' || query.operation === 'terminalSend') {
+        const value = terminalMailbox(instance.appRoot,instance.project,actor,query);
+        return json(res,{value,appId,revision:releaseId});
+      }
+      // end
       if (query.operation === 'onlineCount') return json(res,{value:await identity.onlineCount(actor.token),appId,revision:releaseId});
       if (['loginHistory','appLoginHistory'].includes(query.operation)) {
         const limit=query.args?.limit;
@@ -111,12 +128,22 @@ export function createInstanceHost(instance, identity, data, nativeLoginArtwork)
         return json(res,{value:query.operation==='appLoginHistory' ? await identity.appHistory(actor,limit) : await identity.history(actor.userId,limit),appId,revision:releaseId});
       }
       const value = query.operation === 'printTable' ? printableTable(query.args || {}) : query.operation === 'downloadTable' ? await exportTable(query.args || {}) : query.operation === 'currentUser' ? {id:String(actor.userId),name:actor.userName || '',type:actor.userType || ''} : ['files','downloadProjectFile','uploadProjectFile'].includes(query.operation) ? runtimeFiles(instance.appRoot,actor.userId,query.operation === 'uploadProjectFile' ? {...query.args,action:'upload'} : query.operation === 'downloadProjectFile' ? {action:'download',path:query.args?.path} : query.args)
-        : await data.invoke(actor.token,query,actor.userName);
+        // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+        : await data.invoke(actor.token,query,actor.userName,actor.userId);
+        // end
 // end
       return json(res,{value,appId,revision:releaseId});
     }
 // end
     if (req.method !== 'POST' || !['/snapshot','/history','/alarm-history'].includes(route)) throw new ClientError(404,'没有此运行接口。');
+    // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+    if (route === '/snapshot' && req.headers.accept === pointStreamType) {
+      return servePointStream(res,async track => {
+        const actor = await identity.authorize(req);
+        return {...await data.snapshot(actor.token,track),...metadata,mode:'kf',name:instance.project.name};
+      });
+    }
+    // end
     const actor = await identity.authorize(req);
     if (route === '/snapshot') return json(res,{...await data.snapshot(actor.token),...metadata,mode:'kf',name:instance.project.name});
     const query = await body(req,4096);

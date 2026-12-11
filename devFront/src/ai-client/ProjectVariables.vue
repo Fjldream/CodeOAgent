@@ -1,10 +1,10 @@
 <!-- modified by jinlong.feng at 2026-12-02 智能客户端工程变量 -->
 <script setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, h, nextTick, ref, watch } from "vue";
 // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
 import { capabilityExample } from "../../../dev/ai-client/src/capability-catalog.mjs";
 // end
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 // modified by jinlong.feng at 2026-12-02 工程变量面板交互优化
 import {
   ArrowLeft,
@@ -32,7 +32,7 @@ const rows = computed(() => props.bindings.variables || []);
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
 import {projectSources} from '../../../dev/ai-client/src/project-sources.mjs';
 import {registeredPointChoices, sourceOptionLabel} from './project-source-panel.js';
-const emit = defineEmits(['manage-sources', 'history-example']);
+const emit = defineEmits(['manage-sources']);
 const historySources = computed(() => projectSources(props.bindings).filter(row => row.history));
 const hasHistory = point => Array.isArray(props.bindings.dataSources)
   ? historySources.value.length > 0
@@ -374,15 +374,34 @@ async function copy(point) {
 }
 async function copyHistory(point) {
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
-  const match = historySources.value.find(row => row.appId === point.appId);
-  if (Array.isArray(props.bindings.dataSources) && historySources.value.length > 1 && !match) {
-    emit('history-example', point.alias);
-    return;
+// modified by jinlong.feng at 2026-12-10 移除工程公共能力面板
+  const sources = historySources.value;
+  let sourceId = sources.find(row => row.appId === point.appId)?.appId;
+  if (!sourceId && sources.length === 1) sourceId = sources[0].appId;
+  if (Array.isArray(props.bindings.dataSources) && !sourceId && sources.length > 1) {
+    const selected = ref('');
+    try {
+      await ElMessageBox({
+        title: '选择历史数据源',
+        message: () => h('label', ['查询「' + point.alias + '」的数据源 ', h('select', {
+          value: selected.value, onChange: event => { selected.value = event.target.value; }
+        }, [h('option', {value:'', disabled:true}, '请选择'),
+          ...sources.map(row => h('option', {value:row.appId}, row.source + ' · ' + row.appId))])]),
+        showCancelButton:true, confirmButtonText:'复制历史查询', cancelButtonText:'取消',
+        beforeClose(action, instance, done) {
+          if (action !== 'confirm' || selected.value) done();
+          else ElMessage.info('请先选择历史数据源');
+        }
+      });
+    } catch { return; }
+    if (!historySources.value.some(row => row.appId === selected.value)) return;
+    sourceId = selected.value;
   }
+// end
   const example = capabilityExample("history", {
     alias: point.alias,
     multiSource: Array.isArray(props.bindings.dataSources),
-    sourceId: Array.isArray(props.bindings.dataSources) ? (match || historySources.value[0])?.appId : undefined,
+    sourceId: Array.isArray(props.bindings.dataSources) ? sourceId : undefined,
   });
   // end
   snippet.value = example.script + "\n" + example.template.split("\n").map(line => "// " + line).join("\n");

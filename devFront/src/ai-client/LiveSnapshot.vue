@@ -16,6 +16,9 @@ const props = defineProps({ projectId:String, url:String, supported:Boolean, ses
 // end
 // modified by jinlong.feng at 2026-12-02 智能客户端历史趋势
 import {onMounted} from 'vue';
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+import {followPointStream} from '../../../dev/ai-client/center/point-stream.js';
+// end
 import {receiveHistory} from '../../../dev/ai-client/center/history-bridge.js';
 const login = useLoginUserStore();
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
@@ -54,7 +57,9 @@ const loadingLabel = computed(() => active.value && (!snapshot.value ? '正在�
 // modified by jinlong.feng at 2026-12-02 真实KF居中重试提示
 const emptySnapshot = computed(() => {
   const data = snapshot.value;
-  if (!data || data.point?.value != null || data.events?.length) return false;
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  if (!data || data.pointConnection || data.point?.value != null || data.events?.length) return false;
+// end
   if (Object.values(data.variables || {}).some(sample => sample?.value != null)) return false;
   // History values arrive separately through the preview frame's history bridge.
   // modified by jinlong.feng at 2026-12-02 智能客户端历史报警查询
@@ -162,10 +167,11 @@ function sendSnapshot(event) {
 }
 // end
 watch(() => [snapshot.value, props.draft], render);
-let timer, controller;
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+let controller;
+// end
 // modified by jinlong.feng at 2026-12-02 真实KF居中重试提示
 function stopReading() {
-  clearTimeout(timer);
   // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
   reconnecting.value = false;
   // end
@@ -195,63 +201,38 @@ async function start() {
   // end
   controller = new AbortController();
   const signal = controller.signal;
-  async function read() {
-    // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-    if (signal.aborted) return;
-    // end
-    // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
-const requestedRevision = props.draftRevision;
-// end
-    try {
-      // modified by jinlong.feng at 2026-12-02 智能客户端现场接入
-      // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-      const endpoint = props.draftRevision ? '/draft-snapshot' : '/snapshot';
-      const body = props.draftRevision ? {revision:props.draftRevision} : props.sessionSnapshot ? {} : {runtimeToken:token};
-      const data = await aiClientRequest(login.accessToken, aiClientProjectPath(props.projectId) + endpoint, {method:'POST',data:body,signal});
-      // end
-      // end
-// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
-      if (signal.aborted) return;
-      if (requestedRevision !== props.draftRevision) { timer = setTimeout(read,0); return; }
-// end
-      // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-      if (data.mode !== 'kf' || data.appId !== props.projectId || data.releaseId !== (props.draftRevision || props.deployment?.releaseId)) throw Error('快照与当前工程版本不符。');
-      // end
-      // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-      reconnecting.value = false;
-      // end
-      snapshot.value = data;
-      timer = setTimeout(read, 2500);
-    } catch (error) {
-      // modified by jinlong.feng at 2026-12-02 真实KF居中重试提示
-// modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
-      if (!signal.aborted && requestedRevision !== props.draftRevision) { timer = setTimeout(read,0); return; }
-// end
-      // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-      const transient = error.networkFailure === true || [502,503,504].includes(error.status);
-      const currentVersion = requestedRevision || props.deployment?.releaseId;
-      if (!signal.aborted && transient && snapshot.value && snapshot.value.releaseId === currentVersion) {
-        reconnecting.value = true;
-        timer = setTimeout(read, 2500);
-        return;
-      }
-      // end
-      if (!signal.aborted) {
-        stopReading();
-        problem.value = error.message;
-      }
-      // end
-    }
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  const revision = props.draftRevision || props.deployment?.releaseId;
+  const endpoint = props.draftRevision ? '/draft-snapshot' : '/snapshot';
+  const body = props.draftRevision ? {revision} : props.sessionSnapshot ? {} : {runtimeToken:token};
+  const path = aiClientProjectPath(props.projectId) + endpoint;
+  function receive(data) {
+    if (data.mode !== 'kf' || data.appId !== props.projectId || data.releaseId !== revision)
+      throw Object.assign(Error('快照与当前工程版本不符。'),{status:409});
+    reconnecting.value = false;
+    snapshot.value = data;
   }
-  await read();
+  try {
+    await followPointStream('/api/ai-client/'+path,login.accessToken,body,signal,receive,()=>{
+      reconnecting.value = true;
+    });
+  } catch (error) {
+    if (signal.aborted) return;
+    stopReading();
+    problem.value = error.message;
+  }
+  // end
 }
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 // modified by jinlong.feng at 2026-12-02 真实KF预览一步切换
 // This component is mounted only while the real KF data source is selected.
-watch(() => props.supported && !props.unsaved && Boolean(props.draftRevision || props.deployment), ready => {
-  if (ready && props.sessionSnapshot) void start();
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+watch(() => [props.supported,props.unsaved,props.projectId,props.draftRevision,
+  props.deployment?.releaseId,login.accessToken], () => {
+  if (props.supported && !props.unsaved && (props.draftRevision || props.deployment) && props.sessionSnapshot) void start();
   else stop();
 }, {immediate:true});
+// end
 // end
 onBeforeUnmount(stop);
 // end
@@ -271,9 +252,11 @@ onBeforeUnmount(stop);
       <div v-if="!problem && (active || sessionSnapshot)" class="connection-bar">
         <!-- modified by jinlong.feng at 2026-12-02 预览居中加载遮罩 -->
         <!-- modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据 -->
-        <span v-if="reconnecting || !loadingLabel" role="status" class="connection-state" :class="{ connected:snapshot && !reconnecting }">
-          {{ reconnecting ? '连接中断，正在重连' : active ? '已连接' : '已断开' }}
+        <!-- modified by jinlong.feng at 2026-12-11 实时点位按点订阅 -->
+        <span v-if="reconnecting || snapshot?.pointConnection || !loadingLabel" role="status" class="connection-state" :class="{ connected:snapshot && !reconnecting && !snapshot.pointConnection }">
+          {{ reconnecting ? '连接中断，正在重连' : snapshot?.pointConnection || (active ? '已连接' : '已断开') }}
         </span>
+        <!-- end -->
         <!-- end -->
         <!-- end -->
         <button v-if="active" type="button" class="connection-action" @click="stop">断开连接</button>

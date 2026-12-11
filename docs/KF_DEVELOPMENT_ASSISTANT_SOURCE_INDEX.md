@@ -1852,7 +1852,7 @@
 | [dev/agent/src/server.ts](../dev/agent/src/server.ts) | `d0afc3c8595bd2e9` |
 | [dev/agent/src/shared.ts](../dev/agent/src/shared.ts) | `40bfd1a0dd1ad0d4` |
 | [dev/agent/src/skills.ts](../dev/agent/src/skills.ts) | `4dca15f12356113f` |
-| [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `5325314bf9804513` |
+| [dev/agent/src/smart-client-edit.ts](../dev/agent/src/smart-client-edit.ts) | `4c19f19032346c39` |
 | [dev/agent/src/solution-overview.ts](../dev/agent/src/solution-overview.ts) | `31cbd87610ab7f68` |
 | [dev/agent/src/solution-script.ts](../dev/agent/src/solution-script.ts) | `d2331a41d8d30f22` |
 | [dev/agent/src/solution-start.ts](../dev/agent/src/solution-start.ts) | `40311338c7779b28` |

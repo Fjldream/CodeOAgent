@@ -8,7 +8,16 @@ import { sourceVariables } from './project-source-panel.js';
 import InspectorSurface from './InspectorSurface.vue';
 const props = defineProps({bindings:Object, api:Function, save:Function, embedded:Boolean, returnToPicker:Boolean, pending:Boolean});
 const emit = defineEmits(['close','saved','cancel']);
+// modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
+import ResourceListToolbar from './ResourceListToolbar.vue';
 const search = ref('');
+const creating = ref(false);
+function startCreate() {
+  search.value = '';
+  selected.value = [];
+  creating.value = true;
+}
+// end
 // end
 const capabilities = [
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
@@ -46,18 +55,18 @@ const legacyAlarmName = computed(() => legacyAlarm.value && [...new Set([
   legacyAlarm.value.serverId || legacyAlarm.value.source, legacyAlarm.value.alias, legacyAlarm.value.tag,
 ].filter(Boolean))].join(' / '));
 const confirmedReplacement = ref(false);
-const nextLiveSources = computed(() => [
-  ...rows.value, ...additions.value.filter(row => selected.value.includes(row.appId)),
-].filter(row => row.liveAlarm));
+// modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
+const nextLiveSources = computed(() => rows.value.filter(row => row.liveAlarm));
+// end
 watch(() => JSON.stringify(nextLiveSources.value.map(row => row.appId).sort()), () => {
   confirmedReplacement.value = false;
 });
 const canMigrate = computed(() => !Array.isArray(props.bindings.dataSources) && (registered.value.length > 0 || !!legacyAlarm.value));
-const canSave = computed(() => (selected.value.length || hasChanges.value || canMigrate.value)
+const canSave = computed(() => (hasChanges.value || canMigrate.value)
   && (!legacyAlarm.value || confirmedReplacement.value));
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
 const visibleCandidates = computed(() => additions.value.filter(row => [row.source, row.appId].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())));
-const modified = computed(() => Boolean(selected.value.length || hasChanges.value || confirmedReplacement.value));
+const modified = computed(() => Boolean(hasChanges.value || confirmedReplacement.value));
 defineExpose({modified, saving});
 // end
 function referencedNames(row) {
@@ -82,21 +91,31 @@ function add() {
   const ids = new Set(selected.value);
   rows.value.push(...additions.value.filter(row => ids.has(row.appId)));
   selected.value = [];
+  creating.value = false;
   saveError.value = '';
 }
+// modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
+function cancel() {
+  rows.value = [...registered.value];
+  confirmedReplacement.value = false;
+  saveError.value = '';
+  if (!props.embedded || props.returnToPicker) emit(props.embedded ? 'cancel' : 'close');
+}
 function remove(row) {
+// end
   if (sourceVariables(props.bindings, row).length) return;
   rows.value = rows.value.filter(other => other.appId !== row.appId);
   saveError.value = '';
 }
 async function apply() {
   if (saving.value || !canSave.value) return;
-  if (selected.value.length) add();
+
   saving.value = true;
   saveError.value = '';
   try {
     await props.save(rows.value, Boolean(legacyAlarm.value && confirmedReplacement.value));
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
+    confirmedReplacement.value = false;
     emit(props.embedded ? 'saved' : 'close');
 // end
   } catch (error) { saveError.value = error.message; }
@@ -107,24 +126,16 @@ async function apply() {
 <template>
   <InspectorSurface :embedded="embedded" :model-value="true" title="数据源管理" width="min(850px, 94vw)"
     append-to-body :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving" @close="emit('close')">
-    <div v-if="!embedded" class="source-picker">
-      <el-select v-model="selected" aria-label="可添加的数据源" multiple filterable clearable collapse-tags
-        :loading="loading" :disabled="loading || saving || !!loadError" placeholder="搜索并选择要加入工程的数据源"
-        no-data-text="没有可添加的数据源">
-        <el-option v-for="row in additions" :key="row.appId" :value="row.appId" :label="row.source + ' · ' + row.appId" />
-      </el-select>
-      <el-button :disabled="!selected.length || saving" @click="add">添加到清单</el-button>
-    </div>
-    <div v-if="loadError" role="alert">{{ loadError }} <el-button link @click="load">重新加载</el-button></div>
+<!-- modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗 -->
+    <ResourceListToolbar :count="rows.length" unit="个数据源" :disabled="saving || pending" @create="startCreate"/>
+    <div v-if="loadError && rows.length" role="alert">{{ loadError }} <el-button link @click="load">重试</el-button></div>
+<!-- end -->
     <p v-if="canMigrate" class="hint">清单已汇集原工程变量和已配置的来源。保存后可按各数据源支持的能力使用。</p>
     <div v-if="legacyAlarm" class="legacy-alarm">
       <p>原预置报警绑定：{{ legacyAlarmName || '预置报警源' }}</p>
       <p>切换后的实时报警订阅：{{ nextLiveSources.length ? nextLiveSources.map(row => row.source + ' · ' + row.appId).join('、') : '无订阅来源' }}</p>
       <el-checkbox v-model="confirmedReplacement" :disabled="saving">切换为工程来源清单并解除旧报警绑定</el-checkbox>
     </div>
-<!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
-    <h4 v-if="embedded">工程数据源</h4>
-<!-- end -->
     <el-table :data="rows" row-key="appId" max-height="385" empty-text="尚未添加工程数据源">
       <el-table-column label="工程数据源" min-width="155">
         <template #default="{row}"><span>{{ row.source }}</span><small :title="row.appId">{{ row.appId }}</small>
@@ -145,28 +156,33 @@ async function apply() {
       </el-table-column>
     </el-table>
 <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
-    <section v-if="embedded" class="add-sources">
-      <h4>接入数据源</h4>
-      <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
-      <el-input v-model="search" clearable aria-label="搜索可用数据源" placeholder="搜索可用数据源">
-        <template #prefix><i-ep-search class="source-search-icon" aria-hidden="true"/></template>
-      </el-input>
-      <!-- end -->
-      <div v-if="loading">正在读取来源…</div>
-      <el-checkbox-group v-else v-model="selected" :disabled="saving" aria-label="可接入来源">
-        <el-checkbox v-for="row in visibleCandidates" :key="row.appId" :value="row.appId">
-          <b>{{row.source}}</b><small>{{row.appId}} · {{capabilities.filter(([key]) => row[key]).map(([,label])=>label).join('、')}}</small>
-        </el-checkbox>
-      </el-checkbox-group>
-      <p v-if="!loading && !visibleCandidates.length">没有匹配的可接入来源</p>
-    </section>
+<!-- modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗 -->
+    <el-dialog v-model="creating" class="project-resource-dialog" title="新建数据源" width="min(540px,94vw)"
+      append-to-body destroy-on-close :close-on-click-modal="false" @closed="selected = []">
+      <section class="add-sources">
+        <el-input v-model="search" clearable aria-label="搜索可用数据源" placeholder="搜索名称或实例 ID">
+          <template #prefix><i-ep-search aria-hidden="true"/></template>
+        </el-input>
+        <p v-if="loading" role="status">正在读取可用数据源…</p>
+        <p v-else-if="loadError" role="alert">{{ loadError }} <el-button link type="primary" @click="load">重试</el-button></p>
+        <el-checkbox-group v-else-if="visibleCandidates.length" v-model="selected" aria-label="可接入来源">
+          <el-checkbox v-for="row in visibleCandidates" :key="row.appId" :value="row.appId">
+            <strong>{{ row.source }}</strong><small>{{ row.appId }} · {{ capabilities.filter(([key]) => row[key]).map(([,label]) => label).join('、') }}</small>
+          </el-checkbox>
+        </el-checkbox-group>
+        <p v-else>{{ search.trim() ? '没有匹配的数据源' : '没有可添加的数据源' }}</p>
+      </section>
+      <template #footer>
+        <el-button @click="creating = false">取消</el-button>
+        <el-button type="primary" :disabled="!selected.length || loading || !!loadError || pending" @click="add">添加到清单</el-button>
+      </template>
+    </el-dialog>
 <!-- end -->
-    <p v-if="!embedded" class="hint">快速添加从清单中的实时数据源选点。查询和订阅可使用多个兼容来源。</p>
+<!-- end -->
     <div v-if="saveError" role="alert">{{ saveError }}</div>
     <template #footer>
-      <span v-if="embedded" class="source-count">待接入 {{selected.length}} 个来源</span>
-      <el-button :disabled="saving" @click="emit(embedded ? 'cancel' : 'close')">取消</el-button>
-      <el-button type="primary" :loading="saving"
+      <el-button v-if="!embedded || modified || returnToPicker" :disabled="saving" @click="cancel">取消</el-button>
+      <el-button v-if="!embedded || canMigrate || hasChanges || returnToPicker" type="primary" :loading="saving"
         :disabled="pending || loading || !!loadError || !canSave"
         @click="apply">{{ returnToPicker ? '保存并返回选点' : '保存到工程草稿' }}</el-button>
     </template>
@@ -174,18 +190,13 @@ async function apply() {
 </template>
 <!-- end -->
 <style scoped>
-/* modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 */
-.source-search-icon { width: 16px; height: 16px; margin-right: 7px; color: #67758a; }
+/* modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗 */
+.add-sources .el-checkbox-group {display:grid;margin-top:10px;max-height:min(48vh,360px);overflow:auto}
+.add-sources .el-checkbox {height:auto;min-height:44px;margin:0;padding:6px 8px;border-bottom:1px solid var(--el-border-color-lighter)}
+.add-sources .el-checkbox :deep(.el-checkbox__label) {min-width:0}
+.add-sources strong {font-weight:500}
+.add-sources p {margin:22px 0;text-align:center;color:var(--el-text-color-secondary)}
 /* end */
-/* modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 */
-.source-count {margin-right:auto;color:#637085}
-h4 {margin:0 0 8px;font-size:14px}.add-sources {margin-top:18px;padding:14px;border:1px solid #e1e4e9;border-radius:8px}
-.add-sources .el-checkbox-group {display:grid;margin-top:8px}
-.add-sources .el-checkbox {height:auto;min-height:42px;margin:0;padding:5px 10px;border-radius:5px}.add-sources .is-checked{background:#eaf1ff}
-
-/* end */
-.source-picker { display:flex; align-items:center; gap:10px; margin-bottom:14px; }
-.source-picker .el-select { flex:1; min-width:0; }
 .legacy-alarm { padding:8px 12px; margin:10px 0; border-left:3px solid var(--el-color-warning); background:var(--el-color-warning-light-9); }
 .legacy-alarm p { margin:2px 0; overflow-wrap:anywhere; }
 small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--el-text-color-secondary); }

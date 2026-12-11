@@ -13,7 +13,13 @@ if (basename(target) !== 'exe' || basename(dirname(target)) !== 'kingaiclient') 
 const files = [
   // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+  'src/point-stream.mjs','center/point-stream.js','src/glb-model.mjs',
   'runtime/gateway-reader.mjs','src/report-host.mjs',
+// end
+  // modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+  'src/terminal-inbox.mjs',
+  // end
   'src/runtime-files.mjs',
   'src/industrial-queries.mjs',
   'src/public-operation.mjs','center/kf-request.mjs',
@@ -22,7 +28,9 @@ const files = [
   // end
   'runtime/data.mjs','runtime/host.mjs','runtime/index.html','runtime/native-identity.mjs','runtime/runtime.js','runtime/start.mjs',
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
-  'src/alarm-source.mjs',
+  // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+  'src/setpoint-access.mjs','src/alarm-source.mjs',
+  // end
   'center/alarm-history.mjs','center/history.mjs','center/history-bridge.js',
 // end
   'src/http.mjs','src/native-data.mjs','src/project-store.mjs','src/project-assets.mjs',

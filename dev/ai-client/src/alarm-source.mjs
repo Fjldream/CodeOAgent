@@ -35,7 +35,10 @@ export function alarmTransitions(rows, source, serverName) {
 export function summarizeAlarms(rows,source,serverName) {
   const ordered = orderedTransitions(rows,source,serverName);
   const events = new Map();
+  // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+  const acknowledged = new Set(ordered.filter(item=>item.eventCode===1).map(item=>item.alarmId));
   const newest = new Map();
+  // end
   for (const item of ordered) {
     if (!item.condition) continue;
     const key=JSON.stringify(item.condition);
@@ -46,14 +49,34 @@ export function summarizeAlarms(rows,source,serverName) {
     if (events.has(id) || eventCode === 1) continue;
     const condition = transition.condition;
     const current = condition && newest.get(JSON.stringify(condition)) === onset;
-    events.set(id,eventCode === 3 ? null : {id,point,onset,recovery,...(current && {condition})});
+    // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+    events.set(id,eventCode === 3 ? null : {id,point,onset,recovery,...(acknowledged.has(id) && {acknowledged:true}),...(current && {condition})});
+    // end
   }
   return {
     events:[...events.values()].filter(Boolean).sort((a,b)=>b.onset.localeCompare(a.onset)).slice(0,30),
     alarmTransitions:ordered.slice(0,128),
   };
 }
+// modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+export function currentAlarmForAck(snapshot,sourceId,eventId) {
+  if (snapshot?.alarmError) throw new ClientError(409,snapshot.alarmError);
+  const event = snapshot?.events?.find(item=>JSON.stringify([sourceId,item.id])===eventId);
+  if (!event || event.acknowledged || event.recovery) throw new ClientError(409,'报警已确认、已恢复或已变化，请刷新后选择当前报警。');
+  return event;
+}
+
+export function alarmAccess(project,userId,row) {
+  const policy = project?.setpointAccess;
+  const duty = !!userId && project?.runtimeUsers?.includes(String(userId)) && policy?.operators?.includes(String(userId));
+  const grant = policy?.alarmSource;
+  return {allowed:Boolean(duty && grant && row.liveAlarm && grant.ref===row.liveAlarm.ref &&
+    grant.appId===row.appId && grant.projectId===row.projectId && grant.driver===row.liveAlarm.driver),
+    role:duty ? '值班员' : '巡检员',scope:row.liveAlarm?.driver==='ks' ? 'point' : 'condition'};
+}
+
 export function selectedCondition(snapshot,sourceId,eventId) {
+// end
   if (snapshot?.alarmError) throw new ClientError(409,snapshot.alarmError);
   const event=snapshot?.events?.find(item=>JSON.stringify([sourceId,item.id])===eventId);
   if (!event?.condition) throw new ClientError(409,'该条报警已变化，请重新选择当前条件。');

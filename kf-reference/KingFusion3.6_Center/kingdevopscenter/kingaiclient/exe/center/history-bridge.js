@@ -66,13 +66,26 @@ export function receiveHistory(getHost) {
           port.postMessage({result:{loggedOut:true}});
           return;
         }
+        // modified by jinlong.feng at 2026-12-11 专用数据源与终端能力
+        if (operation === 'terminalSend' &&
+            !window.confirm('向工程用户 '+String(args?.recipientId ?? '').slice(0,64)+' 发送消息？\n'+String(args?.text ?? '').slice(0,1000)))
+          throw Error('已取消发送。');
+        // end
         const controls = {updateAlarmField:'修改报警字段',manageDirectory:'修改 KF 管理目录',changeRedis:'修改一个 Redis 键',changeMongo:'修改一条 MongoDB 文档',appendHistory:'向 KH 补录历史记录',changeMqttDevice:'修改 MQTT 设备',ackAlarmCondition:'确认当前报警条件',deleteAlarmCondition:'删除当前报警条件的实时记录',changeSqlRow:'修改一条数据库记录',writePoint:'写入点值',writeField:'修改变量域',acknowledgePointAlarm:'按点确认当前报警'};
         const real = Object.hasOwn(controls,operation) && args?.apply === true;
         if (real) {
           const target = String(args.aliases?.[0] ?? '').slice(0,128);
           const detail = operation === 'acknowledgePointAlarm' ? String(args.remark || '') :
             (operation === 'writeField' ? String(args.field)+' = ' : '') + String(args.value);
+          // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
           const conditionControl = operation === 'ackAlarmCondition' || operation === 'deleteAlarmCondition';
+          let ackPrompt;
+          if (operation==='ackAlarmCondition') {
+            const {value} = await host.invoke({operation:'alarmPermission',source,args:{},revision});
+            const scope = value?.scope==='point' ? '确认此点的所有当前报警？' : '确认选中的报警条件？';
+            ackPrompt = scope+'\n来源 '+source+'\n事件 '+String(args.eventId || '').slice(0,600)+'\n备注 '+String(args.remark || '');
+          }
+          // end
           const prompt = operation==='updateAlarmField'
             ? '修改报警工程字段？\n来源 '+source+'\n点名 '+args.tag+' · '+args.field+'\n原值 '+args.expected+' → 新值 '+args.value
             : operation==='manageDirectory' ? '确认修改 KF 的'+(args.kind==='groups'?'用户组':'用户')+'？\n'+JSON.stringify(args) :
@@ -83,7 +96,9 @@ export function receiveHistory(getHost) {
             operation === 'changeSqlRow'
             ? '确认'+({insert:'新增',update:'更新',delete:'删除'}[args.action] || '')+'一条数据库记录？\n来源 '+source+'\n表 '+args.table+'\n条件 '+JSON.stringify(args.where)+'\n字段 '+JSON.stringify(args.values)
             : controls[operation]+'？\n来源 '+source+'\n工程变量 '+target+'\n'+detail.slice(0,300);
-          if (!window.confirm(prompt))
+          // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+          if (!window.confirm(ackPrompt || prompt))
+          // end
             throw Error('已取消，本次没有向 KF 发送操作。');
         }
         const download = operation === 'downloadTable' || operation === 'downloadProjectFile';

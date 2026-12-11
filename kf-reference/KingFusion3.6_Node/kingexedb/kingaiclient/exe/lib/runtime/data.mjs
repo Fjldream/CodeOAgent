@@ -8,7 +8,9 @@ import {pointHistorySource,readAlarmArchives,readLiveSources} from '../src/multi
 // end
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
 import {fetchAlarmHistory} from '../center/alarm-history.mjs';
-import {alarmSourceReader,selectedCondition} from '../src/alarm-source.mjs';
+// modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+import {alarmSourceReader,selectedCondition,currentAlarmForAck,alarmAccess} from '../src/alarm-source.mjs';
+// end
 // end
 
 // The KF service registry supplies an internal host:port or URL. Pin its physical
@@ -38,10 +40,15 @@ export function sourceOrigin(discovery, expected) {
 }
 
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
+// modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
 import {invokeSource,operationTarget,requiresControlPermission} from '../src/public-operation.mjs';
+import {setpointPermission} from '../src/setpoint-access.mjs';
+// end
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
-export function runtimeData({bindings, sources, discover, permitOperation, request = fetch, WebSocket}) {
+// modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+export function runtimeData({project, bindings, sources, discover, permitOperation, request = fetch, WebSocket}) {
+// end
 // end
   const variableSources = new Map(sources.variables.map(source => [source.sourceId,source]));
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
@@ -127,34 +134,63 @@ export function runtimeData({bindings, sources, discover, permitOperation, reque
   }
   return {
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
-    async invoke(token,query,operatorName='') {
+    // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+    async invoke(token,query,operatorName='',userId) {
+    // end
       const {kind,row} = operationTarget(bindings,query);
       const frozen = frozenCapability(row,kind);
       let target = frozen;
       if (kind === 'liveAlarm') {
-        if (frozen.driver !== 'events' || frozen.targets.length !== 2)
+        // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+        const singleKS = frozen.driver==='ks' && frozen.targets.length===1 && ['alarmPermission','ackAlarmCondition'].includes(query.operation);
+        if (!singleKS && (frozen.driver !== 'events' || frozen.targets.length !== 2))
           throw new ClientError(409,'请选择已登记的报警工程数据源。');
-        target = {...frozen.targets[1],driver:frozen.driver};
+        target = {...frozen.targets.at(-1),driver:frozen.driver};
+        // end
       }
       if (!permitOperation) throw new ClientError(503,'缺少 KF 运行权限校验。');
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
       let alarmGrant;
-      if (kind === 'liveAlarm') {
+      // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+      if (kind === 'liveAlarm' && frozen.driver==='events') {
         alarmGrant=await permitOperation(token,{...frozen.targets[0],projectType:4});
+      // end
         await origin(token,frozen.targets[0]);
       }
       const permission = await permitOperation(token,{...target,projectType:target.projectType ?? 3});
       const control = requiresControlPermission(query.operation);
-      const mayControl = control && permission?.reason === 'CREATOR' && (kind!=='liveAlarm' || alarmGrant?.reason==='CREATOR');
+      // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
+      // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+      let mayControl = control && permission?.reason === 'CREATOR' && (!alarmGrant || alarmGrant.reason==='CREATOR');
+      const access = alarmAccess(project,userId,row);
+      if (query.operation==='alarmPermission') return access;
+      if (project?.setpointAccess && (kind==='liveAlarm' || query.operation==='acknowledgePointAlarm') && control) {
+        mayControl = ['ackAlarmCondition','acknowledgePointAlarm'].includes(query.operation) && access.allowed;
+        if (query.args.apply===true && !mayControl) throw new ClientError(403,'当前岗位无权对该报警来源执行此操作。');
+      }
+      // end
+      if (query.operation==='setpointPermission' || project?.setpointAccess && ['writePoint','writeField'].includes(query.operation)) {
+        const access = setpointPermission(project,userId,bindings,target,query);
+        if (query.operation==='setpointPermission') return access;
+        mayControl = target.realtime===true && query.operation==='writePoint' && access.allowed;
+        target = {...target,readbackSetpoint:mayControl};
+      }
+      // end
       if (kind==='liveAlarm' && ['ackAlarmCondition','deleteAlarmCondition'].includes(query.operation)) {
-        target.selectedCondition=selectedCondition(await liveFrom(token,frozen),row.appId,query.args.eventId);
+        // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
+        const snapshot = await liveFrom(token,frozen);
+        if (query.operation==='ackAlarmCondition') target.selectedAlarm=currentAlarmForAck(snapshot,row.appId,query.args.eventId);
+        if (frozen.driver==='events') target.selectedCondition=selectedCondition(snapshot,row.appId,query.args.eventId);
+        // end
         target.operatorName=operatorName;
       }
       return invokeSource(token,{...target,mayControl,source:row.source},await origin(token,target),query,request,bindings);
 // end
     },
 // end
-    async snapshot(token) {
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+    async snapshot(token,track) {
+// end
       const variables = Object.create(null);
       const result = {point:null,events:[],variables};
       const failure = error => error instanceof ClientError ? error.message : 'KF 来源暂不可读。';
@@ -165,6 +201,20 @@ export function runtimeData({bindings, sources, discover, permitOperation, reque
         groups.get(source).push(point);
       }
       await Promise.all([...groups].map(async ([source,points])=>{
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+        if (track && source.realtime) {
+          try {
+            if (permitOperation) await permitOperation(token,{...source,projectType:3});
+            const url = (await origin(token,source)).replace(/^http/,'ws')+'/';
+            for (let start=0;start<points.length;start+=256)
+              track(WebSocket,token,{url,appName:source.appName,dataSourceName:source.dataSourceName},points.slice(start,start+256));
+          } catch (error) {
+            for (const point of points) variables[point.alias] = {value:null,error:failure(error)};
+            result.pointConnection = failure(error);
+          }
+          return;
+        }
+// end
         for (let start = 0; start < points.length; start += 256) {
           const batch = points.slice(start,start+256);
           if (!source.realtime) {
@@ -183,9 +233,19 @@ export function runtimeData({bindings, sources, discover, permitOperation, reque
         const source = sources.pressure?.[0];
         if (!source) throw new ClientError(409,'发布版本缺少实时点的运行来源。');
         try {
-          const reply = await realtime(token,source,[bindings.pressure.tag]);
-          result.point = readPressure(reply,bindings.pressure,'+08:00');
-        } catch (error) { result.pointError = failure(error); }
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+          if (track) {
+            if (permitOperation) await permitOperation(token,{...source,projectType:3});
+            const url = (await origin(token,source)).replace(/^http/,'ws')+'/';
+            track(WebSocket,token,{url,appName:source.appName,dataSourceName:source.dataSourceName},[bindings.pressure],true);
+          } else result.point = readPressure(await realtime(token,source,[bindings.pressure.tag]),bindings.pressure,'+08:00');
+// end
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+        } catch (error) {
+          result.pointError = failure(error);
+          if (track) result.pointConnection = result.pointError;
+        }
+// end
       }
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
       // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理

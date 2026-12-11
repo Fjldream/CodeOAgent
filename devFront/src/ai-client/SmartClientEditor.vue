@@ -1,8 +1,13 @@
 <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一代码工作台 -->
 <script setup>
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
 import StudioSourceSearch from '../components/StudioSourceSearch.vue';
-import { imageType } from '../../../dev/ai-client/src/project-assets.mjs';
+import {buildModelPreview} from './model-preview.js';
+// end
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+import { assetType } from '../../../dev/ai-client/src/project-assets.mjs';
+// end
 
 const props = defineProps({
   projectId: String, file: String, files: Object, bindings: Object, manager: Object,
@@ -43,14 +48,21 @@ async function loaded(event) {
     if (typeof start !== 'function') throw Error('代码工作台资源加载失败。');
     const api = await start({
       files: () => props.files, bindings: () => props.bindings, folders: () => props.manager?.folders || [],
-      isAsset: path => Boolean(imageType(path)), active: current, locked: () => !current() || props.readOnly,
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+// modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
+      modelDocument: path => buildModelPreview(path, props.files[path]),
+// end
+      isAsset: path => Boolean(assetType(path)), active: current, locked: () => !current() || props.readOnly,
+// end
       dirty: path => props.manager?.unsavedPaths.has(path), error: report, layout, remember: state => { layout = state; },
       search: () => { search.value = true; },
       select(path) {
         if (current() && props.visible && path !== props.file && (path === 'bindings.json' || Object.hasOwn(props.files, path))) emit('select', path);
       },
       edit(path, source) {
-        if (current() && !props.readOnly && Object.hasOwn(props.files, path) && !imageType(path)) emit('edit', path, source);
+// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
+        if (current() && !props.readOnly && Object.hasOwn(props.files, path) && !assetType(path)) emit('edit', path, source);
+// end
       },
       async mutate(action, path, name, content) {
         if (!current() || !props.manager || props.readOnly) throw Error('工程状态已变化，请重新选择。');

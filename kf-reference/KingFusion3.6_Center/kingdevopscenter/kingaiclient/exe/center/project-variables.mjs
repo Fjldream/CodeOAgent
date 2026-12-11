@@ -198,7 +198,9 @@ export function createVariableDirectory(settings,call,request = fetch) {
     return resolved;
   }
   // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
-  async function read(actor,variables,isolateUnavailable = false) {
+  // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+async function read(actor,variables,isolateUnavailable = false,track,WebSocket) {
+// end
   // end
     const values = Object.create(null);
     if (!variables.length) return values;
@@ -226,6 +228,13 @@ export function createVariableDirectory(settings,call,request = fetch) {
       // end
         const batch = points.slice(i,i+256);
         try {
+// modified by jinlong.feng at 2026-12-11 实时点位按点订阅
+          if (track) {
+            track(WebSocket,actor.token,{url:'ws://127.0.0.1:'+source.port+'/',appName:source.name,
+              dataSourceName:source.projectName || source.name},batch);
+            continue;
+          }
+// end
           const response = await request('http://127.0.0.1:'+source.port+'/api/v2/realtimedata',{
             method:'POST',redirect:'error',signal:AbortSignal.timeout(4500),
             // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
