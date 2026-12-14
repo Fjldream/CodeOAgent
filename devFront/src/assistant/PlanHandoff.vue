@@ -20,6 +20,9 @@ const props = defineProps({
   token: Function,
   // modified by jinlong.feng at 2026-11-24 新建方案与工程接手分离
   expanded: Boolean,
+  // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+  summarized: Boolean,
+  // end
   // end
 });
 // modified by jinlong.feng at 2026-11-24 KF方案多工程清单
@@ -27,7 +30,9 @@ const props = defineProps({
 const emit = defineEmits(['open', 'continue', 'membership', 'review','task-shown']);
 // end
 // end
-const labels = { collection: '数采', datasource: '数据源', calculation: '计算', alarm: '报警' };
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+const labels = { collection: '数采', datasource: '数据源', calculation: '计算', alarm: '报警', 'smart-client': '智能客户端' };
+// end
 const board = ref(null),
   proposal = ref(null),
   choices = ref({}),
@@ -88,7 +93,9 @@ async function run(action, fields = {}, matchRoster = false) {
       choices.value = Object.fromEntries(result.choices.map((row) => {
         const available = new Set(row.options.map((m) => m.projectId));
         const selected = keepDraft
-          ? choices.value[row.kind].filter((id) => available.has(id))
+          // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+          ? (choices.value[row.kind] ?? row.selectedIds).filter((id) => available.has(id))
+          // end
           : row.selectedIds;
         const matched = matchRoster ? row.options.filter((m) => m.listed).map((m) => m.projectId) : [];
         return [row.kind, [...new Set([...selected, ...matched])]];
@@ -115,6 +122,23 @@ async function run(action, fields = {}, matchRoster = false) {
     if (seq === sequence) busy.value = false;
   }
 }
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+function focusTarget(selection) {
+  if (busy.value || board.value?.membership !== 'inside') return;
+  // Inline choices must not submit unsaved changes from the full plan form.
+  const targetOutput = selection ? board.value.output || '' : output.value;
+  return run('focus', {
+    point: selection ? board.value.point || '' : point.value,
+    appId: selection ? board.value.app?.appId || '' : appId.value,
+    output: targetOutput,
+    outputDefinition: board.value.points.find(row => row.name === targetOutput)?.definition,
+    ...selection,
+  });
+}
+// modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+defineExpose({ board, busy, error, otherEntry, focusTarget, refresh });
+// end
+// end
 function refresh() {
   return run('status');
 }
@@ -191,7 +215,10 @@ onBeforeUnmount(() => {
       <Right v-if="!busy" aria-hidden="true" />
     </button>
   </section>
-  <section v-else-if="expanded || error || (board && board.membership !== 'new')" class="takeover" aria-label="半成品方案接手">
+  <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 -->
+  <section v-else-if="expanded || error || (board && board.membership !== 'new' && (!summarized || otherEntry || board.taskView))"
+    class="takeover" aria-label="半成品方案接手">
+  <!-- end -->
   <!-- end -->
     <p v-if="error" role="alert">{{ error }} <button @click="refresh">重新读取</button></p>
     <p v-else-if="!board">正在核对个人方案…</p>
@@ -307,7 +334,9 @@ onBeforeUnmount(() => {
               </option>
             </select></label
           >
-          <button :disabled="busy" @click="run('focus', { point, output, appId, outputDefinition: board.points.find(p=>p.name===output)?.definition })">保存核对目标</button>
+          <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 -->
+          <button :disabled="busy" @click="focusTarget()">保存核对目标</button>
+          <!-- end -->
         </details>
         <!-- end -->
         <p>实时订阅 · {{ board.subscription }}</p>

@@ -64,6 +64,38 @@ function fixture(button = false) {
     run: (q = {}) => inspectControlBinding(reader, 'token', ctx, q),
   };
 }
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+test('旧版只读标签条按周期脚本追溯，排除输入框和密码框', async () => {
+  const f = fixture();
+  Object.assign(f.object, {uiModelType: 6, prototypeName: 'Label', showUiExtendType: '标签条', type: '文本', readOnly: true});
+  f.cycle.script = 'const reading = $System.RoomTemp; Display.setText("温度 " + (reading == null ? "缺值" : reading + " °C"));';
+  const saved = await f.run();
+  assert.equal(saved.projection.state, 'bound');
+  assert.ok(saved.lines.some(line => line.includes('Display.setText ← RoomTemp')));
+  Object.assign(f.object, {readOnly: false});
+  assert.equal((await f.run()).projection.state, 'unsupported');
+  Object.assign(f.object, {type: '密码', readOnly: true});
+  assert.equal((await f.run()).projection.state, 'unsupported');
+});
+
+test('目录缺实时标记时只解释现有标签条映射，撤权和显式历史源不放行', async () => {
+  const f = fixture();
+  const config = f.data['/dataSource/getAllDataSource'][0].config;
+  delete config.dataType;
+  assert.equal((await f.run()).projection.eligibleVariables, 0);
+  f.cycle.script = 'Display.setText(String($System.RoomTemp));';
+  const report = await f.run();
+  assert.equal(report.projection.state, 'bound');
+  assert.equal(report.projection.eligibleVariables, 0);
+  assert.equal(report.projection.runtimeVerified, false);
+  assert.match(report.lines.join(' '), /已保存映射.*Probe.*未声明实时能力/);
+  config.dataType = ['历史'];
+  assert.equal((await f.run()).projection.state, 'review');
+  delete config.dataType;
+  f.reader.allowed = async (_token, c) => c.projectId !== 'upstream';
+  assert.doesNotMatch((await f.run()).lines.join(' '), /RoomTemp|Probe|已保存绑定/);
+});
+// end
 test('两个控件类型由选区类型字段决定，示例引用已验证的客户端变量，读回同一绑定后转运行核对', async () => {
   for (const button of [false, true]) {
     const f = fixture(button);

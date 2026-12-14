@@ -164,8 +164,10 @@ export async function generatePointEdit(model, input, project, originalSource = 
 // end
   if (project.template !== 2) return generate(input);
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
-  const points = (project.bindings?.variables || []).map(({alias, tag, source, appId}) =>
-    ({alias, tag, source, ...(Array.isArray(project.bindings.dataSources) && appId && {appId})}));
+  // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+  const points = (project.bindings?.variables || []).map(({alias, tag, source, appId, type, unit, label}) =>
+    ({alias, tag, source, ...(type && {type,unit,label}), ...(Array.isArray(project.bindings.dataSources) && appId && {appId})}));
+  // end
 // end
   // modified by jinlong.feng at 2026-12-02 智能客户端历史曲线改稿
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿

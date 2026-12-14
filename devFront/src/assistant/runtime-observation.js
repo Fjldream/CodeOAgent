@@ -8,7 +8,9 @@ function askBrowser(message) {
     const timed =
       message.kind === 'observe-scene' &&
       message.targets.some((t) => ['自旋转', '可见性闪烁'].includes(t.property));
-    const timer = setTimeout(() => resolve(null), timed ? 12000 : 4000);
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    const timer = setTimeout(() => resolve(null), timed || message.kind === 'observe-smart-client' ? 12000 : 4000);
+    // end
     // end
     try {
       chrome.runtime.sendMessage(observerId, message, (value) => {
@@ -64,7 +66,19 @@ export function currentEditorText(context) {
     return null;
   }
 }
-export async function captureRuntime(token, context) {
+// modified by jinlong.feng at 2026-12-12 开发助手上线准备
+export async function captureRuntime(token, context, query = {}) {
+// end
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (context.kind === 'smart-client') {
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    const plan = await assistantJson(token, 'tools/runtime_targets', { context, includeSelection:true,
+      runId:query.runId, filter:query.filter, targetApp:query.targetApp, targetNode:query.targetNode });
+    const targets = Array.isArray(plan) ? plan : plan.targets;
+    return targets.length ? askBrowser({ kind:'observe-smart-client', targets, selection:plan.selection }) : null;
+    // end
+  }
+  // end
   if (context.kind !== 'page' || !context.control || !(await askBrowser({ kind: 'paired' }))) return null;
   const targets = await assistantJson(token, 'tools/runtime_targets', { context }).catch(() => []);
   return targets.length ? askBrowser({ kind: 'observe', targets }) : null;

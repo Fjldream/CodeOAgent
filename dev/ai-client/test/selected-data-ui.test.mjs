@@ -84,7 +84,9 @@ test('原模板内按列表业务主键固定实例，缺键或排序下标均�
   }
 });
 
-test('唯一匹配直接交稿，同名选项续接原卡片；只在右上角保存后更新草稿', {skip:!frontend||!executablePath,timeout:90000},async t=>{
+// modified by jinlong.feng at 2026-12-12 智能客户端对话改稿与预览联动
+test('改稿后定位原卡片，显式保存才更新草稿，顶部和对话内保存状态一致', {skip:!frontend||!executablePath,timeout:90000},async t=>{
+// end
   const {chromium,expect}=createRequire(new URL('../../../agent-app/package.json',import.meta.url))('@playwright/test');
   const browser=await chromium.launch({executablePath});t.after(()=>browser.close());
   for(const ambiguous of [false,true]) {
@@ -106,7 +108,12 @@ test('唯一匹配直接交稿，同名选项续接原卡片；只在右上角�
             options:[{label:'入口',detail:'A / Tag1',value:'入口'},{label:'出口',detail:'B / Tag1',value:'出口'}]}} : patched(input,ambiguous?'出口':'入口');
           return route.fulfill({json:{...result,revision:'1',projectId:project.projectId,requestId:'test',model:'test'}});
         }
+        // modified by jinlong.feng at 2026-12-12 智能客户端对话改稿与预览联动
+        if (path.endsWith('/model-catalog')) {
+          return route.fulfill({json:{models:[{id:'test',name:'测试模型',connection:'测试'}],defaultId:'test'}});
+        }
         if(path.endsWith('/projects'))return route.fulfill({json:[project]});
+        // end
         if(path.endsWith('/projects/'+project.projectId)){
           if(req.method()==='PUT'){Object.assign(project,req.postDataJSON(),{revision:'2'});saves++}
           return route.fulfill({json:project});
@@ -126,10 +133,13 @@ test('唯一匹配直接交稿，同名选项续接原卡片；只在右上角�
       await page.getByRole('textbox',{name:'页面修改要求'}).fill(goal);
       await page.getByRole('button',{name:'发送',exact:true}).click();
       if(ambiguous){
-        const choice=page.getByRole('group',{name:'选择回答'});
+        // modified by jinlong.feng at 2026-12-12 智能客户端对话改稿与预览联动
+        const choice = page.getByRole('region',{name:'待回答的问题'});
         await expect(choice).toBeVisible();
         await pick(1);
-        await choice.getByRole('button',{name:/出口/}).click();
+        await choice.getByRole('radio',{name:/出口/}).check();
+        await choice.getByRole('button',{name:'提交回答'}).click();
+        // end
       }
       await expect(cards.first()).toContainText('已接入',{timeout:20000});
       await expect(cards.last()).toContainText('演示值');
@@ -144,8 +154,27 @@ test('唯一匹配直接交稿，同名选项续接原卡片；只在右上角�
       }
       if(ambiguous)assert.equal(requests[1].workspace.decisions[0].answer,'出口');
       assert.equal(project.files[file],card);
-      await page.getByRole('button',{name:'保存草稿',exact:true}).click();
-      await expect.poll(()=>saves).toBe(1);
+      // modified by jinlong.feng at 2026-12-12 智能客户端对话改稿与预览联动
+      const history = page.getByRole('log');
+      const prompt = page.getByRole('textbox',{name:'页面修改要求'});
+      const inline = history.getByRole('button',{name:'保存当前工程草稿'});
+      await expect(inline).toBeEnabled();
+      await expect.poll(() => history.evaluate(node =>
+        node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(3);
+      await prompt.fill('下一轮保留的要求');
+      await history.getByRole('button',{name:'查看效果'}).click();
+      // Only the instance edited in this round should be highlighted, even after picking the other card.
+      await expect.poll(() => cards.evaluateAll(nodes => nodes.map(node => node.getAnimations().length)),
+        {intervals:[30,50,100]}).toEqual([1,0]);
+      await page.keyboard.press('Escape');
+      assert.equal(saves,0);
+      if (ambiguous) await inline.evaluate(button => { button.click(); button.click(); });
+      else await page.getByRole('button',{name:'保存草稿',exact:true}).click();
+      await expect(history.getByText('已保存到工程草稿')).toBeVisible();
+      await expect(inline).toHaveCount(0);
+      await expect(prompt).toHaveValue('下一轮保留的要求');
+      assert.equal(saves,1);
+      // end
       assert.match(project.files[file],/usePoint\(/);
     } finally {await page.close()}
   }

@@ -7,6 +7,38 @@ import {sendEditStream} from '../src/edit-stream.mjs';
 import {editPreview, requestStreamedEdit} from '../../../devFront/src/ai-client/streamed-edit.js';
 
 const file = 'src/App.vue';
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('共享网关长任务仅凭匹配的响应头或首条流回执开放接回', {timeout:10000}, async t => {
+  const taskId = 'a'.repeat(32), other = 'b'.repeat(32);
+  const headerObserved = Promise.withResolvers();
+  const server = createServer(async (req,res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    assert.equal(JSON.parse(body).taskLinkEvents,true);
+    if (['/header','/both'].includes(req.url)) res.setHeader('X-KF-Edit-Task',taskId);
+    if (req.url === '/wrong-header') res.setHeader('X-KF-Edit-Task',other);
+    res.writeHead(200,{'Content-Type':'application/x-ndjson'});
+    res.flushHeaders();
+    if (req.url === '/header') await headerObserved.promise;
+    res.write('\n');
+    if (['/frame','/both','/wrong-frame'].includes(req.url)) {
+      res.write(JSON.stringify({type:'task-link',taskId:req.url === '/wrong-frame' ? other : taskId}) + '\n');
+    }
+    res.end('{"type":"activity","state":"thinking"}\n{"type":"result","result":{"message":"完成"}}\n');
+  });
+  const url = await listen(server,0);
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  for (const [mode,supported] of [['header',true],['frame',true],['both',true],['wrong-frame',false],['wrong-header',false],['legacy',false]]) {
+    const events = [];
+    const result = await requestStreamedEdit(url+'/'+mode,'test',{file,workspace:{taskId,retainCompleted:true}},undefined,event => {
+      events.push(event);
+      if (mode === 'header' && event.activity === 'task-link') headerObserved.resolve();
+    });
+    assert.deepEqual(events,[{activity:'task-link',supported},{activity:'thinking',operation:undefined}],mode);
+    assert.deepEqual(result,{message:'完成'});
+  }
+});
+// end
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
 test('确认过范围的计划先于实际文件阶段送达，旧版流只收到原有的文件事件', async t => {
   const {serveEdit} = await import('../src/edit-stream.mjs');

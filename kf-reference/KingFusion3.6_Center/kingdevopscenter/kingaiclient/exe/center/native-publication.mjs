@@ -26,7 +26,10 @@ export function createNativePublication({sdbRoot, solution, register, unregister
     return existsSync(path) ? readJson(path) : {};
   }
   function eligible(store, tenant, id, directory) {
-    const {through} = withdrawalState(directory);
+    // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+    const adoption = join(directory, 'native-adoption.json');
+    const through = withdrawalState(directory).through || (existsSync(adoption) && readJson(adoption).through);
+    // end
     return projectReleases(store, tenant, id).filter(item => !through || item.publishedAt > through);
   }
   function listed(store, tenant, id) {

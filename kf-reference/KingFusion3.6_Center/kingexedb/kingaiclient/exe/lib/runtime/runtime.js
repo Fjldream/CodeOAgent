@@ -14,7 +14,10 @@ const submit = form.querySelector('[type=submit]');
 
 function setPasswordVisible(visible) {
   form.elements.password.type = visible ? 'text' : 'password';
-  reveal.textContent = visible ? '隐藏' : '显示';
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+  reveal.dataset.visible = String(visible);
+  if (!reveal.querySelector('svg')) reveal.textContent = visible ? '隐藏' : '显示';
+// end
   reveal.setAttribute('aria-label', visible ? '隐藏密码' : '显示密码');
 }
 reveal.addEventListener('click', () => setPasswordVisible(form.elements.password.type === 'password'));
@@ -75,7 +78,18 @@ async function query(path, method = 'GET', payload) {
   return result;
 }
 // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
-function clear(message, kind = 'error') {
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+const sessionStorageKey = 'kf.runtime.instance-session';
+function rememberSession(value) {
+  try {
+    if (value) sessionStorage.setItem(sessionStorageKey,value);
+    else sessionStorage.removeItem(sessionStorageKey);
+  } catch { /* Storage can be disabled in a private browsing context. */ }
+}
+function clear(message, kind = 'error', forget = true) {
+  if (forget) rememberSession('');
+
+// end
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
   accountDialog?.close();
 // end
@@ -208,6 +222,22 @@ window.addEventListener('message',receiveHistory(()=>{
     read:params=>history('history',params),readAlarms:params=>history('alarm-history',params)};
 }));
 frame.addEventListener('load',deliver);
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+async function openRuntime(token) {
+  session = token;
+  active = await query('installed');
+  rememberSession(token);
+  setPasswordVisible(false);
+  form.hidden = true;
+  loginView.hidden = true;
+  runningView.hidden = false;
+  exit.hidden = false;
+  frame.srcdoc = customerDocument(active.html);
+  frame.hidden = false;
+  refresh(++generation);
+}
+
+// end
 form.addEventListener('submit',async event=>{
   event.preventDefault();
   if (submit.disabled) return;
@@ -216,7 +246,10 @@ form.addEventListener('submit',async event=>{
   form.setAttribute('aria-busy','true');
   submit.textContent = '正在登录…';
   // end
-  submit.disabled = true;
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+  const loginControls = [form.elements.username, form.elements.password, reveal, submit];
+  for (const control of loginControls) control.disabled = true;
+// end
   const password = form.elements.password.value;
   form.elements.password.value = '';
   try {
@@ -224,23 +257,18 @@ form.addEventListener('submit',async event=>{
     const encrypted = window.cryptico.encrypt(password,publicKey);
     if (encrypted.status !== 'success') throw Error('KF 凭据加密失败。');
     const result = await query('login','POST',{username:form.elements.username.value.trim(),password:encrypted.cipher});
-    session = result.token;
-    active = await query('installed');
-    // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
-    setPasswordVisible(false);
-    form.hidden = true; loginView.hidden = true; runningView.hidden = false;
-// modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
-    exit.hidden = false; frame.srcdoc = customerDocument(active.html); frame.hidden = false;
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+    await openRuntime(result.token);
 // end
-    // end
-    await refresh(++generation);
   // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
   } catch (error) {
     if (session) await query('logout','POST').catch(()=>{});
     clear(error.message);
-    form.elements.password.focus();
   } finally {
-    submit.disabled = false;
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+    for (const control of loginControls) control.disabled = false;
+    if (!loginView.hidden) form.elements.password.focus();
+// end
     submit.textContent = '登录';
     form.removeAttribute('aria-busy');
   }
@@ -261,10 +289,29 @@ exit.addEventListener('click',async()=>{
   }
 });
 // end
-window.addEventListener('pagehide',()=>{
-  if (session) fetch('./logout',{method:'POST',credentials:'omit',keepalive:true,headers:{Authorization:'Bearer '+session}}).catch(()=>{});
-  // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
-  clear('','info');
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+async function restoreSession() {
+  let saved;
+  try { saved = sessionStorage.getItem(sessionStorageKey); } catch {}
+  // modified by jinlong.feng at 2026-12-11 运行会话恢复首屏
+  loginView.hidden = Boolean(saved);
+  if (!saved) return;
   // end
+  submit.disabled = true;
+  try { await openRuntime(saved); }
+  catch (error) { clear(error.message, 'error', [401,403].includes(error.status)); }
+  finally { submit.disabled = false; }
+}
+window.addEventListener('pagehide',()=>{
+  generation++;
+  subscription?.abort();
 });
+window.addEventListener('pageshow',event=>{
+  if (event.persisted) {
+    clear('', 'info', false);
+    void restoreSession();
+  }
+});
+void restoreSession();
+// end
 // end

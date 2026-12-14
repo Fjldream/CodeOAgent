@@ -32,7 +32,9 @@ function validate(record) {
   const answer = record.answer;
   check(record.kind === 'round' && (record.topicId === 'initial' || validId(record.topicId)) &&
     string(record.question, 100000) && record.question.trim() && answer?.role === 'assistant' &&
-    ['active', 'completed', 'failed', 'interrupted'].includes(answer.status) &&
+    // modified by jinlong.feng at 2026-12-11 智能客户端会话确认面板
+    ['active','waiting','completed','failed','interrupted'].includes(answer.status) &&
+    // end
     string(answer.text, 2000000) && typeof answer.created === 'string' && Number.isFinite(Date.parse(answer.created)) &&
     (answer.status === 'active' || Number.isFinite(answer.completedAt)) &&
     (!answer.file || string(answer.file, 500)) &&

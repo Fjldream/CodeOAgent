@@ -40,6 +40,17 @@ useRefreshToken();
 const { setLeftRowSelect, getLeftMenu, handleToggle } = mainLeftMenusStore;
 const isCollapse = ref(false);
 const asideWidth = ref('220');
+// modified by jinlong.feng at 2026-12-11 智能客户端预览与版本工作台
+let previousSidebar;
+watch(()=>route.name==='client-ai-workbench' && Boolean(route.query.project), inStudio=>{
+  if(inStudio){
+    previousSidebar={collapsed:isCollapse.value,width:asideWidth.value};
+    isCollapse.value=true;asideWidth.value='66';
+  }else if(previousSidebar){
+    isCollapse.value=previousSidebar.collapsed;asideWidth.value=previousSidebar.width;previousSidebar=undefined;
+  }
+},{immediate:true});
+// end
 const isShow = ref(false);
 const defaultExpandKeys = ref([]);
 const selectNode = ref();

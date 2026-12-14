@@ -103,7 +103,32 @@ test('同工程两账号隔离；撤权后隐藏历史、证据、流和提议',
   assert.equal((await call('A', 'chats/' + a.chatId + '/alarm-finish', {ticket:'expired'})).status, 404);
   // end
   assert.equal((await call('B', 'runs/' + arun + '/events')).status, 404);
+  // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+  const defer = (user: string, chatId: string, runId: string) =>
+    call(user, 'chats/' + chatId + '/defer-review', {runId});
+  assert.equal((await defer('B', a.chatId, arun)).status, 404);
+  assert.equal((await defer('A', b.chatId, arun)).status, 404);
+  assert.equal((await defer('A', a.chatId, '')).status, 400);
+  assert.deepEqual(await (await defer('A', a.chatId, arun)).json(), {runId:arun, reviewState:'deferred'});
+  // end
+  // modified by jinlong.feng at 2026-12-13 对话与预览交互优化
+  const search = async (who:string,query:string,pendingOnly=false) => {
+    const res = await call(who,'history-search',{query,pendingOnly});
+    assert.equal(res.status,200);
+    return (await res.json()).results;
+  };
+  const counts = async (who:string) => (await (await call(who,'workspace')).json()).plans.flatMap((p:any) => p.chats.map((c:any) => c.pendingReviews||0));
+  assert.deepEqual(await counts('A'),[1]);
+  assert.deepEqual(await counts('B'),[0]);
+  assert.equal((await search('A','配置'))[0].runId,arun);
+  assert.equal((await search('A','',true))[0].runId,arun);
+  assert.equal((await search('B','',true)).length,0);
+  assert.notEqual((await search('B','配置'))[0].runId,arun);
+  // end
   const before = await (await call('A', 'chats/' + a.chatId)).json();
+  // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+  assert.equal(before.turns[0].reviewState, 'deferred');
+  // end
   assert.equal(before.turns[0].evidence.layer, 'saved');
   // modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤
   const turn = before.turns[0];
@@ -143,7 +168,16 @@ test('同工程两账号隔离；撤权后隐藏历史、证据、流和提议',
   assert.match(resumed, /"status":"interrupted"/);
   assert.doesNotMatch(resumed, /"type":"status"/);
   revoked = true;
+  // modified by jinlong.feng at 2026-12-13 对话与预览交互优化
+  assert.deepEqual(await counts('A'),[0]);
+  assert.equal((await search('A','',true)).length,0);
+  assert.equal((await search('A','配置')).length,0);
+  // end
   const after = await (await call('A', 'chats/' + a.chatId)).json();
+  // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+  assert.equal(after.turns[0].reviewState, undefined);
+  assert.equal((await defer('A', a.chatId, arun)).status, 404);
+  // end
   assert.equal(after.turns[0].status, 'hidden');
   assert.equal(after.turns[0].evidence, undefined);
   assert.equal(after.turns[0].question, undefined);

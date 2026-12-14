@@ -4,6 +4,9 @@ import type {Context} from './shared.ts';
 // modified by jinlong.feng at 2026-11-26 接口问答按项取证
 import { guideModules, readGuideTopic, interfaceInstruction, type GuideTopic } from './skills.ts';
 // end
+// modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+import { smartClientGuideInstruction } from './smart-client-guide.ts';
+// end
 type NamedProject = {kind:'calculation'|'alarm'|'collection'|'datasource'|'client'; name:string};
 // end
 
@@ -95,6 +98,16 @@ export type TurnDecision = {description?:string; taskReference?:string; sourceFi
 import {readScriptDelivery,scriptDeliveryInstruction,type ScriptDelivery} from './script-delivery.ts';
 export const deliveryInstruction = scriptDeliveryInstruction+
 // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+  smartClientGuideInstruction+
+  '智能客户端追问报警词条、报警阈值或恢复规则用 alarm-rule，绑定来源需唯一。点名按当前用户明确指定的报警词条确定，不把工程变量别名当作报警词条。'+
+  '智能客户端的全部工程变量、总数、哪些静态未见引用选 variables，不局限于当前文件。追问单点时沿用明确的工程、文件与点名，不得把静态未发现引用判成可删除。若同时问单点和全案，按范围分别查询。'+
+  // end
+  // modified by jinlong.feng at 2026-12-12 计算脚本读写追踪与运行核对
+  '当前入口为 smart-client 时，问实际页面、选区的变量、数据源、点、哪个计算脚本读了哪些点、结果写到哪里或报警来源，属于 saved-config，usesSelection=true，省略通用 guide。问发布、目标 App 装载版本、当前取数、计算输入输出实测或生效情况属于 runtime。要求同时查绑定和运行时分列两项，普通用法保持 concept。'+
+  // end
+  // end
   // modified by jinlong.feng at 2026-11-26 接口问答按项取证
   interfaceInstruction+
   // end

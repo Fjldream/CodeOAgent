@@ -9,9 +9,17 @@ export function useReferencePicture(api) {
   onBeforeUnmount(() => { active = false; viewSequence++; });
   async function add(files) {
     if (busy.value || !files.length) return;
-    if (files.length !== 1) { ElMessage.warning('每轮可添加一张整页参考图。'); return; }
+    // modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+    if (files.length !== 1) { ElMessage.warning('每轮可添加一张图片。'); return; }
+    // end
     busy.value = true;
-    try { const image = await prepareReference(files[0]); if (active) picture.value = image; }
+    // modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+    try {
+      const original = files[0];
+      const image = await prepareReference(original);
+      if (active) picture.value = {...image,original};
+    }
+    // end
     catch (error) { if (active) ElMessage.error(error.message); }
     finally { busy.value = false; }
   }

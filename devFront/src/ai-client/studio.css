@@ -262,10 +262,23 @@ footer span {
 .studio.ai-mode {
   --studio-inset: clamp(8px, .6vw, 12px);
   --chat-inset: clamp(15px, 1.25vw, 24px);
-  --inspector-top: 50px;
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 */
+  --inspector-top: 52px;
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  --studio-control-height: 35px;
+  /* end */
+  --studio-control-radius: 6px;
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  --studio-icon-size: 20px;
+  /* end */
+  --studio-blue: #074de3;
+  --control-border: #d1dbea;
+  /* end */
   background: transparent;
   color: #202834;
-  font-family: var(--theme-font-family), -apple-system, "PingFang SC", sans-serif;
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  font-family: var(--theme-font-family, -apple-system), BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  /* end */
 }
 /* end */
 .ai-mode .project,.ai-mode .toolbar {min-height:47px}.ai-mode .brand-kf {flex:none;color:#2965db;font-style:italic;letter-spacing:-1px;font-size:19px}
@@ -279,7 +292,9 @@ footer span {
 .locate-options{position:absolute;top:50px;right:12px;z-index:4;background:white;border:1px solid #dbe0e8;border-radius:7px;box-shadow:0 4px 16px #25334522;padding:8px;max-height:55%;overflow:auto;display:grid;gap:5px}
 .locate-options button{background:#f4f6fa;border:0;padding:6px 10px;cursor:pointer;text-align:left}
 @media(prefers-reduced-motion:no-preference){
-.inspector-enter-active,.inspector-leave-active{transition:transform 180ms cubic-bezier(.2,.75,.3,1),opacity 140ms}
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 */
+.inspector-enter-active,.inspector-leave-active{transition:transform 220ms cubic-bezier(.2,.75,.3,1),opacity 150ms}
+/* end */
 .inspector-enter-from,.inspector-leave-to{transform:translateX(36px);opacity:0}
 }
 @container(max-width:1050px){.ai-mode .preview-actions :deep(.el-icon){display:none}.ai-mode .studio-modes :deep(.el-radio-button__inner){padding:6px}}
@@ -347,7 +362,9 @@ footer span {
 .ai-mode .panes h3 {
   flex: none; flex-wrap: nowrap; gap: 12px; height: var(--inspector-top); padding-inline: var(--chat-inset);
 }
-.ai-mode .pane-title { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; font-size: 16px; font-weight: 600; }
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.ai-mode .pane-title { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; font-size: 17px; font-weight: 600; }
+/* end */
 .ai-mode .pane-title svg { width: 17px; height: 17px; color: #344359; }
 .ai-mode .preview { container: studio-preview / inline-size; }
 .ai-mode .preview h3 { padding-inline: 16px; }
@@ -359,17 +376,64 @@ footer span {
 }
 .ai-mode .preview h3 :deep(.el-radio-button:first-child .el-radio-button__inner) { border-radius: 6px 0 0 6px; }
 .ai-mode .preview h3 :deep(.el-radio-button:last-child .el-radio-button__inner) { border-radius: 0 6px 6px 0; }
-.ai-mode .preview h3 :deep(.el-radio-button.is-active .el-radio-button__original-radio + .el-radio-button__inner) {
-  background: var(--studio-blue); color: white; border-color: var(--studio-blue); box-shadow: none;
+/* modified by jinlong.feng at 2026-12-12 预览工具栏与工程版本状态 */
+.studio .preview > h3 :deep(.el-radio-button.is-active .el-radio-button__original-radio + .el-radio-button__inner),
+.studio .preview-actions .el-button[aria-pressed="true"] {
+  background:#eaf1ff; color:#204f9d; border-color:#abc2ea; box-shadow:none;
 }
+.studio .preview > h3 :deep(.el-radio-button.is-focus .el-radio-button__inner) {
+  outline:2px solid #3975cf; outline-offset:-2px;
+}
+.studio .preview-actions .el-button[aria-pressed="true"]:enabled:hover {
+  background:#dfeaff; border-color:#93b1e3;
+}
+.studio .preview > h3 .live-source :deep(.el-radio-button__inner) { display:inline-flex; align-items:center; gap:6px; }
+.live-control-state, .live-control-action { display:inline-flex; flex:none; align-items:center; }
+.live-control-action:not(:has(button)) { display:none; }
+/* end */
 .ai-mode .preview-size { width: 30px; height: 30px; border-radius: var(--studio-control-radius); }
-.ai-mode .viewport { margin: 4px 8px 8px; border-radius: 7px; }
-.ai-mode .locate-options { top: calc(var(--inspector-top) + 4px); }
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 */
+.ai-mode .preview[data-device="tablet"] { --canvas-width: 768px; }
+.ai-mode .preview[data-device="phone"] { --canvas-width: 390px; }
+.ai-mode .preview:not([data-device="desktop"]) { background: #f4f6fa; }
+.ai-mode .preview > :is(.viewport, .live-snapshot),
+.ai-mode .preview :deep(.login-preview iframe) {
+  align-self: center;
+  width: min(calc(100% - 18px), var(--canvas-width, 100%));
+  margin: 10px 9px;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 0 0 1px #2438590b;
+}
+/* end */
+/* modified by jinlong.feng at 2026-12-12 智能客户端对话改稿与预览联动 */
+.ai-mode .locate-options {
+  top: calc(var(--inspector-top) + 4px);
+  width: min(320px, calc(100% - 24px));
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  color: #26374e;
+  font-size: 14px;
+}
+.ai-mode .locate-options span { padding: 4px 8px; font-weight: 500; }
+.ai-mode .locate-options button { font: inherit; color: inherit; border-radius: 5px; }
+.ai-mode .locate-options button:hover { background: #e4eeff; color: #0745ca; }
+.ai-mode .locate-options button:focus-visible { outline: 2px solid #3776df; }
+.ai-mode .locate-options button:last-child { color: #4f627b; background: white; text-align: center; }
+/* end */
 .ai-mode .studio-chat { --blue: var(--studio-blue); }
-.ai-mode .studio-chat > .composer { margin: 8px 14px 14px; padding: 12px; border-radius: 11px; }
-.studio-chat :deep(.composer textarea) { font-size: 14px; }
-.studio-chat :deep(.composer .send) { min-width: 30px; height: 30px; }
-.studio-chat :deep(.composer .send svg) { width: var(--studio-icon-size); height: var(--studio-icon-size); }
+/* modified by jinlong.feng at 2026-12-12 对话界面细节统一 */
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 */
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.ai-mode .studio-chat > .composer { --composer-min-height: 46px; margin: 8px 10px 11px 12px; }
+/* end */
+.ai-mode .studio-chat > .composer:has(.selection-chip) { --composer-min-height: 36px; }
+/* end */
+@container composer (max-width: 345px) {
+  .picture-upload { width: 30px; padding: 0; }
+  .picture-upload span { display: none; }
+}
+/* end */
 .ai-mode :is(.new-topic, .commands button, .preview-actions button, .preview-size):focus-visible {
   outline: 2px solid #367af3; outline-offset: 2px;
 }
@@ -427,6 +491,13 @@ footer span {
 .coding .preview h3 :deep(.preview-grip) { flex:1; }
 .coding .preview-size { margin:0; }
 .coding .preview-size > svg { width:15px; height:15px; }
+/* modified by jinlong.feng at 2026-12-12 预览工具栏与工程版本状态 */
+.coding > .preview { container:studio-preview / inline-size; }
+@container studio-preview (max-width:550px) {
+  .studio .preview > h3 { flex-wrap:wrap; height:auto; min-height:40px; padding-block:5px; row-gap:4px; }
+  .studio .preview > h3 :deep(.el-radio-group) { margin-inline:0; }
+}
+/* end */
 .coding .ide-preview-footer { flex:none; justify-content:flex-start; gap:10px; margin:0; padding:6px 12px; border-top:1px solid #dce3ed; border-radius:0; background:#fafbfd; font-size:12px; }
 .ide-preview-footer .footer-build { border:0; background:transparent; padding:2px 4px; color:#2454ae; font:inherit; cursor:pointer; }
 .build-state { color:#885312; font-size:12px; white-space:nowrap; }
@@ -439,4 +510,402 @@ footer span {
   .coding > .preview:popover-open { --preview-gutter-x:8px; --preview-gutter-y:12px; }
   .coding > .preview > h3 { padding-inline:6px; gap:2px; }
 }
+/* end */
+/* modified by jinlong.feng at 2026-12-11 智能客户端预览与版本工作台 */
+.studio {grid-template-rows:auto auto auto minmax(0,1fr)}
+.workspace-status {grid-column:1/-1;grid-row:3;display:flex;justify-content:space-between;align-items:center;gap:12px;
+  min-height:34px;padding:3px 14px;background:#f7f9fc;border-block:1px solid #dee5ef;box-sizing:border-box}
+.studio .panes {grid-row:4}
+.compact-panes {display:none}
+.preview-version-hint {padding:5px 12px;background:#fff8e9;color:#79501a;font-size:12px}
+.draft-save {min-width:82px}
+@container (max-width:780px){
+  .compact-panes{display:inline-flex;flex:none;border:1px solid #cbd6e5;border-radius:5px;overflow:hidden}
+  .compact-panes button{border:0;background:white;color:#53627b;font-size:12px;padding:5px 9px;cursor:pointer}
+  .compact-panes button[aria-pressed=true]{background:#e7eeff;color:#124abd;font-weight:600}
+  .workspace-status{padding:4px 7px;gap:6px}
+  .studio .panes:not(.coding){display:flex;flex-direction:column}
+  .panes:not(.coding) > :is(.preview,.studio-chat){flex:1;min-height:0}
+  .panes:not(.coding) > .chat-divider,.panes[data-pane=preview]:not(.coding) > .studio-chat,
+  .panes[data-pane=chat]:not(.coding) > .preview:not(:popover-open){display:none}
+}
+@container (max-width:780px){
+  .studio .toolbar{flex-wrap:wrap;justify-content:flex-end;padding-block:4px;row-gap:4px;overflow:visible}
+  .studio .toolbar .commands{flex-wrap:wrap;justify-content:flex-end;min-width:0;flex-shrink:1}
+  .studio .toolbar :deep(.el-button){padding-inline:8px}
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-11 智能客户端会话确认面板 */
+.studio-chat > .waiting-composer { flex:none; margin:5px 14px; padding:7px 12px; color:var(--el-text-color-secondary); font-size:12px; background:var(--el-fill-color-light); border-radius:6px; }
+/* end */
+
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 */
+.studio.ai-mode {
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  padding-top: 0;
+  padding-inline: 6px;
+  /* end */
+  grid-template-columns: fit-content(29%) auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(58px, auto) auto auto auto minmax(0, 1fr);
+  color: #172338;
+}
+.ai-mode .toolbar { display: contents; }
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.ai-mode .project { grid-area: 1 / 1; padding: 0 28px 0 8px; gap: 10px; }
+.ai-mode .studio-modes { grid-area: 1 / 2; align-self: center; flex-wrap: nowrap; }
+.ai-mode .studio-modes :deep(.el-radio-button__inner) {
+  height: 28px;
+  padding: 0 14px;
+  font-size: 15px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+.ai-mode .commands { grid-area: 1 / 4; gap: 10px; padding-right: 10px; }
+.ai-mode .commands .el-button { font-weight: 600; font-size: 15px; padding-inline: 15px; }
+.ai-mode .commands .el-button--primary { background: var(--studio-blue); padding-inline: 19px; }
+/* end */
+.ai-mode .workspace-status {
+  grid-area: 1 / 3;
+  min-width: 0;
+  justify-content: flex-end;
+  padding: 0 18px 0 6px;
+  border: 0;
+  background: transparent;
+}
+.ai-mode .notice { grid-row: 2; }
+.studio.ai-mode .panes { grid-row: 5; margin-top: 3px; border-color: #d6dfeb; border-radius: 12px; }
+.ai-mode .studio-chat h3 { padding-right: 10px; }
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.ai-mode .studio-chat .new-topic { padding: 0 12px; gap: 7px; font-size: 15px; font-weight: 600; }
+/* end */
+.ai-mode .studio-chat .new-topic:disabled { opacity: .65; }
+.ai-mode .composer-add {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 31px;
+  padding: 0;
+  border: 1px solid #e0e6ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #26374e;
+  cursor: pointer;
+}
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.composer-add svg { width: 20px; height: 20px; }
+/* end */
+.composer-add:enabled:hover { background: #f2f6fc; }
+.composer-add:disabled { opacity: .58; cursor: default; }
+.ai-mode .selection-chip {
+  padding: 3px 3px 3px 8px;
+  border: 1px solid #bbd1ff;
+  border-radius: 7px;
+  background: #eff5ff;
+  gap: 7px;
+  font-size: 14px;
+  color: #173461;
+}
+.selection-chip .studio-icon { color: #1150d1; }
+.selection-chip .selection-name { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.selection-chip .selection-file { flex: none; max-width: 54%; color: inherit; }
+.selection-chip .selection-clear { display: grid; place-items: center; padding: 0; border-radius: 4px; }
+.selection-clear svg { width: 15px; height: 15px; }
+.selection-chip .selection-clear:hover { background: #dceaff; }
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.ai-mode .preview h3 {
+  gap: 8px;
+  padding-inline: 12px;
+  color: #18273d;
+  font-weight: 500;
+  --mode-inset: 17px;
+  background: #fff;
+}
+/* end */
+.page-choice, .preview-devices, .preview-devices button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.page-choice {
+  position: relative;
+  height: 34px;
+  gap: 8px;
+  padding-inline: 8px;
+  margin-right: 10px;
+  font-size: 15px;
+  white-space: nowrap;
+  border-radius: 6px;
+}
+.page-choice select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.page-choice svg:last-of-type:not(:first-child) { width: 13px; height: 13px; }
+.page-choice:has(select):hover, .preview-devices button:hover { background: #f2f5fa; }
+.page-choice:focus-within, .preview-devices button:focus-visible, .composer-add:focus-visible {
+  outline: 2px solid #3776df;
+  outline-offset: 1px;
+}
+.ai-mode .preview > h3 :deep(.el-radio-group) {
+  box-sizing: border-box;
+  padding: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: white;
+}
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.ai-mode .preview > h3 :deep(.el-radio-button .el-radio-button__inner) {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--mode-inset);
+  color: #34425a;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+}
+.ai-mode .preview > h3 :deep(.el-radio-button.is-active .el-radio-button__original-radio + .el-radio-button__inner) {
+  border-radius: 4px;
+  background: #e3ecff;
+  color: #103da5;
+  box-shadow: none;
+}
+.ai-mode .preview > h3 .live-source.is-active :deep(.el-radio-button__original-radio + .el-radio-button__inner) {
+  background: transparent;
+  padding-inline: 0;
+}
+.ai-mode .live-source.is-active .preview-mode-label {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding-inline: var(--mode-inset);
+  border-radius: 4px;
+  background: #e3ecff;
+}
+.ai-mode .live-source.is-active .live-control-state { padding-right: min(12px, var(--mode-inset)); }
+.ai-mode .preview > h3 :deep(.el-radio-button__inner:hover) { color: #104ac3; }
+.ai-mode .preview > h3 :deep(.el-radio-button__original-radio:focus-visible + .el-radio-button__inner) {
+  outline: 2px solid #3776df;
+  outline-offset: 1px;
+}
+.ai-mode .preview > h3 :deep(.connection-state) { font-size: 14px; }
+.ai-mode .preview > h3 :deep(.connection-ready) { color: #087d53; }
+.ai-mode .preview > h3 :deep(.connection-ready::before) { width: 10px; height: 10px; background: #13ac71; }
+/* end */
+.ai-mode .preview-devices { margin-left: auto; gap: 2px; }
+.preview-devices button {
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  width: 48px;
+  /* end */
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #34455d;
+  background: transparent;
+  cursor: pointer;
+}
+.preview-devices button[aria-pressed="true"] { color: #0c46c9; background: #e4eeff; border-color: #bdd4ff; }
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.ai-mode .preview-devices svg, .ai-mode .page-choice .studio-icon { width: 22px; height: 22px; stroke-width: 1.65; }
+.ai-mode .preview-actions { margin: 0; align-items: center; gap: 4px; }
+.ai-mode .preview-actions::before, .ai-mode .preview-actions::after,
+.ai-mode .preview-actions .action-separator {
+  content: "";
+  display: block;
+  width: 1px;
+  height: 24px;
+  background: #d8e1ed;
+}
+.ai-mode .preview-actions .el-button { padding: 0 12px; border-color: transparent; font-size: 15px; font-weight: 500; }
+.ai-mode .preview-actions .el-button[aria-expanded] { white-space: nowrap; width: auto; }
+/* end */
+.ai-mode .preview-actions .el-button.has-selection,
+.ai-mode .preview-actions .el-button[aria-pressed="true"] { color: #0745ca; background: #e4eeff; }
+.ai-mode .preview-actions .el-button.is-disabled { color: #7e8da4; }
+.ai-mode .preview-size { width: 36px; height: 34px; }
+@container (max-width: 1150px) {
+  .ai-mode .workspace-status { grid-area: 3 / 1 / 4 / -1; justify-content: space-between; padding: 0 5px; }
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  .ai-mode .commands { gap: 6px; padding: 0; }
+  .ai-mode .project { padding-right: 12px; }
+  /* end */
+  .ai-mode .commands .el-button { padding-inline: 9px; }
+}
+@container (max-width: 780px) {
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  .ai-mode .project { grid-column: 1 / 4; padding: 0 6px; min-height: 36px; }
+  .ai-mode .studio-modes :deep(.el-radio-button__inner) { padding-inline: 8px; font-size: 14px; }
+  /* end */
+  .ai-mode .studio-modes { grid-area: 1 / 4; justify-self: end; }
+  .ai-mode .commands { grid-area: 2 / 1 / 3 / -1; }
+  .ai-mode .notice { grid-row: 4; }
+  .ai-mode .panes { grid-row: 5; }
+  .ai-mode .workspace-status { gap: 4px; }
+  .ai-mode .workspace-status .versions { flex: 1; }
+  .ai-mode .toolbar .commands { justify-content: flex-start; }
+  .ai-mode .project :is(.crumb,b) { font-size: 14px; }
+  .ai-mode .project .brand-kf { display: none; }
+}
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+@container studio-preview (max-width: 960px) {
+  .ai-mode .preview h3 { padding-inline: 8px; gap: 4px; --mode-inset: 9px; }
+  .page-choice { margin: 0; gap: 5px; font-size: 14px; }
+  .preview-devices button { width: 34px; }
+  .ai-mode .preview-actions .el-button { padding-inline: 6px; font-size: 14px; }
+  .ai-mode .preview > h3 :deep(.el-radio-button .el-radio-button__inner) { font-size: 14px; }
+}
+/* end */
+@container studio-preview (max-width: 790px) {
+  .ai-mode .preview-actions .action-label, .ai-mode .preview-project { display: none; }
+  .ai-mode .preview-actions .el-button { width: auto; min-width: 30px; padding-inline: 4px; }
+  .ai-mode .preview-actions :deep(.el-icon) { display: inline-flex; }
+  .ai-mode .preview-actions :deep(.el-icon + span) { margin: 0; }
+}
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+@container studio-preview (max-width: 655px) {
+  .page-choice span { display: none; }
+  .page-choice { padding: 0 3px; }
+  .ai-mode .preview > h3 { flex-wrap: wrap; height: auto; --mode-inset: 6px; row-gap: 3px; padding: 6px; }
+  .ai-mode .preview-actions .action-separator,
+  .ai-mode .preview-actions::before, .ai-mode .preview-actions::after { display: none; }
+  .preview-devices button { width: 30px; }
+  .ai-mode .preview > h3 :deep(.el-radio-button .el-radio-button__inner) { font-size: 13px; }
+}
+/* end */
+@container studio-preview (max-width: 510px) {
+  .ai-mode .preview h3 { justify-content: flex-start; }
+  .ai-mode .preview-devices { margin: 0; }
+  .ai-mode .preview-actions { margin-left: auto; }
+  .ai-mode .preview-size { margin-left: auto; }
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 */
+.studio.ai-mode { container-name: studio-header; }
+.ai-mode .workspace-status { min-width: 0; }
+.ai-mode .project { min-width: 0; }
+.ai-mode .project b:last-child { min-width: 0; }
+.ai-mode .toolbar .commands { flex-wrap: nowrap; }
+.ai-mode .selection-actions {
+  display:flex; align-items:center; gap:4px; flex-wrap:wrap; margin:-1px 0 6px;
+}
+.selection-actions button {
+  border:none; background:transparent; border-radius:5px; padding:4px 6px;
+  font:inherit; font-size:13px; color:#44618a; cursor:pointer;
+}
+.selection-actions button:hover { color:#104ebc; background:#eaf1fc; }
+.selection-actions button:focus-visible { outline:2px solid #2967ce; }
+.preview-version-hint {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:4px; line-height:1.5; padding:6px 12px; color:#86500f; background:#fff6e5;
+}
+.preview-version-hint .el-button { font-size:13px; margin:0; }
+.panes:has(.chat-divider[data-dragging=true]) { cursor:col-resize; user-select:none; -webkit-user-select:none; }
+.ai-mode :deep(.history), .ai-mode :deep(.code-scroll), .ai-mode :deep(.pack-items) {
+  scrollbar-width:thin; scrollbar-color:#bac7d66b transparent;
+}
+.ai-mode :deep(.history:hover), .ai-mode :deep(.code-scroll:hover),
+.ai-mode :deep(.history:focus-within), .ai-mode :deep(.pack-items:hover) {
+  scrollbar-color:#98a9be transparent;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .ai-mode :is(.preview-devices button, .selection-actions button, .preview-size, .compact-panes button,
+    .project button,.page-choice,.new-topic,.selection-clear,.composer-add), .ai-mode :deep(.starters button),
+  .ai-mode :deep(.commands button), .ai-mode :deep(.preview-actions button) {
+    transition:color 120ms, background-color 120ms, border-color 120ms, transform 90ms ease-out;
+  }
+  .ai-mode :is(.preview-devices button, .preview-size, .new-topic,.composer-add):active:enabled,
+  .ai-mode :deep(.starters button:active:enabled), .ai-mode :deep(.commands button:active:enabled),
+  .ai-mode :deep(.preview-actions button:active:enabled) { transform:scale(.98); }
+}
+@container studio-header (max-width: 1360px) {
+  .ai-mode .project { padding-inline:5px 10px; gap:6px; }
+  .ai-mode .workspace-status { padding-inline:4px 8px; }
+  .ai-mode .commands { gap:6px; padding-right:4px; }
+  .ai-mode .commands .el-button { padding-inline:10px; font-size:14px; }
+}
+@container studio-header (max-width: 1150px) {
+  .ai-mode .workspace-status { padding-inline:5px; }
+}
+@container studio-header (max-width: 780px) {
+  .ai-mode .toolbar .commands { padding-inline:4px; justify-content:flex-start; }
+  .ai-mode .project { padding:0 4px; }
+  .ai-mode .toolbar .commands .el-button--primary { margin-left:auto; }
+}
+@container studio-header (max-width: 620px) {
+  .ai-mode .project b:last-child { display:block; }
+  .ai-mode .project .crumb { font-size:0; width:26px; padding-inline:0; }
+  .ai-mode .project .crumb::after { content:'‹'; font-size:25px; line-height:24px; }
+  .ai-mode .toolbar .project-pack :deep(.pack-items > button) {
+    justify-content:flex-start; padding-inline:12px; width:100%; border-color:transparent; background:transparent;
+  }
+  .ai-mode .toolbar .project-pack :deep(.pack-items > button:hover) { background:#f0f5ff; }
+  .ai-mode .commands .draft-save { min-width:0; }
+  .ai-mode .studio-modes :deep(.el-radio-button__inner) { font-size:13px; padding-inline:6px; }
+}
+@container studio-header (max-width: 455px) {
+  .ai-mode .project > span { display:none; }
+  .ai-mode .compact-panes button { padding-inline:6px; }
+  .ai-mode .workspace-status { padding-inline:2px; }
+}
+@container studio-preview (max-width: 635px) {
+  .ai-mode .preview > h3 { flex-wrap:nowrap; gap:4px; min-height:46px; padding-inline:6px; }
+  .ai-mode .preview .preview-size { margin-left:0; flex:none; }
+  .ai-mode .preview .preview-devices { justify-content:space-around; margin:0; width:100%; }
+  .ai-mode .preview-devices button { width:46px; }
+  .ai-mode .preview .preview-actions {
+    display:grid; width:100%; align-items:stretch; gap:2px; margin:2px 0 0;
+    padding-top:4px; border-top:1px solid #e5ebf3;
+  }
+  .ai-mode .preview .preview-actions .el-button {
+    width:100%; justify-content:flex-start; border-color:transparent; gap:4px; padding-inline:10px;
+  }
+  .ai-mode .preview .preview-actions .action-label { display:inline; }
+  .ai-mode .preview .preview-actions :deep(.el-button > span) { display:inline-flex; align-items:center; gap:6px; }
+}
+@container studio-preview (max-width: 395px) {
+  .ai-mode .preview > h3 { gap:2px; padding-inline:3px; --mode-inset:4px; }
+  .ai-mode .preview .page-choice { padding:0; width:25px; gap:0; }
+  .ai-mode .preview .page-choice :is(svg:last-of-type:not(:first-child)) { display:none; }
+  .ai-mode .preview > h3 :deep(.el-radio-button__inner), .ai-mode .preview > h3 :deep(.connection-state) { font-size:12px; }
+  .ai-mode .preview .live-source.is-active .live-control-state { padding-right:1px; }
+  .ai-mode .preview > h3 :deep(.live-source .el-radio-button__inner) { gap:3px; }
+  .ai-mode .preview > h3 :deep(.connection-state > span) { gap:2px; }
+  .ai-mode .preview > h3 :deep(.connection-state > span::before) { width:6px; height:6px; }
+}
+@container studio-preview (max-width: 310px) {
+  .ai-mode .preview .preview-mode-long { display:none; }
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆 */
+.ai-mode .studio-chat .memory-trigger { margin-left:auto; }
+.ai-mode .studio-chat .memory-trigger + .new-topic { margin-left:8px; }
+.ai-mode .studio-chat .remember-turn {
+  align-self:center; display:grid; place-items:center; width:28px; height:28px; flex:none;
+  padding:0; background:transparent; color:#77869e; border:0; border-radius:6px; cursor:pointer;
+}
+.ai-mode .remember-turn:hover, .ai-mode .remember-turn:focus-visible { color:#164ad6; background:#edf3ff; }
+@media (hover:hover) {
+  .ai-mode :deep(.question-row:not(:hover):not(:focus-within)) .remember-turn { opacity:0; }
+}
+@container (max-width:420px) {
+  .ai-mode .studio-chat .memory-trigger, .ai-mode .studio-chat .memory-trigger + .new-topic {
+    font-size:13px; padding:0 6px; gap:4px;
+  }
+}
+/* end */
+
+/* modified by jinlong.feng at 2026-12-13 对话与预览交互优化 */
+/* Reflow the active composer when the single-pane layout returns to split view. */
+@container studio-header (max-width:780px) {
+  .ai-mode .studio-chat > .composer { display:flex; flex-direction:column; }
+}
+/* Keep actions in the composer when the preview is hidden or its selection is out of view. */
+.ai-mode .panes:has(.selection-tools[data-visible]) .selection-actions { display:none; }
 /* end */

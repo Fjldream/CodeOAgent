@@ -259,6 +259,9 @@ export function sameSelection(left: Context, right: Context) {
     left.control === right.control &&
     left.group === right.group &&
     left.dirty === right.dirty &&
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    (left.kind !== 'smart-client' || JSON.stringify(left.smartClient) === JSON.stringify(right.smartClient)) &&
+    // end
     (!left.dirty || !!left.editor) &&
     JSON.stringify(left.cell) === JSON.stringify(right.cell) &&
     JSON.stringify(left.sceneView) === JSON.stringify(right.sceneView) &&

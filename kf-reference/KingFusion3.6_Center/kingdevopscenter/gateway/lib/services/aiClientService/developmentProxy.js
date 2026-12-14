@@ -16,7 +16,9 @@ module.exports = function createDevelopmentProxy(port) {
     }, reply => {
       res.statusCode = reply.statusCode;
       for (const name of ['content-type', 'content-length', 'content-encoding', 'cache-control',
-        'content-security-policy', 'x-content-type-options', 'x-accel-buffering', 'location']) {
+        // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+        'content-security-policy', 'x-content-type-options', 'x-accel-buffering', 'x-kf-edit-task', 'location']) {
+        // end
         if (reply.headers[name] !== undefined) res.setHeader(name, reply.headers[name]);
       }
       res.flushHeaders();

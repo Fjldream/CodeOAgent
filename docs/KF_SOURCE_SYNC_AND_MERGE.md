@@ -3,6 +3,10 @@
 
 每次推送从 [Fjldream/CodeOAgent 的 main 分支](https://github.com/Fjldream/CodeOAgent/tree/main) 起步。开发助手和智能客户端保留独立源码目录，开发系统和运维中心保留完整前端工程，KF 接入文件按 Center 或 Node 原始层级入库。收集范围先放宽到整条调用链，再逐项核对差异。入口调用的共享模块、配套资源、构建入口和回归样例都属于同批交付。
 
+<!-- modified by jinlong.feng at 2026-12-12 开发助手上线准备 -->
+助手试点构建与冷备工具位于 `dev/agent/ops/`。按[试点运行手册](KF_ASSISTANT_PILOT_OPERATIONS.md)核对 `devFront`、工作台、站点扩展、智能客户端模板及编译依赖。现场配置、发布目录与备份不进源码库。
+<!-- end -->
+
 ## 服务和文件从哪里取
 
 | 维护对象 | 源码范围 | 最容易遗漏的文件 |
@@ -46,6 +50,45 @@
 | `KingFusion3.6_Node/kingopsproxy/exe/kingopsagent/exe/` | 节点收令、下载、校验、切换和进程启停。重点看 `lib/main_server.js`、`lib/services/commands/`、`deploy/aiClient.js`、`common/public.js` 和代理内的 `projectClient/common/projectUtil.js`。后三处均在 `lib/services/` 下。 |
 | `KingFusion3.6_Center/kingexedb/kingdbconnector/exe/` 和 `KingFusion3.6_Node/kingexedb/kingdbconnector/exe/` | 成对核对 `lib/routers/api/v1/datasource_router_config.js`、`lib/controllers/controller_database.js`、`lib/services/public-read-table.js` 和 `gateway-reader.mjs`。对应的独立服务源码还包括 `dev/ai-client/connector/public-read-table.cjs`。 |
 | 其他 KF 原生宿主 | 沿开发助手工具、网关路由和测试实际引用继续查 `kingclient`、`kingcalculation`、`kingioserver`、`kingalarm`、`kingdbmanager`、`kingoauth` 或文件服务。先确认属于开发态、Center 自带运行态还是 Node 运行态，再纳入实际新增、修改或删除的文件。 |
+
+<!-- modified by jinlong.feng at 2026-12-12 计算执行回执与原生工程改造 -->
+### 计算执行回执
+
+Center 和 Node 下分别合并以下源码，保留服务原目录与现场日志通道差异。
+
+| 目录 | 文件 |
+| --- | --- |
+| `KingFusion3.6_Center/kingexedb/kingcalculation/exe/lib/service/globalScriptMng/` | `scriptGuard.js`、`executionReceipt.js` |
+| `KingFusion3.6_Node/kingexedb/kingcalculation/exe/lib/service/globalScriptMng/` | `scriptGuard.js`、`executionReceipt.js` |
+
+先核对目标宿主的脚本入口、异步回调和现有日志实现，再合并调用与记录模块。同步核对 `dev/agent/src/calc-executions.ts`、`script-execution.ts`、原生页与智能客户端的追溯入口和对应测试。脱敏快照只用于比对。按 [试点运维手册](KF_ASSISTANT_PILOT_OPERATIONS.md) 逐 App 启用。实例目录、执行记录与备份留在现场。
+<!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-13 旧版数采点表兼容性核验 -->
+### 旧版数采变量编辑
+
+同时核对 `devFront/src/api/allRequest/collectionAPI.js` 和 `KingFusion3.6_Center/kingdevopscenter/kingioserver/exe/Routes/` 下的 `ProjectVarManage.js`、`RestfulManage.js`。开发服务要保留目标版本的设备缓存、分组与导入分支。合并时核对单点与批量路径，保留已有点标识和原有扩展属性。先更新数采开发服务，再切换试点前端，现场差异和验证见[兼容性记录](audits/旧版数采点表兼容性核验-20261213.md)。
+<!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-13 旧工程长测与验收归档 -->
+### Linux 数采连接器与原生入口
+
+分别检查 `KingFusion3.6_Center/` 和 `KingFusion3.6_Node/` 下的以下相对路径，按部署目标保留完整目录。
+
+- `kingexedb/kingdbconnector/exe/lib/daos/dao_uads_ioserver.js` 涉及 Linux 实时读取的超时与单次重试。核对读写分支与两个宿主的回归。
+- `kingexedb/kingclient/exe/public/extension/KingPortal_entrance.js` 各版本资源清单可能不同。试点现场移除了无对应文件的 `kmui_elementui_timepicker.js` 引用，本机原本没有该引用。先核对实际脚本响应和文件清单，保留其他入口与日期时间控件。
+
+核对[试点现场摘要和回退范围](audits/旧工程长测与验收归档-20261213.md)。脱敏快照只用于查阅与溯源。
+<!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-14 开发助手与智能客户端源码同步 -->
+### 智能客户端改稿、登录与验收
+
+- 同步 `blank/`、`template/`、`src/login-*.mjs`、`runtime/login-fold.jpg`、工作台和两端安装脚本。默认背景是运行必需的源图片。对照新建工程的 Vue 文件、首页、布局和主题与 `src/workspace-edit.mjs` 中的出厂指纹，复验自定义样式保护。
+- 在独立目录组装助手和开发宿主。用 `node dev/ai-client/src/edit-version.mjs <开发宿主目录> <助手发布目录>/dev/ai-client` 核对两个入口的改稿版本。编译生成的解析器、编译器和 `edit-version.json` 由安装流程生成。排除 `task-meters/`、`edit-checkpoints/`、现场地址、评测报告和工程记录。
+- 两个工作台均需核对草稿恢复、工程记忆、计量、操作和数据验收。参见[客户端实施计划](../dev/ai-client/AGENT_RELEASE_PLAN.md)与[开发助手实施计划](KF_ASSISTANT_RELEASE_PLAN_20261212.md)。
+- 旧版点表和原生登录测试使用匹配版本的完整安装目录。设置 `KF_CLIENT_INSTALL_ROOT` 指向同时包含 Center、Node 的父目录，执行 `node --test scripts/kf-collect*.test.mjs scripts/kf-client-runtime-scripts.test.mjs`。点表测试默认读取本仓库两份路由快照，驱动、模板、依赖和原生登录脚本从安装目录读取。
+<!-- end -->
 
 ## 推送前怎样查全
 

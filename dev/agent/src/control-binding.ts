@@ -52,7 +52,10 @@ export async function variableChoices(
   token: string,
   context: Context,
   query: BindingQuery,
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
   depend: (c: Context) => void,
+  savedTags: readonly string[] = [],
+// end
 ) {
   const q = { projectId: context.projectId };
   const variables = clientVariableRows(await reader.call(token, '/client/getVariableList', q));
@@ -60,7 +63,10 @@ export async function variableChoices(
     (v) => v.isMap === true && (!query.variable || v.name === query.variable),
   );
   const eligible: { name: string; alias: string; tag: string; device: string }[] = [];
-  if (!mapped.length) return { eligible, limited: false };
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  const savedOnly: typeof eligible = [];
+  if (!mapped.length) return { eligible, savedOnly, limited: false };
+// end
   const aliases = list((await reader.call(token, '/client/getDataSourceList', q)).message);
   const sources = list(await reader.call(token, '/dataSource/getAllDataSource'));
   const pointTables = new Map<string, Record<string, any>[]>();
@@ -91,8 +97,18 @@ export async function variableChoices(
     const definitions = sources.filter((s) => s.name === (alias.dataSourceName || alias.appName));
     if (definitions.length !== 1) continue;
     const [source] = definitions;
-    if (!(await access('datasource', source.guid)) || !realtimeSource(source.type, source.config)) continue;
-    const projectId = source.config.engineeringId;
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    if (!(await access('datasource', source.guid))) continue;
+    const realtime = realtimeSource(source.type, source.config);
+    // Legacy KingIO directories may omit dataType. Trace an existing subscribed
+    // reference only. Do not recommend that source for a new binding.
+    const adapter = source.type === '工业数据源_网络模式' ? source.config?.newWorkDateType : source.type;
+    if (!realtime && !(source.config?.dataType === undefined && savedTags.includes(row.name) &&
+        typeof adapter === 'string' && /^KingIOServer/i.test(adapter))) continue;
+// end
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    const projectId = source.config?.engineeringId;
+// end
     if (!(await access('collection', projectId))) continue;
     if (!pointTables.has(projectId))
       pointTables.set(
@@ -107,9 +123,12 @@ export async function variableChoices(
       ![0, 2, '0', '2'].includes(points[0].accessType)
     )
       continue;
-    eligible.push({ name: row.name, alias: alias.name, tag: item.tagName, device: points[0].deviceName });
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    const destination = realtime ? eligible : savedOnly;
+    destination.push({ name: row.name, alias: alias.name, tag: item.tagName, device: points[0].deviceName });
   }
-  return { eligible, limited: mapped.length > maxRows };
+  return { eligible, savedOnly, limited: mapped.length > maxRows };
+// end
 }
 
 export async function inspectControlBinding(
@@ -205,13 +224,21 @@ export async function inspectControlBinding(
     const other = pageWrites(link.script, object.name, sink);
     return other.partial || other.writes > 0;
   });
-  const { eligible, limited } = await variableChoices(reader, token, context, query, (dep) =>
-    deps.set(dep.kind + ':' + dep.projectId, dep),
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  const { eligible, savedOnly, limited } = await variableChoices(reader, token, context, query,
+    dep => deps.set(dep.kind + ':' + dep.projectId, dep),
+    cycle?.enable && !writes.partial && !competing && writes.writes === 1 ? writes.tags : [],
   );
+// end
   for (const row of eligible)
     lines.push('可选工程变量 · ' + row.name + ' ← ' + row.alias + ' / ' + row.tag + ' · ' + row.device);
   if (limited) lines.push('本轮只核对前 12 个映射，填写完整工程变量名可缩小范围。');
-  const known = eligible.filter((v) => writes.tags.includes(v.name));
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  const known = [...eligible, ...savedOnly].filter((v) => writes.tags.includes(v.name));
+  for (const row of savedOnly)
+    lines.push('已保存映射 · ' + row.name + ' ← ' + row.alias + ' / ' + row.tag + ' · ' + row.device +
+      '。目录未声明实时能力，请在目标 App 核对订阅和运行读数。');
+// end
   if (
     cycle?.enable &&
     writes.writes &&

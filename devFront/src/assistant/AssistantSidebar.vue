@@ -1,7 +1,12 @@
 <!-- modified by jinlong.feng at 2026-11-23 KF开发助手双栏代码浮窗 -->
 <script setup>
-import { ChatLineRound, Clock, EditPen, FolderOpened, Plus, ArrowRight, Fold } from '@element-plus/icons-vue';
-defineProps({ plans: Array, planId: String, chatId: String, busy: Boolean });
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+import { ChatLineRound, Clock, FolderOpened, Plus, ArrowRight, Fold } from '@element-plus/icons-vue';
+// end
+// modified by jinlong.feng at 2026-12-13 对话与预览交互优化
+import { Search, Timer } from '@element-plus/icons-vue';
+defineProps({ plans: Array, planId: String, chatId: String, busy: Boolean, pendingCount: Number });
+// end
 // modified by jinlong.feng at 2026-11-26 KF方案与对话管理
 const emit = defineEmits(['choose', 'create', 'history', 'collapse', 'manage']);
 // end
@@ -15,9 +20,19 @@ const emit = defineEmits(['choose', 'create', 'history', 'collapse', 'manage']);
       :disabled="busy"
       @click="emit('create', 'chat')"
     >
-      <EditPen />新建对话
+      <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 -->
+      <Plus />新建对话
+      <!-- end -->
     </button>
 <!-- end -->
+    <!-- modified by jinlong.feng at 2026-12-13 对话与预览交互优化 -->
+    <div class="history-links">
+      <button type="button" @click="emit('history', 'search')"><Search />搜索会话</button>
+      <button v-if="pendingCount" type="button" @click="emit('history', 'pending')">
+        <Timer />待处理<b class="review-count">{{ pendingCount }}</b>
+      </button>
+    </div>
+    <!-- end -->
     <div class="sidebar-heading">
       <span>个人方案</span
       ><button
@@ -49,6 +64,11 @@ const emit = defineEmits(['choose', 'create', 'history', 'collapse', 'manage']);
         >
 <!-- end -->
           <ChatLineRound /><span>{{ chat.title }}</span>
+          <!-- modified by jinlong.feng at 2026-12-13 对话与预览交互优化 -->
+          <b v-if="chat.pendingReviews" class="review-count" :aria-label="chat.pendingReviews+' 项待处理'">
+            {{ chat.pendingReviews }}
+          </b>
+          <!-- end -->
         </button>
       </details>
     </nav>
@@ -166,5 +186,22 @@ summary:hover {
     box-shadow: 8px 0 20px #1833641c;
   }
 }
+/* modified by jinlong.feng at 2026-12-13 对话与预览交互优化 */
+.history-links { display: grid; gap: 1px; }
+.history-links button { text-align: left; justify-content: flex-start; }
+.review-count {
+  display: inline-block;
+  flex: none;
+  min-width: 20px;
+  padding-inline: 5px;
+  border-radius: 7px;
+  color: #2555ae;
+  background-color: #e5edff;
+  text-align: center;
+  font: 600 12px/20px system-ui, sans-serif;
+  margin-left: auto;
+}
+.session-row[aria-current] .review-count { background-color: #fff; }
+/* end */
 </style>
 <!-- end -->

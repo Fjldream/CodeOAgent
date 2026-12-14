@@ -111,7 +111,10 @@ async function render() {
   const supportsLivePage = props.draftRevision ? Boolean(draft?.files?.['src/main.js']) :
     draft?.files?.['src/client-data.js']?.includes('__KF_STUDIO_PREVIEW__');
   // end
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  if (!data && refreshingDraft.value && supportsLivePage && installedDocument.value?.buildId === draft.id) return;
   if (!data || !supportsLivePage) {
+// end
     // modified by jinlong.feng at 2026-12-02 真实KF预览一步切换
     preparingPage.value = false;
     // end
@@ -135,7 +138,9 @@ async function render() {
     // end
     const { buildPreviewDocument } = await import('./preview-build.js');
     if (id !== renderSequence) return;
+// modified by jinlong.feng at 2026-12-11 智能客户端预览与版本工作台
     const result = buildPreviewDocument(draft.files, draft.id, draft.bindings, data);
+// end
     if (result.issues.length) throw Error(result.issues[0].message);
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
     installedDocument.value = {buildId:draft.id, generation:id, html:result.html};
@@ -171,7 +176,11 @@ watch(() => [snapshot.value, props.draft], render);
 let controller;
 // end
 // modified by jinlong.feng at 2026-12-02 真实KF居中重试提示
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+const refreshingDraft = ref(false);
 function stopReading() {
+  refreshingDraft.value = false;
+// end
   // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
   reconnecting.value = false;
   // end
@@ -185,7 +194,9 @@ function stop() {
   problem.value = '';
 }
 // end
-async function start() {
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+async function start(keepFrame = false) {
+// end
   // modified by jinlong.feng at 2026-12-02 智能客户端现场接入
   // modified by jinlong.feng at 2026-12-02 真实KF预览一步切换
   const token = props.sessionSnapshot ? login.accessToken : credential.value.trim();
@@ -197,7 +208,11 @@ async function start() {
   // end
   // modified by jinlong.feng at 2026-12-02 真实KF居中重试提示
   stopReading();
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  // Only reuse the same saved preview for a revision change. Never reuse its data.
+  refreshingDraft.value = keepFrame === true;
   active.value = true; problem.value = '';
+// end
   // end
   controller = new AbortController();
   const signal = controller.signal;
@@ -210,7 +225,11 @@ async function start() {
     if (data.mode !== 'kf' || data.appId !== props.projectId || data.releaseId !== revision)
       throw Object.assign(Error('快照与当前工程版本不符。'),{status:409});
     reconnecting.value = false;
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    if (signal.aborted) return;
+    refreshingDraft.value = false;
     snapshot.value = data;
+// end
   }
   try {
     await followPointStream('/api/ai-client/'+path,login.accessToken,body,signal,receive,()=>{
@@ -228,8 +247,13 @@ async function start() {
 // This component is mounted only while the real KF data source is selected.
 // modified by jinlong.feng at 2026-12-11 实时点位按点订阅
 watch(() => [props.supported,props.unsaved,props.projectId,props.draftRevision,
-  props.deployment?.releaseId,login.accessToken], () => {
-  if (props.supported && !props.unsaved && (props.draftRevision || props.deployment) && props.sessionSnapshot) void start();
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  props.deployment?.releaseId,login.accessToken], (current, previous) => {
+  const sameSession = previous && current.every((value, index) => index === 3 || previous[index] === value);
+  const refresh = Boolean(sameSession && props.draftRevision && previous[3] && props.draftRevision !== previous[3] &&
+    snapshot.value?.releaseId === previous[3] && currentFrame() && props.draft?.id === installedDocument.value?.buildId);
+  if (props.supported && !props.unsaved && (props.draftRevision || props.deployment) && props.sessionSnapshot) void start(refresh);
+// end
   else stop();
 }, {immediate:true});
 // end
@@ -250,21 +274,23 @@ onBeforeUnmount(stop);
       <!-- modified by jinlong.feng at 2026-12-02 真实KF预览一步切换 -->
       <!-- modified by jinlong.feng at 2026-12-02 真实KF居中重试提示 -->
       <div v-if="!problem && (active || sessionSnapshot)" class="connection-bar">
-        <!-- modified by jinlong.feng at 2026-12-02 预览居中加载遮罩 -->
-        <!-- modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据 -->
-        <!-- modified by jinlong.feng at 2026-12-11 实时点位按点订阅 -->
-        <span v-if="reconnecting || snapshot?.pointConnection || !loadingLabel" role="status" class="connection-state" :class="{ connected:snapshot && !reconnecting && !snapshot.pointConnection }">
-          {{ reconnecting ? '连接中断，正在重连' : snapshot?.pointConnection || (active ? '已连接' : '已断开') }}
-        </span>
+        <!-- modified by jinlong.feng at 2026-12-12 预览工具栏与工程版本状态 -->
+        <Teleport :to="$attrs['data-status-target'] ? $attrs['data-status-target'] + ' .live-control-action' : 'body'" :disabled="!$attrs['data-status-target']">
+          <button type="button" class="connection-action" :title="active ? '断开连接' : '重新连接'"
+            :aria-label="active ? '断开连接' : '重新连接'" @click="active ? stop() : start()">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path v-if="active" d="m4 4 16 16M9 12l-2 2a3.5 3.5 0 0 0 5 5l2-2m1-3 2-2a3.5 3.5 0 0 0-5-5l-1 1"/>
+              <path v-else d="M14 9a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2m-3-1a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2"/>
+            </svg>
+          </button>
+        </Teleport>
         <!-- end -->
-        <!-- end -->
-        <!-- end -->
-        <button v-if="active" type="button" class="connection-action" @click="stop">断开连接</button>
-        <button v-else type="button" class="connection-action" @click="start">重新连接</button>
       </div>
       <form v-else-if="!problem" class="runtime-login" @submit.prevent="start">
         <el-input v-model="credential" type="password" autocomplete="off" aria-label="运行账号令牌" placeholder="运行账号令牌"/>
-        <el-button native-type="submit" type="primary" :disabled="!credential.trim()">连接</el-button>
+        <!-- modified by jinlong.feng at 2026-12-12 预览工具栏与工程版本状态 -->
+        <el-button native-type="submit" :disabled="!credential.trim()">连接</el-button>
+        <!-- end -->
       </form>
       <!-- end -->
       <!-- end -->
@@ -273,10 +299,14 @@ onBeforeUnmount(stop);
       <!-- modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据 -->
       <div v-if="reconnecting || problem || emptySnapshot || loadingLabel || (snapshot && documentSource)" class="live-canvas">
         <!-- modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据 -->
-        <iframe v-if="snapshot && documentSource" ref="frame" :key="installedDocument.generation" :data-preview-generation="installedDocument.generation"
+        <!-- modified by jinlong.feng at 2026-12-12 移除工作台真实KF入口 -->
+        <!-- modified by jinlong.feng at 2026-12-12 开发助手五项实机验收 -->
+        <iframe v-if="(snapshot || refreshingDraft) && documentSource" v-show="!refreshingDraft" ref="frame" :key="installedDocument.generation" :data-preview-generation="installedDocument.generation"
           :srcdoc="documentSource" :inert="reconnecting || Boolean(loadingLabel) || emptySnapshot"
           :aria-hidden="reconnecting || undefined"
-          sandbox="allow-scripts" referrerpolicy="no-referrer" title="Vue 工程真实 KF 预览" @load="sendSnapshot"/>
+          sandbox="allow-scripts" referrerpolicy="no-referrer" title="Vue 工程草稿联调预览" @load="sendSnapshot"/>
+        <!-- end -->
+        <!-- end -->
         <!-- end -->
         <div v-if="reconnecting" class="preview-feedback" role="status">上次数据已过期，正在重新读取 KF 数据。</div>
         <form v-else-if="problem || emptySnapshot" class="preview-feedback" @submit.prevent="start">
@@ -302,6 +332,19 @@ onBeforeUnmount(stop);
       <!-- end -->
     </template>
     <a v-if="url" :href="url" target="_blank" rel="noopener noreferrer">打开已部署的 KF 运行 App ↗</a>
+    <!-- modified by jinlong.feng at 2026-12-12 预览工具栏与工程版本状态 -->
+    <Teleport :to="$attrs['data-status-target'] ? $attrs['data-status-target'] + ' .live-control-state' : 'body'" :disabled="!$attrs['data-status-target']">
+      <span role="status" class="connection-state" :title="problem || snapshot?.pointConnection || (reconnecting ? '连接中断，正在重连' : undefined)">
+        <span v-if="problem" class="connection-error">连接失败</span>
+        <span v-else-if="reconnecting || /重连|重试|重新订阅/.test(snapshot?.pointConnection || '')" class="connection-pending">重连中</span>
+        <span v-else-if="snapshot?.pointConnection === '正在连接实时点位。'" class="connection-pending">连接中</span>
+        <span v-else-if="snapshot?.pointConnection" class="connection-error">点位异常</span>
+        <span v-else-if="active && snapshot" class="connection-ready">已连接</span>
+        <span v-else-if="active" class="connection-pending">连接中</span>
+        <span v-else>未连接</span>
+      </span>
+    </Teleport>
+    <!-- end -->
   </div>
 </template>
 <style scoped>
@@ -309,10 +352,21 @@ onBeforeUnmount(stop);
 .live-snapshot { flex:1; min-height:0; display:flex; flex-direction:column; overflow:auto; }
 .connection-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:4px 12px;
   min-height:28px; border-bottom:1px solid #e2e7ee; color:#526173; font-size:12px; }
-.connection-state { display:inline-flex; align-items:center; gap:6px; }
-.connection-state::before { content:''; width:6px; height:6px; border-radius:50%; background:#98a3b2; }
-.connection-state.connected::before { background:#3665c9; }
-.connection-action { border:0; padding:4px 2px; background:transparent; color:#315eae; font:inherit; cursor:pointer; }
+/* modified by jinlong.feng at 2026-12-12 预览工具栏与工程版本状态 */
+.live-snapshot[data-status-target] > .connection-bar { display:none; }
+.connection-state { order:-1; white-space:nowrap; font-family:inherit; font-size:12px; line-height:1.4; font-weight:500; color:#526378; }
+.connection-state > span { display:inline-flex; align-items:center; gap:5px; }
+.connection-state > span::before { content:''; width:6px; height:6px; border-radius:50%; background:#8693a4; }
+.connection-state .connection-ready::before { background:#248365; }
+.connection-state .connection-pending::before { background:#b57a23; }
+.connection-state .connection-error::before { background:#c24c47; }
+.live-snapshot > .connection-state { padding:5px 12px; }
+.connection-action { display:inline-grid; place-items:center; width:26px; height:26px; border:0; border-radius:4px;
+  background:transparent; color:#526378; cursor:pointer; }
+.connection-action:hover, .connection-action:focus-visible { background:#e9eff7; color:#254c84; }
+.connection-action:focus-visible { outline:2px solid #367af3; outline-offset:1px; }
+.connection-action svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; }
+/* end */
 /* modified by jinlong.feng at 2026-12-02 预览居中加载遮罩 */
 .connection-action { margin-inline-start:auto; }
 .live-canvas { position:relative; flex:1 0 180px; min-width:0; }

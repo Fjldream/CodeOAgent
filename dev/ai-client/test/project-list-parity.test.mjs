@@ -33,6 +33,15 @@ for (const smart of [false, true]) {
       };
     });
     rows[0].name = 'KF_Mine 历史工程';
+    // modified by jinlong.feng at 2026-12-12 智能客户端按创建时间排序
+    if (smart) {
+      rows[0].createTime = Date.UTC(2026, 10, 12);
+      rows[0].modifiedTime = Date.UTC(2026, 11, 12);
+      rows[1].createTime = Date.UTC(2026, 11, 12);
+      rows[1].modifiedTime = Date.UTC(2026, 11, 12) - 1000;
+      rows[2].createTime = Date.UTC(2026, 11, 11);
+    }
+    // end
     let edits = 0;
     let reads = 0;
     let writes = 0;
@@ -64,6 +73,23 @@ for (const smart of [false, true]) {
     const toolbar = page.locator('.toolbar').filter({ has: page.getByRole('button', { name: '新建工程', exact: true }) });
     const button = label => toolbar.getByRole('button', { name: label, exact: true });
     await expect(row('Mine')).toBeVisible({ timeout: 30000 });
+    // modified by jinlong.feng at 2026-12-12 智能客户端按创建时间排序
+    if (smart) {
+      const names = page.locator('.project-list-table .el-table__body .project-name-link');
+      const created = page.getByRole('columnheader', { name: /创建时间/ });
+      const modified = page.getByRole('columnheader', { name: /修改时间/ });
+      const newestFirst = ['KF_Shared', 'KF_Denied', rows[0].name, 'KF_Published', 'KF_Changed', 'KF_Other'];
+      await expect(names).toHaveText(newestFirst);
+      await expect(created).toHaveClass(/descending/);
+      await created.locator('.sort-caret.ascending').click();
+      await expect(names).toHaveText([rows[0].name, 'KF_Denied', 'KF_Shared', 'KF_Published', 'KF_Changed', 'KF_Other']);
+      await modified.locator('.sort-caret.descending').click();
+      await expect(names.first()).toHaveText(rows[0].name);
+      await modified.locator('.sort-caret.descending').click();
+      await expect(names).toHaveText(newestFirst);
+      await expect(created).toHaveClass(/descending/);
+    }
+    // end
     const common = ['新建工程', '编辑工程', '删除', '编辑共享', '发布', '更新', '撤销发布'];
     const labels = (await toolbar.getByRole('button').allTextContents()).map(label => label.trim());
     assert.deepEqual(labels.filter(label => common.includes(label)), common);
@@ -94,7 +120,10 @@ for (const smart of [false, true]) {
     ]) {
       await toggle(label);
       await enabled(allowed);
-      await expect(row(label).locator('.el-link').filter({ hasText: '删除' })).toHaveClass(/is-disabled/);
+      // modified by jinlong.feng at 2026-12-11 智能客户端工程列表状态与运行入口
+      if (smart) await expect(button('删除')).toBeDisabled();
+      else await expect(row(label).locator('.el-link').filter({ hasText: '删除' })).toHaveClass(/is-disabled/);
+      // end
       await toggle(label);
     }
     const search = toolbar.getByRole('textbox');
@@ -119,7 +148,10 @@ for (const smart of [false, true]) {
     assert.equal(writes, 1);
     await expect(row('Mine')).toBeVisible();
     await expect(search).toHaveValue('kf_mine');
-    await row('Mine').getByText('编辑', { exact: true }).click();
+    // modified by jinlong.feng at 2026-12-11 智能客户端工程列表状态与运行入口
+    if (smart) { await toggle('Mine'); await button('编辑工程').click(); }
+    else await row('Mine').getByText('编辑', { exact: true }).click();
+    // end
     await expect(dialog).toHaveAccessibleName('编辑工程');
     await dialog.locator('textarea').fill('更新历史工程的描述');
     await dialog.getByRole('button', { name: /确\s*定/ }).click();

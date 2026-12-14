@@ -1,6 +1,12 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端对话进度
 // modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
 import { reactive } from 'vue';
+// modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+import {taskPauseReason} from './studio-task-meter.js';
+// end
+// modified by jinlong.feng at 2026-12-11 智能客户端按问题续修
+import {repairResumeLabel} from './candidate-repair.js';
+// end
 
 // This live label belongs to the view. It is omitted from JSON conversation snapshots.
 export const liveStudioPhase = Symbol('liveStudioPhase');
@@ -8,6 +14,13 @@ export const liveStudioPhase = Symbol('liveStudioPhase');
 // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
 export function canResumeTurn(turn, turns) {
   if (!turn?.resume || !['interrupted','failed'].includes(turn.status)) return false;
+  // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+  if (turn.usage?.pause) {
+    const id = turn.usage.id;
+    return turn === turns.findLast(item=>item.usage?.id===id || item.stoppedMeter===id ||
+      (turn.resume.taskId && item.taskId===turn.resume.taskId));
+  }
+  // end
   if (!turn.resume.taskId) return turn === turns.at(-1);
   return turn === turns.findLast(item => item.taskId === turn.resume.taskId);
 }
@@ -42,13 +55,17 @@ export async function runStudioReply(turns, question, work, round) {
   round?.snapshot(reply);
   // end
   // modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
-  function step(label, detail = '', state = 'running') {
+// modified by jinlong.feng at 2026-12-11 智能客户端改稿过程步骤
+  function step(label, detail = '', state = 'running', category) {
+// end
 // modified by jinlong.feng at 2026-12-07 智能客户端短文件读取与进度展示
     delete reply[liveStudioPhase];
     const previous = reply.steps.at(-1);
 // end
     if (previous?.state === 'running') previous.state = 'done';
-    reply.steps.push({step: reply.steps.length + 1, label, detail, state, startedAt: Date.now()});
+// modified by jinlong.feng at 2026-12-11 智能客户端改稿过程步骤
+    reply.steps.push({step:reply.steps.length + 1, label, detail, state, startedAt:Date.now(), ...(category && {category})});
+// end
   }
   // end
   try {
@@ -56,14 +73,34 @@ export async function runStudioReply(turns, question, work, round) {
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
     delete reply.resume;
     // end
-    reply.status = 'completed';
+    // modified by jinlong.feng at 2026-12-11 智能客户端会话确认面板
+    reply.status = reply.clarification ? 'waiting' : 'completed';
+    // end
   } catch (error) {
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿失败消息提示
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-    const detached = reply.resume?.taskId && (error.name === 'TaskDetached' || error.disconnected || error instanceof TypeError);
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    const detached = reply.resume?.taskId && (error.name === 'TaskDetached' || error.name === 'CancellationUnconfirmed' ||
+      error.disconnected || error instanceof TypeError);
+    // end
     reply.status = error.name === 'AbortError' || detached ? 'interrupted' : 'failed';
-    if (detached) reply.text = '连接已断开。点「接回任务」查看进度和结果。';
-    else if (reply.resume?.taskId && (!reply.resume.review || error.name === 'AbortError')) delete reply.resume;
+    // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+    if (error.taskPause && reply.usage?.pause && reply.resume) {
+      reply.status = 'interrupted';
+      reply.text = taskPauseReason(reply.usage);
+      const last = reply.steps.at(-1);
+      if (last?.state==='running') last.state='paused';
+      delete reply.clarification;
+      throw error;
+    }
+    // end
+// modified by jinlong.feng at 2026-12-11 智能客户端按问题续修
+    if (detached) reply.text = '连接已断开。点「' + repairResumeLabel(reply.resume) + '」继续。';
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    else if (reply.resume?.taskId && !reply.resume.candidateReview && !error.checkpoint && error.name !== 'RepairExhausted' &&
+        (!reply.resume.review || error.name === 'AbortError')) delete reply.resume;
+    // end
+// end
     // end
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
     if (error.name === 'AbortError') reply.text = '已停止本轮改稿，原稿已保留。';
@@ -73,6 +110,10 @@ export async function runStudioReply(turns, question, work, round) {
     if (reply.status === 'failed' && !reply.text)
       reply.text = '本轮改动尚未应用。'+(error.message || '请重试。');
     // end
+// modified by jinlong.feng at 2026-12-11 智能客户端按问题续修
+    if (reply.resume?.candidateReview && !detached)
+      reply.text += ' 已保留候选文件，可从剩余问题继续修复。';
+// end
     const failedStep = reply.steps.at(-1);
     if (reply.status === 'failed' && failedStep && error.message)
       failedStep.detail = [failedStep.detail, String(error.message).slice(0,1600)].filter(Boolean).join(' · ');
@@ -89,7 +130,9 @@ export async function runStudioReply(turns, question, work, round) {
     if (last?.state === 'running') {
     // end
       // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-      last.state = reply.status === 'completed' ? 'done' : reply.status === 'interrupted' && reply.resume?.taskId ? 'paused' : 'failed';
+      // modified by jinlong.feng at 2026-12-11 智能客户端会话确认面板
+      last.state = ['completed','waiting'].includes(reply.status) ? 'done' : reply.status === 'interrupted' && reply.resume?.taskId ? 'paused' : 'failed';
+      // end
       // end
       if (last.state === 'failed' && last.detail) last.detail = '未成功 · ' + last.detail;
     }

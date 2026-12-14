@@ -2,7 +2,9 @@
 <script setup>
 import {computed, onMounted, ref, shallowRef, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {variableUsage} from './variable-usage.js';
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
+import {projectPageLayout, variableUsage} from './variable-usage.js';
+// end
 
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
 import InspectorSurface from './InspectorSurface.vue';
@@ -16,16 +18,32 @@ const mode = ref('inspect'), saved = shallowRef(null), sources = ref([]), source
 const loading = ref(false), saving = ref(false), error = ref('');
 const current = computed(() => saved.value?.bindings.variables?.find(p => p.alias === props.variable.alias));
 const target = computed(() => points.value.find(p => p.ref === pointRef.value));
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
+function describeUsage(title, files) {
+  const layout = projectPageLayout(files);
+  const pages = new Map(layout.pages?.map(page => [page.file, page.title]) || [[layout.home, '首页']]);
+  const rows = variableUsage(files, props.variable.alias).map(row => ({
+    ...row,
+    page: pages.get(row.file),
+    type: row.file === layout.entry ? '入口' : row.file.endsWith('.vue') ? '组件' : '脚本',
+  }));
+  const known = rows.filter(row => row.lines.length || row.indirect);
+  return {title, rows, files: known.length, pages: known.filter(row => row.page).length};
+}
 const locations = computed(() => {
-  if (!saved.value) return [];
-  const savedFiles = saved.value.files;
-  const working = variableUsage(props.files, props.variable.alias);
-  const sections = [{title:'当前编辑内容', rows:working}];
-  if (Object.keys({...savedFiles, ...props.files}).some(path => /\.(vue|js)$/.test(path) && savedFiles[path] !== props.files[path])) {
-    sections.push({title:'已保存草稿', rows:variableUsage(savedFiles, props.variable.alias)});
+  const working = props.files || {};
+  const sections = [describeUsage('当前编辑内容', working)];
+  const savedFiles = saved.value?.files;
+  if (savedFiles && Object.keys({...savedFiles, ...working}).some(path =>
+      /\.(vue|js)$/.test(path) && savedFiles[path] !== working[path])) {
+    sections.push(describeUsage('已保存草稿', savedFiles));
   }
   return sections;
 });
+const impactTitle = computed(() => ({
+  inspect:'引用位置', delete:'删除影响范围', rebind:'换绑影响范围',
+})[mode.value]);
+// end
 const usedPoints = computed(() => new Set((saved.value?.bindings.variables || []).filter(p => p.alias !== props.variable.alias)
   .map(p => JSON.stringify([p.sourceId, p.tag]))));
 function unavailable(point) {
@@ -50,7 +68,9 @@ watch(() => props.revision, async () => {
   await readDraft();
   if (mode.value === 'rebind') await chooseBinding();
 });
-defineExpose({saving, editing:computed(() => mode.value !== 'inspect')});
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
+defineExpose({saving, issue:error, editing:computed(() => mode.value !== 'inspect')});
+// end
 // end
 let requestId = 0;
 async function loadPoints(id) {
@@ -105,14 +125,21 @@ async function commit() {
       <p v-if="embedded && variable.label">{{variable.label}}</p>
       <p v-if="error" role="alert" class="failure">{{ error }}</p>
       <p v-if="!saved && !error" role="status">正在核对工程草稿…</p>
-      <section v-if="saved" aria-label="引用位置">
-        <h3>{{ mode === 'delete' ? '删除影响范围' : '引用位置' }}</h3>
-        <p v-if="mode === 'delete'" class="failure">删除后，下列引用将无法读取「{{ variable.alias }}」。源码会保留，已部署版本在下次部署前继续使用原绑定。</p>
-        <div v-for="section in locations" :key="section.title">
-          <h4 v-if="locations.length > 1">{{ section.title }}</h4>
+      <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+      <section aria-label="引用位置">
+        <h3>{{ impactTitle }}</h3>
+        <p v-if="mode === 'rebind'" class="impact-note">
+          {{ target ? '将改为读取 ' + target.source + ' / ' + target.tag + '。' : '' }}新绑定会影响下列引用，工程源码保持不变。
+        </p>
+        <p v-if="mode === 'delete'" class="impact-note failure">删除后，下列引用将无法读取「{{ variable.alias }}」。源码会保留，已部署版本在下次部署前继续使用原绑定。</p>
+        <div v-for="section in locations" :key="section.title" class="impact-list">
+          <h4>{{ section.title }}
+            <span v-if="section.files">{{ section.pages }} 个页面 · {{ section.files }} 个文件</span>
+          </h4>
           <p v-if="!section.rows.length">未发现静态引用。</p>
           <ul v-else class="locations">
             <li v-for="item in section.rows" :key="item.file">
+              <span class="file-kind">{{ item.page ? '页面 · ' + item.page : item.type }}</span>
               <code>{{ item.file }}</code>
               <span v-if="item.lines.length">直接引用 · 第 {{ item.lines.join('、') }} 行</span>
               <span v-else-if="item.indirect">间接依赖</span>
@@ -121,23 +148,31 @@ async function commit() {
           </ul>
         </div>
       </section>
+      <!-- end -->
       <div v-if="mode === 'rebind'" class="target">
 <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
         <h3>新绑定</h3>
         <el-button v-if="!loading && !sources.length" link type="primary" @click="emit('manage-sources')">管理工程数据源</el-button>
         <!-- end -->
         <label>数据源
-          <el-select v-model="source" aria-label="目标数据源" filterable :disabled="saving || !sources.length">
+          <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+          <el-select v-model="source" aria-label="目标数据源" filterable :aria-invalid="!!error && !sources.length" :class="{invalid: error && !sources.length}" :disabled="saving || !sources.length">
+          <!-- end -->
             <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
             <el-option v-for="item in sources" :key="item.id" :value="item.id" :label="sourceOptionLabel(item, sources)"/>
             <!-- end -->
           </el-select>
         </label>
         <label>目标点位
+          <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
           <el-select-v2 v-model="pointRef" aria-label="目标点位" filterable :loading="loading" :disabled="saving || loading || !points.length"
+            :aria-invalid="!!error && !!sources.length" :class="{invalid: error && sources.length}"
             placeholder="搜索分组或点名" :options="points.map(p => ({value:p.ref, label:[p.group, p.tag, p.label !== p.tag ? p.label : '', unavailable(p)].filter(Boolean).join(' / '), disabled:!!unavailable(p)}))"/>
+          <!-- end -->
         </label>
-        <p>工程变量名保留为 <code>{{ variable.alias }}</code>。保存后可在真实 KF 预览中核对，发布部署后运行页生效。</p>
+        <!-- modified by jinlong.feng at 2026-12-12 移除工作台真实KF入口 -->
+        <p>工程变量名保留为 <code>{{ variable.alias }}</code>。保存后可在「草稿联调」中核对，发布部署后运行页生效。</p>
+        <!-- end -->
       </div>
     </div>
     <template #footer>
@@ -173,5 +208,22 @@ async function commit() {
 .maintenance-actions {display:flex; justify-content:flex-end; gap:8px}
 .maintenance-actions .el-button {margin-left:0}
 .maintenance-actions .el-button--danger:first-child {margin-right:auto}
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 */
+.inspector-surface .variable-maintenance { max-height: none; overflow: visible; }
+.variable-maintenance { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.variable-maintenance header { border-radius: 7px; }
+.impact-note { background: #eff5ff; padding: 9px 12px; border-radius: 6px; }
+.impact-note.failure { background: #fff4f0; }
+.impact-list + .impact-list { margin-top: 16px; }
+.impact-list h4 { display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.impact-list h4 span { font-weight: 400; font-size: 12px; color: #62728b; }
+.file-kind { color: #285caa; padding: 1px 6px; background: #edf4ff; border-radius: 4px; }
+.variable-maintenance .invalid :deep(.el-select__wrapper) { box-shadow: inset 0 0 0 1px #cb5945; }
+.maintenance-actions { flex-wrap: wrap; width: 100%; }
+@media (max-width: 460px) {
+  .maintenance-actions { gap: 4px; }
+  .maintenance-actions .el-button { padding-inline: 8px; }
+}
+/* end */
 </style>
 <!-- end -->

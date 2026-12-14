@@ -66,3 +66,34 @@ test('候选稿用隔离数据检查未知绑点、质量、历史断线、窄�
   assert(results.stopped);assert.equal(results.frames,0);
 });
 // end
+
+// modified by jinlong.feng at 2026-12-11 智能客户端候选稿自动消重
+test('候选稿仅略过没有引用且页面已调用本地实现的新增 composable', {skip:!frontend||!executablePath}, async t => {
+  const {chromium} = createRequire(new URL('../../../agent-app/package.json',import.meta.url))('@playwright/test');
+  const browser = await chromium.launch({executablePath});
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.route('**/review-host', route => route.fulfill({contentType:'text/html',body:'<main></main>'}));
+  await page.goto(new URL('/review-host',frontend).href);
+  const actual = await page.evaluate(async () => {
+    const {mountedVueFiles,redundantNewComposables} = await import('/src/ai-client/variable-usage.js');
+    const helper = 'src/composables/useCounter.js';
+    const app = 'src/App.vue';
+    const additions = {[helper]:'export function useCounter() { return 42 }'};
+    const files = {'src/main.js':"import App from './App.vue'",...additions,
+      [app]:'<script setup>function useCounter(){return 1}; const value = useCounter()</script><template>{{value}}</template>'};
+    function check(overrides = {}, goal = '') {
+      const candidate = {...files,...overrides};
+      return redundantNewComposables(candidate, additions, mountedVueFiles(candidate,'src/main.js'),goal);
+    }
+    return [
+      check(), check({}, '请新增 useCounter.js'), check({[helper]:additions[helper]+'; export const units=2'}),
+      check({'src/other.js':"export {useCounter} from './composables/useCounter'"}),
+      check({'src/other.js':"export const load = name => import('./composables/' + name)"}),
+      check({[app]:'<script setup>function useCounter(){}</script><template>待接入</template>'}),
+      check({[app]:"<script setup>import {useCounter} from './composables/useCounter.js'; useCounter()</script><template>计数</template>"}),
+    ];
+  });
+  assert.deepEqual(actual,[['src/composables/useCounter.js'],[],[],[],[],[],[]]);
+});
+// end

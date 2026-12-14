@@ -105,7 +105,9 @@ export const queryTools = {
   prepare_custom_alarm: '已确定需要报警工程「自定义报警」时，核对词典点及宿主。只给点名就询问触发和恢复；口径明确后填写 condition 原话和表达式生成正文。已有报警项按 item 读取。用户只说自定义脚本、目标尚不明确时先问用途。',
 // end
   inspect_alarm_rule:
-    '从报警词典选中行或二维实时报警窗读取已保存规则；按需按完整点名消歧。核对同段对话中与这条规则对应的触发、保持和恢复样本。实名、阈值和结果在本机展开。',
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    '从报警词典选中行、二维实时报警窗或智能客户端绑定的唯一报警工程读取已保存规则。按完整报警词条名消歧。智能客户端只核对保存规则，实际事件另查运行数据。实名、阈值和结果在本机展开。',
+    // end
   // end
 
   // modified by jinlong.feng at 2026-11-21 KF方案起步与开发流程指导
@@ -133,8 +135,10 @@ export const queryTools = {
     '读取本段对话保存的最近一批数采监视与原生报警窗联查，返回是否观察到发生、保持、恢复。实际采样值、质量、源时间、报警值与限值仅在本机展开。用户查询结果时以独立一行 [[read_alarm_samples]] 展示。',
   // end
   // modified by jinlong.feng at 2026-11-23 KF发布与运行页面版本核对
+  // modified by jinlong.feng at 2026-12-12 计算脚本读写追踪与运行核对
   read_runtime:
-    '按当前权限核对发布记录、节点部署、进程和本轮运行画面。询问改动是否生效或画面值不符时使用。分别对照普通账号的 App 配置版本、保存页面、App 提供的页面、当前标签已加载的页面和实际显示；整包指纹缺失时保留未知。',
+    '按当前权限核对发布记录、节点部署、进程和本轮运行画面。询问改动是否生效或画面值不符时使用。智能客户端可按已保存脚本、实装文件和点连接对照同一快照的输入及写回读数。按实际证据区分调用声明、点值观察和脚本执行。',
+  // end
   // end
   // end
   get_context: '取得当前入口、对象类别及编辑观察能力。',
@@ -143,7 +147,11 @@ export const queryTools = {
   find_objects:
     '列出当前对象；在客户端可用 objectType=collectionPoint 从未绑定的画面查有权采集点、实时源连接和工程变量映射。按用户给定的点名、设备或数采工程筛选。',
   // end
-  trace_refs: '沿当前页面或脚本读写引用查找已保存上游，返回覆盖摘要。',
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  // modified by jinlong.feng at 2026-12-12 计算脚本读写追踪与运行核对
+  trace_refs: '沿当前页面或脚本的已保存引用查找上游。智能客户端核对当前 Vue 文件或选区的工程变量、数据源、数采、报警及计算脚本的读点、写回目标、调用行和连接。用 read_runtime 补充运行样本。',
+  // end
+  // end
   validate_candidate: '在当前计算宿主静态检查已保存脚本。',
 // modified by jinlong.feng at 2026-11-23 KF选中脚本通用解释
 // modified by jinlong.feng at 2026-11-23 KF计算工程业务总览
@@ -165,7 +173,9 @@ export function isQueryTool(name: unknown): name is QueryTool {
 const calculationEntries = ['calculation', 'period', 'request'];
 const clientEntries = ['client', 'page', 'scene', 'report'];
 const projectEntries = [...calculationEntries, ...clientEntries, 'collection', 'datasource', 'alarm'];
-const solutionEntries = [...projectEntries, 'general'];
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+const solutionEntries = [...projectEntries, 'general', 'smart-client'];
+// end
 // Cross-project receipt readers recheck both the originating project and the instance.
 const toolEntries: Record<QueryTool, readonly string[]> = {
 // modified by jinlong.feng at 2026-11-25 逐轮意图与答复依据校验
@@ -198,19 +208,27 @@ const toolEntries: Record<QueryTool, readonly string[]> = {
   clarify_script_purpose: solutionEntries,
   prepare_custom_alarm: solutionEntries,
 // end
-  inspect_alarm_rule: ['alarm', 'page'],
-  trace_refs: ['page', 'period', 'request', 'report'],
+  // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+  inspect_alarm_rule: ['alarm', 'page', 'smart-client'],
+  // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  trace_refs: ['page', 'period', 'request', 'report', 'smart-client'],
+  // end
 // modified by jinlong.feng at 2026-11-23 KF选中脚本通用解释
 // modified by jinlong.feng at 2026-11-23 KF计算工程业务总览
 // modified by jinlong.feng at 2026-11-23 KF方案级业务总览
-  inspect_solution_overview: projectEntries,
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  inspect_solution_overview: [...projectEntries, 'smart-client'],
+  // end
 // end
   inspect_project_overview: calculationEntries,
 // end
   explain_selected_script:calculationEntries,
 // end
   read_object: projectEntries,
-  read_runtime: projectEntries,
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  read_runtime: [...projectEntries, 'smart-client'],
+  // end
   find_objects: projectEntries,
   plan_solution: solutionEntries,
   lookup_reference: solutionEntries,

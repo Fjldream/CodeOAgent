@@ -1,4 +1,3 @@
-<!-- modified by jinlong.feng at 2026-12-03 智能客户端多页工程 -->
 <script setup>
 import AppLayout from './layouts/AppLayout.vue';
 import { pages, defaultPageId } from './router/pages.js';
@@ -12,4 +11,3 @@ const { page, filters, navigate } = providePageNavigation(pages, defaultPageId);
     <component :is="page.component" :key="page.id" :filters="filters" />
   </AppLayout>
 </template>
-<!-- end -->

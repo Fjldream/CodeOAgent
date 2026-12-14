@@ -175,7 +175,9 @@ window.addEventListener('message', async function review(event) {
         add(fileOf(visible.at(-1)), '390 像素窄预览出现横向溢出，请让卡片、图表和操作区按容器重排。');
       }
     };
-    layoutIssue();
+    // modified by jinlong.feng at 2026-12-12 智能客户端视觉质量验收与自动修复
+    if (!request.visualReview) layoutIssue();
+    // end
     if (request.liveFiles.length) {
       const signature = file => {
         const marked = [...document.querySelectorAll('[data-kf-studio-file]')].filter(el =>

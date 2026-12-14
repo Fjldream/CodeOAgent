@@ -1,4 +1,3 @@
-// modified by jinlong.feng at 2026-12-03 智能客户端多页工程
 import { computed, inject, provide, readonly, shallowRef } from 'vue';
 
 const navigationKey = Symbol('page-navigation');
@@ -19,4 +18,3 @@ export function providePageNavigation(pages, defaultPageId) {
 export function usePageNavigation() {
   return inject(navigationKey);
 }
-// end

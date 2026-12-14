@@ -6,7 +6,10 @@ import type { QueryTool } from './query-tools.ts';
 import {planningExcerpt} from './authoring-intent.ts';
 // end
 
+// modified by jinlong.feng at 2026-12-12 开发助手上线准备
 export type AnswerSource = {
+  clientInventory?:import('./client-question.ts').InventoryScope;
+// end
   // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
   workset?: import('./engineering-view.ts').Workset;
   engineeringRead?: true;
@@ -154,7 +157,9 @@ export async function resolveModelAnswer(
 // modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
   // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
   // modified by jinlong.feng at 2026-11-26 方案分支续问复核
-  contract?: {kind:Delivery;entry:string;referenceOnly?:boolean;systemRoadmap?:boolean;planContinuation?:boolean},
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  contract?: {kind:Delivery;entry:string;referenceOnly?:boolean;systemRoadmap?:boolean;planContinuation?:boolean;referenceBasis?:FactKey},
+  // end
   // end
   // end
 // end
@@ -343,7 +348,13 @@ export async function resolveModelAnswer(
   const structured = decode(draft);
   const selected = decision(structured, false);
 // modified by jinlong.feng at 2026-11-23 KF计算菜单对话依据
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  const referenceBasis = contract?.referenceBasis;
+  // end
   function grounded(result: Result | undefined) {
+    // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+    if (referenceBasis && !result?.source.basis.includes(referenceBasis)) return;
+    // end
     if (!result || !requiredFact) return result;
     const value = facts[requiredFact];
     return value && result.answer.includes(value) ? result : undefined;
@@ -462,6 +473,11 @@ export async function resolveModelAnswer(
   if (requiredFact && facts[requiredFact]) return {
     answer: facts[requiredFact]!, source: {kind:'local', tools:[requiredFact], basis:[requiredFact]},
   };
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  if (referenceBasis && facts[referenceBasis]) return {
+    answer: facts[referenceBasis]!, source: {kind:'local', tools:[referenceBasis], basis:[referenceBasis]},
+  };
+  // end
 // end
   throw new HttpError(422, '本轮答复缺少可核验的依据。请补充实际配置或操作结果后重试。');
 }

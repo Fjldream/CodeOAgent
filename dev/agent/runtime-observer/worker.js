@@ -12,11 +12,13 @@ import { readScenePart } from './read-scene.js';
 import { readVisibleControl } from './read-control.js';
 import { observedPageHash } from './page-definition.js';
 // end
-const developmentOrigins = new Set(
-  [5179, 5175, 4175].flatMap((port) =>
-    ['127.0.0.1', 'localhost'].map((host) => 'http://' + host + ':' + port),
-  ),
-);
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+import { readSmartClient } from './read-smart-client.js';
+// modified by jinlong.feng at 2026-12-12 开发助手上线准备
+import { siteOrigins } from './site-origins.js';
+const developmentOrigins = new Set(siteOrigins.map(site => site.origin));
+// end
+// end
 chrome.action.onClicked.addListener(async (tab) => {
   if (!tab.id) return;
   const live = await chrome.tabs.get(tab.id);
@@ -32,9 +34,17 @@ chrome.runtime.onMessageExternal.addListener((request, sender, reply) => {
   // modified by jinlong.feng at 2026-11-21 KF采样与报警事件联查
   if (
     !developmentOrigins.has(sender.origin) ||
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    (!siteOrigins.some(site => site.origin === sender.origin && site.native) &&
+      !['paired', 'observe-smart-client'].includes(request?.kind)) ||
+    // end
+    // end
     // modified by jinlong.feng at 2026-11-22 KF报表数据集运行核对
     // modified by jinlong.feng at 2026-11-22 KF三维部件绑定回读
-    !['paired', 'observe', 'observe-alarm', 'observe-report', 'observe-scene'].includes(request?.kind)
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    !['paired', 'observe', 'observe-alarm', 'observe-report', 'observe-scene', 'observe-smart-client'].includes(request?.kind)
+    // end
     // end
     // end
   )
@@ -48,6 +58,19 @@ chrome.runtime.onMessageExternal.addListener((request, sender, reply) => {
     if (request.kind === 'paired') return true;
     const targets = request.targets.filter((t) => t.origin === tab.origin);
     if (targets.length !== 1) return null;
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    if (request.kind === 'observe-smart-client') {
+      const [result] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        world: 'MAIN',
+        // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+        func: readSmartClient,
+        args: [targets[0], request.selection ?? {}],
+        // end
+      });
+      return result?.result ?? null;
+    }
+    // end
     // modified by jinlong.feng at 2026-11-23 KF三维自旋转与闪烁核对
     const timed = request.kind === 'observe-scene' && ['自旋转', '可见性闪烁'].includes(targets[0].property);
     const returnTab =

@@ -42,7 +42,8 @@ test('局部改标题或删顶部按钮时忽略多余的首页分工，保留�
 // end
 // end
 // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-test('首次文件失败保留计划，随后导航验收失败也能单独修正导航',async t => {
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('首次文件中断后接回原编号，漏登记的导航自动在候选稿上修正',async t => {
   const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');
   const {ClientError} = await import('../src/project-store.mjs');
   const draft = newDraft(t);
@@ -50,38 +51,29 @@ test('首次文件失败保留计划，随后导航验收失败也能单独修�
   t.after(() => rmSync(dir,{recursive:true,force:true}));
   const store = editCheckpoints(dir,['user','project']);
   const input = request(draft);
-  input.workspace.retainCompleted = true;
+  Object.assign(input.workspace,{retainCompleted:true,taskId:'a'.repeat(32)});
   const calls = [];
-  let round = 0;
+  let first = true;
   const model = async step => {
     calls.push(step.stage === 'plan' ? 'plan' : step.file);
     if (step.stage === 'plan') return {intent:'edit',message:'接入告警页。',tasks:[
       {file:registry,kind:'patch',instruction:'登记告警页',data:'none'},
       {file:alarm,kind:'create',instruction:'新增告警页',data:'none'}]};
-    if (round === 1) throw new ClientError(504,'模型连接中断。');
+    if (first) { first = false; throw new ClientError(504,'模型连接中断。'); }
     if (step.file === alarm) return {source:'<template><p>告警</p></template>'};
-    if (round === 2) return {changes:[{before:'component: HomePage },',after:'component: HomePage }, // 待接入'}]};
-    assert.match(step.message,/上次导航校验失败/);
+    if (!step.source.includes('待接入')) return {changes:[{before:'component: HomePage },',after:'component: HomePage }, // 待接入'}]};
+    assert.match(step.message,/新增页面尚未接入工程/);
     return {changes:[
       {before:'export const defaultPageId',after:"import AlarmPage from '../views/alarms/AlarmPage.vue';\nexport const defaultPageId"},
-      {before:'component: HomePage },',after:"component: HomePage },\n{id:'alarms',title:'告警',component:AlarmPage},"}]};
+      {before:'component: HomePage }, // 待接入',after:"component: HomePage },\n{id:'alarms',title:'告警',component:AlarmPage},"}]};
   };
-  const run = () => {
-    input.workspace.taskId = String(++round).repeat(32);
-    return generateWorkspaceEdit(model,input,draft,undefined,undefined,store);
-  };
-  for (const expected of [[],[alarm]]) {
-    await assert.rejects(run(),error => {
-      assert.deepEqual(error.checkpoint.files,expected);
-      assert.equal(error.checkpoint.next,registry);
-      input.workspace.checkpoint = error.checkpoint.id;
-      return true;
-    });
-  }
+  const run = () => generateWorkspaceEdit(model,input,draft,undefined,undefined,store);
+  await assert.rejects(run(),error => error.status === 504 && !error.checkpoint.files.length && error.checkpoint.next === registry);
   const result = await run();
   assert.deepEqual(calls,['plan',registry,registry,alarm,registry]);
   assert.equal(projectPageLayout({...draft.files,...result.updated,...result.files}).pages[1].file,alarm);
 });
+// end
 // end
 function newDraft(t) {
   const dir=mkdtempSync(join(tmpdir(),'kf-app-pages-'));
@@ -261,10 +253,15 @@ test('四页改稿第三页连续失败，重新进入后只生成剩余文件�
     checkpoint = error.checkpoint;
     assert.deepEqual(checkpoint.files,pages.slice(0,2).map(p=>p.file));
     assert.equal(checkpoint.next,pages[2].file);
-    assert.deepEqual(error.attempts.map(a=>[a.number,a.file,a.finishReason]),[1,2,3].map(n=>[n,pages[2].file,n<3?'length':'stop']));
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    assert.deepEqual(error.attempts.map(a=>[a.file,a.finishReason]),
+      ['length','length','stop','length'].map(reason=>[pages[2].file,reason]));
+    // end
     return error.repairExhausted;
   });
-  assert.deepEqual(calls,['plan',pages[0].file,pages[1].file,...Array(3).fill(pages[2].file)]);
+  // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+  assert.deepEqual(calls,['plan',pages[0].file,pages[1].file,...Array(4).fill(pages[2].file)]);
+  // end
   assert.deepEqual(draft.files,original);
   const resume = {...input,workspace:{...input.workspace,checkpoint:checkpoint.id}};
   calls.length=0;
@@ -279,5 +276,202 @@ test('四页改稿第三页连续失败，重新进入后只生成剩余文件�
   assert.deepEqual(Object.keys(result.files),pages.map(p=>p.file));
   assert.deepEqual(projectPageLayout({...draft.files,...result.files,...result.updated}).pages.map(p=>p.id),['home',...pages.map(p=>p.id)]);
   assert.deepEqual(draft.files,original);
+});
+// end
+
+// modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+test('一次性介绍区块在写文件前改回页面内实现',async t => {
+  const draft = newDraft(t);
+  const tasks = [{kind:'patch',file:home,data:'none',instruction:'在首页展示园区介绍与联系方式'}];
+  const calls = [];
+  let plans = 0;
+  const edit = await generateWorkspaceEdit(async step => {
+    calls.push(step.stage);
+    if (step.stage === 'plan') {
+      const proposed = ++plans === 1
+        ? [{kind:'create',file:'src/components/home/AboutSection.vue',data:'none',instruction:'展示园区介绍'},...tasks] : tasks;
+      return {intent:'edit',message:'添加首页介绍和联系方式',tasks:proposed};
+    }
+    assert.equal(step.file,home);
+    return {changes:[{before:'</template>',after:'<section>园区介绍</section><section>联系方式</section></template>'}]};
+  },{...request(draft),message:'首页加园区介绍和联系方式'},draft);
+  assert.deepEqual(calls,['plan','plan','patch']);
+  assert.deepEqual(Object.keys(edit.updated),[home]);
+  assert.deepEqual(edit.files,{});
+});
+
+test('新页面和首页共用一个组件，纠正规划路径后只生成一个组件并登记真实页面',async t => {
+  const draft = newDraft(t), shared='src/components/SiteContact.vue';
+  const page='src/views/park/Overview.vue';
+  const tag='<SiteContact />';
+  const block="<script setup>import SiteContact from '@/components/SiteContact.vue'</script>";
+  const calls=[];
+  let plans=0;
+  const edit=await generateWorkspaceEdit(async step => {
+    if (step.stage==='plan') {
+      const path = ++plans===1 ? 'src/components/ParkPage.vue' : page;
+      return {intent:'edit',message:'新增园区页，共用联系方式',tasks:[
+        {file:shared,kind:'create',role:'component',extraction:'reuse',instruction:'首页和园区页共用联系方式',data:'none'},
+        {file:path,kind:'create',...(plans===1 && {role:'page'}),instruction:'园区页面引入 SiteContact',data:'none'},
+        {file:home,kind:'patch',instruction:'首页复用 SiteContact',data:'none'},
+        {file:registry,kind:'patch',instruction:'登记园区页',data:'none'},
+      ]};
+    }
+    calls.push(step.file);
+    if (step.file===shared) return {source:'<template><address>园区服务中心</address></template>'};
+    if (step.file===page) return {source:block+'<template><main>园区'+tag+'</main></template>'};
+    if (step.file===home) return {changes:[{before:step.source,after:block+'<template><main>首页'+tag+'</main></template>'}]};
+    return {changes:[
+      {before:'export const defaultPageId',after:"import ParkPage from '../views/park/Overview.vue';\nexport const defaultPageId"},
+      {before:'component: HomePage },',after:"component: HomePage },\n  {id:'park', title:'园区',component:ParkPage},"},
+    ]};
+  },{...request(draft),message:'新增园区页，与首页共用联系方式'},draft);
+  assert.equal(plans,2);
+  assert.deepEqual(calls,[shared,page,home,registry]);
+  const files={...draft.files,...edit.files,...edit.updated};
+  assert.equal(projectPageLayout(files).pages[1].file,page);
+  for (const owner of [home,page]) assert(mountedVueFiles(files,owner).has(shared));
+});
+// end
+
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('补充基于已校验的候选改一处，保留另一文件，重复接回和补充幂等',async t => {
+  const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');
+  const {createHash} = await import('node:crypto');
+  const draft = newDraft(t), input = request(draft);
+  const dir = mkdtempSync(join(tmpdir(),'kf-amend-candidate-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const store = editCheckpoints(dir,['user','project']);
+  Object.assign(input.workspace,{retainCompleted:true,taskId:'b'.repeat(32)});
+  const theme = 'src/styles/theme.css';
+  const task = file => ({file,kind:'patch',instruction:'按要求小改',data:'none'});
+  const plan = tasks => ({intent:'edit',message:'按本轮要求修改。',tasks});
+  const calls = [];
+  const model = async step => {
+    calls.push(step.continuationMode || step.file);
+    if (step.continuationMode === 'amend') return plan(step.message.includes('另外保留配色') ? [] : [task(home)]);
+    if (step.stage === 'plan') return plan([task(home),task(theme)]);
+    if (step.file === theme) return {changes:[{before:'--app-primary: #245aa5;',after:'--app-primary: #215e46;'}]};
+    if (step.source.includes('预览修正的首页')) return {changes:[{before:'预览修正的首页',after:'带导航的首页'}]};
+    return {changes:[{before:'<main',after:'<!--已生成首页--><main'}]};
+  };
+  const run = () => generateWorkspaceEdit(model,input,draft,undefined,undefined,store);
+  const original = await run();
+  const originalHome = original.updated[home];
+  input.workspace.supplements = ['保留底部导航'];
+  input.workspace.reviewedFiles = {[home]:{beforeHash:createHash('sha256').update(originalHome).digest('hex'),
+    source:originalHome.replace('已生成首页','预览修正的首页')}};
+  calls.length = 0;
+  const amended = await run();
+  assert.deepEqual(calls,['amend',home]);
+  assert.match(amended.updated[home],/带导航的首页/);
+  assert.equal(amended.updated[theme],original.updated[theme]);
+  input.workspace.supplements.push('另外保留配色');
+  assert.deepEqual((await run()).updated,amended.updated);
+  assert.deepEqual(calls,['amend',home,'amend']);
+  assert.deepEqual((await run()).updated,amended.updated);
+  assert.deepEqual(calls,['amend',home,'amend']);
+  input.workspace.supplements = ['不兼容的其他要求'];
+  await assert.rejects(run(),{status:409});
+});
+
+test('同一漏接问题三次未修好时停止，接回可沿用三个已修过的片段',async t => {
+  const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');
+  const draft = newDraft(t), input = request(draft);
+  const dir = mkdtempSync(join(tmpdir(),'kf-resume-validation-'));
+  t.after(() => rmSync(dir,{recursive:true,force:true}));
+  const store = editCheckpoints(dir,['user','project']);
+  Object.assign(input.workspace,{retainCompleted:true,taskId:'c'.repeat(32)});
+  let allowFix = false, created = 0, attempts = 0;
+  const model = async step => {
+    if (step.stage === 'plan') return {intent:'edit',message:'新增报警页并登记。',tasks:[
+      {file:alarm,kind:'create',instruction:'新增报警页',data:'none'},
+      {file:registry,kind:'patch',instruction:'登记报警页',data:'none'}]};
+    if (step.file === alarm) { created++; return {source:'<template><main>告警</main></template>'}; }
+    if (!step.source.includes('已生成导航')) return {changes:[{before:'export const pages',after:'// 已生成导航\nexport const pages'}]};
+    if (!allowFix) return {changes:[{before:'export const pages',after:'// 修复 '+(++attempts)+'\nexport const pages'}]};
+    assert.match(step.source,/修复 1\n\/\/ 修复 2\n\/\/ 修复 3/);
+    return {changes:[
+      {before:'export const defaultPageId',after:"import AlarmPage from '../views/alarms/AlarmPage.vue';\nexport const defaultPageId"},
+      {before:'component: HomePage },',after:"component: HomePage },\n{id:'alarms',title:'告警',component:AlarmPage},"}]};
+  };
+  const run = () => generateWorkspaceEdit(model,input,draft,undefined,undefined,store);
+  await assert.rejects(run(),error => error.repairExhausted && error.checkpoint.files.includes(alarm));
+  assert.equal(attempts,3);
+  allowFix = true;
+  const result = await run();
+  assert.equal(created,1);
+  assert.equal(projectPageLayout({...draft.files,...result.updated,...result.files}).pages[1].file,alarm);
+});
+// end
+
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('接收补充后在增量规划中主动停止，同批补充接回只返回停止回执',async t => {
+  const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');
+  const {ClientError} = await import('../src/project-store.mjs');
+  const folder = mkdtempSync(join(tmpdir(),'kf-amend-stop-'));
+  t.after(() => rmSync(folder,{recursive:true,force:true}));
+  const store = editCheckpoints(folder,['user','project']);
+  const id = 'a'.repeat(32);
+  const call = (changes,generate,signal) => store.observe(id,'base',undefined,signal,generate,changes);
+  await call([],async () => ({message:'原结果'}));
+  const stopping = new AbortController();
+  await assert.rejects(call(['保留导航'],async (publish,signal) => {
+    stopping.abort(new ClientError(409,'本轮改稿已停止，原稿已保留。'));
+    signal.throwIfAborted();
+  },stopping.signal),/已停止/);
+  const unexpected = () => assert.fail('主动停止后不能重新生成');
+  await assert.rejects(call(['保留导航'],unexpected),/已停止/);
+  await assert.rejects(call([],unexpected),/已停止/);
+  assert.deepEqual(await call(['保留导航','继续'],async () => ({message:'新指令'})),{message:'新指令'});
+});
+// end
+
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('增量规划询问业务来源，重连显示相同问题，选择或停止都沿用原候选',async t => {
+  const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');
+  const draft = newDraft(t);
+  const folder = mkdtempSync(join(tmpdir(),'kf-amend-choice-'));
+  t.after(() => rmSync(folder,{recursive:true,force:true}));
+  const store = editCheckpoints(folder,['user','project']);
+  const theme = 'src/styles/theme.css', key = '统计哪个来源的用量？';
+  const task = file => ({file,kind:'patch',data:'none',instruction:'按要求修改。'});
+  for (const stop of [true,false]) {
+    const input = request(draft), calls = [];
+    Object.assign(input.workspace,{retainCompleted:true,taskId:(stop ? 'a' : 'b').repeat(32)});
+    const model = async step => {
+      calls.push(step.continuationMode || step.file);
+      if (step.continuationMode === 'amend') return step.message.includes('客户答复：配电室')
+        ? {intent:'edit',message:'首页改为配电室。',tasks:[task(home)]}
+        : {intent:'clarify',message:key,decisionKind:'data',choices:['配电室','动力站'],tasks:[]};
+      if (step.stage === 'plan') return {intent:'edit',message:'完成首页和配色。',tasks:[task(home),task(theme)]};
+      if (step.file === theme) return {changes:[{before:'--app-primary: #245aa5;',after:'--app-primary: #215e46;'}]};
+      return step.source.includes('已生成') ? {changes:[{before:'已生成',after:'配电室'}]} :
+        {changes:[{before:'<main',after:'<!--已生成--><main'}]};
+    };
+    const run = () => generateWorkspaceEdit(model,input,draft,undefined,undefined,store);
+    const original = await run();
+    calls.length = 0;
+    input.workspace.supplements = ['增加来源标记'];
+    const waiting = await run();
+    assert.equal(waiting.clarification.incremental,true);
+    assert.deepEqual(waiting.clarification.options.map(option => option.value),['配电室','动力站']);
+    assert.deepEqual(await run(),waiting);
+    assert.deepEqual(calls,['amend']);
+    if (stop) {
+      input.workspace.stopAmendment = true;
+      assert.match((await run()).message,/已停止/);
+      delete input.workspace.stopAmendment;
+      assert.match((await run()).message,/已停止/);
+      assert.deepEqual(calls,['amend']);
+    } else {
+      input.workspace.supplements.push('助手询问：'+key+'\n客户答复：配电室');
+      const delivered = await run();
+      assert.match(delivered.updated[home],/配电室/);
+      assert.equal(delivered.updated[theme],original.updated[theme]);
+      assert.deepEqual(calls,['amend','amend',home]);
+      assert.deepEqual(await run(),delivered);
+    }
+  }
 });
 // end

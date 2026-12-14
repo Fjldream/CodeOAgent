@@ -22,7 +22,13 @@ import {
 
 // modified by jinlong.feng at 2026-12-02 工程变量维护
 import VariableMaintenance from "./VariableMaintenance.vue";
+// modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
+import {ElDialog} from 'element-plus';
+import ResourceListState from './ResourceListState.vue';
+import ResourceListToolbar from './ResourceListToolbar.vue';
 const props = defineProps({
+  active:{type:Boolean,default:true},
+// end
   embedded:Boolean, pending:Boolean, bindings: Object, files: Object, revision: String, api: Function, save: Function, maintain: Function,
 });
 const managedVariable = ref(null);
@@ -116,7 +122,19 @@ const matches = computed(() => {
         .includes(query),
   );
 });
+// modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
+const registrySearch = ref('');
+const registryPage = ref(1);
+const registryMatches = computed(() => rows.value.filter(point =>
+  (!librarySource.value || point.sourceId === librarySource.value) &&
+  [point.alias, point.tag, point.label, point.unit, typeLabel(point)].join(' ').toLowerCase().includes(registrySearch.value.trim().toLowerCase())));
+watch([registrySearch, librarySource], () => { registryPage.value = 1; });
+watch(() => registryMatches.value.length, length => {
+  registryPage.value = Math.min(registryPage.value, Math.max(1, Math.ceil(length / pageSize)));
+});
+const registryPageRows = computed(() => registryMatches.value.slice((registryPage.value - 1) * pageSize, registryPage.value * pageSize));
 const page = ref(1),
+// end
   pageSize = 100;
 watch([group, search, currentSource, adding], () => {
   page.value = 1;
@@ -160,6 +178,19 @@ function browseGroup(name) {
   group.value = name;
   view.value = "browse";
 }
+// modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
+async function cancelPicker() {
+  if (saving.value) return;
+  if (props.embedded && (selected.value.length || pasted.value.trim())) {
+    try {
+      await ElMessageBox.confirm('关闭后将清除尚未添加的点位。', '放弃本次选点？', {
+        confirmButtonText:'放弃选点', cancelButtonText:'继续选点', type:'warning'
+      });
+    } catch { return; }
+  }
+  returnToList();
+}
+// end
 function returnToList() {
   ++requestNumber;
   adding.value = false;
@@ -206,7 +237,10 @@ async function open() {
   // modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类
   pointTableLoaded.value = false;
   // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
   const previousSource = source.value;
+  recentSourceIds.value = [];
+  // end
   // modified by jinlong.feng at 2026-12-02 工程变量面板交互优化
   view.value = "browse";
   // end
@@ -268,24 +302,53 @@ async function load() {
 }
 // modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉
 const maintenance = ref();
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
 const selectedCount = computed(() => selected.value.length);
+const issue = computed(() => {
+  if (!adding.value) return maintenance.value?.issue;
+  return problem.value || (aliasProblems.value.size ? aliasProblems.value.size + ' 项变量名待处理' : '');
+});
+const recentSourceIds = ref([]);
+const recentSources = computed(() => sources.value.filter(item => recentSourceIds.value.includes(item.id)));
+function showNewSource(item) {
+  recentSourceIds.value = [];
+  view.value = 'browse';
+  if (source.value !== item.id) currentSource.value = item.id;
+}
+function fixFirstAlias() {
+  const point = selected.value.find(item => aliasProblems.value.has(item.ref));
+  if (point) editConflict(point);
+}
+// end
 const unfinished = computed(() => (adding.value && Boolean(selected.value.length || pasted.value.trim())) || maintenance.value?.editing);
-defineExpose({adding, selectedCount, unfinished, saving:computed(() => saving.value || maintenance.value?.saving)});
-watch(() => props.bindings.dataSources, async () => {
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
+defineExpose({issue, adding, selectedCount, unfinished, saving:computed(() => saving.value || maintenance.value?.saving)});
+// end
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
+watch(() => props.bindings.dataSources, async (next, previous) => {
   if (!props.embedded || !adding.value) return;
   const current = ++requestNumber;
+  const prior = Array.isArray(previous) ? previous : sources.value;
+  const previousIds = new Set(prior.map(item => item.appId));
+  const added = (next || []).filter(item => !previousIds.has(item.appId)).map(item => item.point?.ref);
+  const interrupted = busy.value && !pointTableLoaded.value;
+  busy.value = true;
+  problem.value = '';
   try {
     const choices = registeredPointChoices(props.bindings, await props.api('/variable-directory', 'GET'));
     if (current !== requestNumber) return;
     sources.value = choices;
+    recentSourceIds.value = choices.filter(item => added.includes(item.id)).map(item => item.id);
+    // Keep the table mounted when returning to an existing source, including its filters and scroll offset.
     if (!source.value || !choices.some(item => item.id === source.value)) {
       source.value = choices[0]?.id || '';
       if (source.value) await load();
-      else { points.value = []; group.value = ''; }
-    }
+      else { points.value = []; group.value = ''; pointTableLoaded.value = false; }
+    } else if (interrupted) await load();
   } catch (error) { if (current === requestNumber) problem.value = error.message; }
   finally { if (current === requestNumber) busy.value = false; }
 });
+// end
 // end
 function select(point, on) {
   if (!on) selected.value = selected.value.filter((p) => p.ref !== point.ref);
@@ -423,33 +486,66 @@ async function copySnippet() {
 <template>
   <section class="variable-workspace" :class="{embedded}" :aria-busy="busy || saving">
     <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
-<div v-if="embedded && !adding" class="inspector-library">
-      <div class="library-tools">
-        <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原 -->
-        <el-input v-model="search" :prefix-icon="Search" clearable aria-label="搜索变量" placeholder="搜索变量或点位"/>
-        <!-- end -->
-        <el-select v-model="currentSource" aria-label="筛选数据源" placeholder="全部来源"><el-option label="全部来源" value=""/><el-option v-for="item in librarySources" :key="item.id" :label="sourceLabel(item)" :value="item.id"/></el-select>
-        <el-button type="primary" :icon="Plus" @click="managedVariable=null; open()">添加变量</el-button>
-      </div>
-      <el-table :data="visible" highlight-current-row row-key="alias" max-height="350" empty-text="暂无匹配的工程变量" @row-click="row=>managedVariable=row">
-        <el-table-column prop="alias" label="变量名" min-width="130" show-overflow-tooltip><template #default="{row}"><button class="inspect-alias" @click="managedVariable=row">{{row.alias}}</button></template></el-table-column>
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+    <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+    <div v-if="embedded" v-show="!managedVariable" class="inspector-library">
+    <!-- end -->
+      <ResourceListToolbar v-model="registrySearch" label="工程变量" placeholder="搜索变量或点位" :count="rows.length" unit="个变量" :disabled="pending" @create="managedVariable = null; open()">
+        <el-select v-model="librarySource" aria-label="筛选数据源" placeholder="全部来源">
+          <el-option label="全部来源" value=""/>
+          <el-option v-for="item in librarySources" :key="item.id" :label="sourceOptionLabel(item, librarySources)" :value="item.id"/>
+        </el-select>
+      </ResourceListToolbar>
+      <el-table class="kf-resource-table" :data="registryPageRows" highlight-current-row row-key="alias" max-height="385" @row-click="row=>managedVariable=row">
+        <template #empty>
+          <ResourceListState v-if="rows.length" kind="search" title="没有匹配的工程变量" action="清除筛选" @action="registrySearch = ''; librarySource = ''"/>
+          <ResourceListState v-else title="尚未添加工程变量" description="点击「新建」从数据源选择点位。"/>
+        </template>
+<!-- end -->
+    <el-table-column prop="alias" label="变量名" min-width="130" show-overflow-tooltip><template #default="{row}"><button class="inspect-alias" @click="managedVariable=row">{{row.alias}}</button></template></el-table-column>
         <el-table-column prop="tag" label="来源点位" min-width="100" show-overflow-tooltip/>
         <el-table-column label="类型" width="70"><template #default="{row}">{{typeLabel(row)}}</template></el-table-column>
-        <el-table-column label="引用" width="160"><template #default="{row}"><el-button link type="primary" @click.stop="managedVariable=row">查看</el-button> <el-button link @click.stop="copy(row)">复制</el-button><el-button v-if="hasHistory(row)" link @click.stop="copyHistory(row)">历史</el-button></template></el-table-column>
+        <!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+        <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+        <el-table-column label="操作" width="166" fixed="right">
+          <template #default="{row}">
+            <div class="variable-actions">
+              <el-button link type="primary" @click.stop="managedVariable=row">查看引用</el-button>
+              <el-button link @click.stop="copy(row)">复制</el-button>
+              <el-button v-if="hasHistory(row)" link @click.stop="copyHistory(row)">历史</el-button>
+            </div>
+          </template>
+        </el-table-column>
+        <!-- end -->
+<!-- end -->
       </el-table>
-      <el-pagination v-if="matches.length > pageSize" v-model:current-page="page" :total="matches.length" :page-size="pageSize" layout="prev, pager, next"/>
-      <el-input v-if="snippet" type="textarea" readonly aria-label="Vue 引用" :model-value="snippet"/>
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+      <el-pagination v-if="registryMatches.length > pageSize" v-model:current-page="registryPage" :total="registryMatches.length" :page-size="pageSize" layout="prev, pager, next"/>
+<!-- end -->
+    <el-input v-if="snippet" type="textarea" readonly aria-label="Vue 引用" :model-value="snippet"/>
     </div>
 <!-- end -->
-    <div v-else class="work-area">
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+    <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+    <component :is="embedded ? ElDialog : 'div'" v-if="!embedded || adding"
+      v-bind="embedded ? { modelValue:active, title:'新建工程变量', class:'project-resource-dialog kf-resource-create kf-variable-picker',
+        width:'min(880px,94vw)', appendToBody:true, closeOnClickModal:false, closeOnPressEscape:!saving,
+        showClose:!saving, beforeClose:cancelPicker } : {}">
+    <!-- end -->
+      <div class="variable-workspace">
+      <div class="work-area">
+<!-- end -->
       <aside class="sources">
         <div class="source-picker">
           <label for="kf-variable-source">数据源</label>
+          <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
           <el-select
             id="kf-variable-source"
             v-model="currentSource"
             aria-label="数据源"
             :disabled="saving || !sourceOptions.length"
+            :aria-invalid="!!problem && !pointTableLoaded"
+            :class="{ 'invalid-name': problem && !pointTableLoaded }"
             :placeholder="adding ? '选择数据源' : '全部数据源'"
           >
             <el-option v-if="!adding" label="全部数据源" value="" />
@@ -457,12 +553,22 @@ async function copySnippet() {
               v-for="item in sourceOptions"
               :key="item.id"
               :label="sourceLabel(item)"
+              :class="{ 'recent-source-option': adding && recentSourceIds.includes(item.id) }"
               :value="item.id"
             />
           </el-select>
+          <!-- end -->
         </div>
-        <!-- modified by jinlong.feng at 2026-12-03 智能客户端工作台配置抽屉 -->
-<el-button v-if="embedded && adding" link type="primary" @click="emit('manage-sources')">管理工程数据源</el-button>
+        <!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+<!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+<el-button v-if="embedded && adding && sourceOptions.length" link type="primary" @click="emit('manage-sources')">管理工程数据源</el-button>
+        <div v-if="active && adding && recentSources.length" class="recent-sources" role="status">
+          <span>已新增</span>
+          <button v-for="item in recentSources" :key="item.id" type="button"
+                  :disabled="saving || busy" :title="'查看 ' + sourceLabel(item) + ' 的点位'"
+                  @click="showNewSource(item)">{{ sourceLabel(item) }}</button>
+        </div>
+<!-- end -->
 <!-- end -->
         <div class="group-heading">变量分组</div>
         <nav class="group-list" aria-label="变量分组">
@@ -542,19 +648,11 @@ async function copySnippet() {
           </div>
         </div>
 
-<!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
-        <div v-if="adding && !busy && !problem && !sourceOptions.length" class="error">
-          没有可供选点的工程数据源。
-          <el-button link type="primary" @click="emit('manage-sources')">管理工程数据源</el-button>
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+        <div v-if="problem && (pointTableLoaded || !adding)" class="error" role="alert">
+          <el-icon><Warning/></el-icon>{{ problem }}
         </div>
-        <!-- end -->
-        <div v-if="problem" class="error" role="alert">
-          <el-icon><Warning /></el-icon>{{ problem }}
-          <!-- modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类 -->
-          <el-button v-if="adding && !pointTableLoaded && !busy" link type="primary"
-            @click="source ? load() : open()">重新读取</el-button>
-          <!-- end -->
-        </div>
+<!-- end -->
         <div v-if="adding && view === 'paste'" class="paste-pane">
           <label for="kf-variable-paste">点名</label>
           <el-input
@@ -600,7 +698,8 @@ async function copySnippet() {
             row-key="ref"
             empty-text="尚未选择点位"
           >
-            <el-table-column label="来源点位" min-width="150"
+            <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+            <el-table-column label="来源点位" min-width="131"
               ><template #default="{ row }"
                 ><code>{{ row.tag }}</code
                 ><small
@@ -610,7 +709,7 @@ async function copySnippet() {
                 ></template
               ></el-table-column
             >
-            <el-table-column label="工程变量名" min-width="165"
+            <el-table-column label="工程变量名" min-width="148"
               ><template #default="{ row }">
                 <el-input
                   v-model="row.alias"
@@ -625,18 +724,29 @@ async function copySnippet() {
                 }}</small>
               </template></el-table-column
             >
-            <el-table-column label="操作" width="70" align="center"
+            <!-- end -->
+            <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+            <el-table-column label="操作" width="60" align="center" fixed="right"
               ><template #default="{ row }"
                 ><el-button link :disabled="saving" @click="select(row, false)"
                   >移除</el-button
                 ></template
               ></el-table-column
             >
+            <!-- end -->
           </el-table>
         </div>
 
         <!-- modified by jinlong.feng at 2026-12-03 智能客户端点表错误分类 -->
-        <div v-else-if="adding && !pointTableLoaded && problem" class="grid-area"></div>
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+        <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+        <ResourceListState v-else-if="adding && busy && !pointTableLoaded" kind="loading" title="正在读取点位目录…"/>
+        <!-- end -->
+        <ResourceListState v-else-if="adding && !pointTableLoaded && problem" kind="error" title="点位目录读取失败"
+          :description="problem" action="重新加载" @action="source ? load() : open()"/>
+        <ResourceListState v-else-if="adding && !sourceOptions.length" title="没有可供选点的数据源"
+          description="先在工程数据源中添加支持点位的来源。" action="管理工程数据源" @action="emit('manage-sources')"/>
+<!-- end -->
         <!-- end -->
         <div v-else class="grid-area" v-loading="busy && adding">
           <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
@@ -656,6 +766,12 @@ async function copySnippet() {
                   : '暂无工程变量，点击「快速添加」选点'
             "
           >
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+            <template v-if="adding" #empty>
+              <ResourceListState v-if="points.length" kind="search" title="没有匹配的点位" action="清除筛选" @action="search = ''; browseGroup('')"/>
+              <ResourceListState v-else title="当前数据源暂无点位"/>
+            </template>
+<!-- end -->
             <el-table-column v-if="adding" width="42" align="center">
               <template #header
                 ><el-checkbox
@@ -815,6 +931,7 @@ async function copySnippet() {
       </div>
     </div>
 
+    <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
     <div v-if="adding" class="batch-foot">
       <div class="basket">
         <el-button
@@ -823,19 +940,23 @@ async function copySnippet() {
           :disabled="saving"
           :aria-expanded="view === 'review'"
           @click="view = view === 'review' ? 'browse' : 'review'"
-          >待添加清单 <b>{{ selected.length }}</b></el-button
+          >待添加清单 <b aria-live="polite">已选 {{ selected.length }} 个点位</b></el-button
         >
         <button
           v-if="aliasProblems.size"
           type="button"
           class="conflict"
-          @click="view = 'review'"
+          @click="fixFirstAlias"
         >
           <el-icon><Warning /></el-icon>{{ aliasProblems.size }} 项名称待处理
         </button>
       </div>
+    <!-- end -->
       <div class="confirm">
-        <el-button :disabled="saving" @click="returnToList">取消</el-button>
+        <!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+<el-button :disabled="saving" @click="cancelPicker">取消</el-button>
+<!-- end -->
+
         <el-button
           type="primary"
           :loading="saving"
@@ -845,6 +966,10 @@ async function copySnippet() {
         >
       </div>
     </div>
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
+      </div>
+    </component>
+<!-- end -->
     <!-- modified by jinlong.feng at 2026-12-02 工程变量维护 -->
     <!-- modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理 -->
     <VariableMaintenance ref="maintenance" :key="managedVariable?.alias"  :embedded="embedded" :pending="pending" v-if="managedVariable" :variable="managedVariable" :files="files" :revision="revision"
@@ -1219,6 +1344,79 @@ async function copySnippet() {
     gap: 5px;
   }
 }
+/* modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 */
+.kf-resource-create .batch-foot {margin:0 -20px -16px;padding:12px 20px}
+/* end */
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 */
+.variable-workspace.embedded:has(.inspector-surface) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.variable-workspace.embedded :deep(.inspector-surface) { flex: 1; min-height: 0; overflow: hidden; }
+.variable-workspace.embedded :deep(.surface-footer) { flex: none; }
+.variable-actions { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.variable-actions .el-button.is-link { padding-inline: 0; margin: 0; }
+.sources { min-width: 0; }
+.source-picker .invalid-name :deep(.el-select__wrapper) { box-shadow: inset 0 0 0 1px #cb5945; }
+.recent-sources {
+  display: flex;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  overflow: auto;
+  max-height: 72px;
+  margin-top: 6px;
+  padding: 4px;
+  gap: 5px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: #53647a;
+}
+.recent-sources button {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: #e6efff;
+  color: #1755bb;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.recent-sources button:hover { background: #d8e8ff; }
+:global(.el-select-dropdown__item.recent-source-option) { color: #1755bb; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .recent-sources { animation: new-source 2.2s ease-out; }
+  @keyframes new-source {
+    0%, 45% { background: #e0ecff; }
+    100% { background: transparent; }
+  }
+}
+:global(.el-dialog.kf-variable-picker > .el-dialog__body) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.kf-variable-picker .variable-workspace { min-height: 0; display: flex; flex-direction: column; }
+.kf-variable-picker .work-area { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.kf-variable-picker .sources, .kf-variable-picker .main-pane { min-height: 220px; }
+.kf-variable-picker .batch-foot { flex: none; margin: 0; flex-wrap: wrap; }
+.basket { flex-wrap: wrap; }
+.confirm { margin-left: auto; }
+@media (max-width: 600px) {
+  .kf-variable-picker .sources { min-height: 0; }
+  .kf-variable-picker .batch-foot { padding: 8px 12px; gap: 6px; }
+  .kf-variable-picker .main-pane { min-height: 245px; }
+  .table-foot { flex-wrap: wrap; }
+  .grid-area :deep(.el-table .cell) { padding-inline: 6px; }
+  .variable-workspace.embedded :deep(.surface-footer) { padding: 8px; }
+}
+/* end */
 </style>
 <!-- end -->
 <!-- end -->

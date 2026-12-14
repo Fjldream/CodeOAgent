@@ -19,3 +19,8 @@ __pycache__/
 *.key
 *.p12
 # end
+
+# modified by jinlong.feng at 2026-12-14 开发助手与智能客户端源码同步
+task-meters/
+edit-checkpoints/
+# end

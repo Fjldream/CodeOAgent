@@ -57,6 +57,14 @@ function baseURL(value) {
   return url.href.replace(/\/+$/, '');
 }
 
+// modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+function outputLimit(value) {
+  if (value == null || value === '') return null;
+  if (!Number.isSafeInteger(value) || value < 1) fail('单次输出上限须为正整数，或留空沿用 OpenCode 默认值。');
+  return value;
+}
+// end
+
 function disk(path, fallback) {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
@@ -163,7 +171,10 @@ export function createModelCatalog(directory, env = {}) {
               modelId: m.modelId,
               image: m.image,
               efforts: m.efforts,
+              // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
               version: m.receipt,
+              maxOutputTokens: m.maxOutputTokens ?? null,
+              // end
             })),
         ),
     };
@@ -185,7 +196,11 @@ export function createModelCatalog(directory, env = {}) {
       return {
         id: resourceKey(m.id),
         modelId,
+        // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
         name: clean(m.name, 80, '模型显示名称'),
+        maxOutputTokens: outputLimit(Object.hasOwn(m, 'maxOutputTokens') ? m.maxOutputTokens :
+          previous?.baseURL === url ? previous.models.find(old => old.id === m.id && old.modelId === modelId)?.maxOutputTokens : null),
+        // end
         image: m.image === true,
         efforts: [...new Set(m.efforts)].sort(),
         receipt: typeof m.receipt === 'string' ? m.receipt : '',
@@ -271,7 +286,11 @@ export function createModelCatalog(directory, env = {}) {
         key: c.key,
         modelId: m.modelId,
         image: m.image,
-        effort,
+        // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+        maxOutputTokens: m.maxOutputTokens ?? null,
+        effort: effort || (new URL(c.baseURL).hostname === 'api.deepseek.com' &&
+          m.modelId === 'deepseek-v4-flash' && m.efforts.includes('high') ? 'high' : ''),
+        // end
         selection: { id, version: m.receipt, effort },
         name: m.name,
       };

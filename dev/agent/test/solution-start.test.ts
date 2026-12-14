@@ -6,6 +6,48 @@ import { HttpError, type Context } from '../src/shared.ts';
 
 const general: Context = { kind: 'general', projectId: '', object: '', dirty: false };
 const route = (input: string, goals: string[]) => solutionRoute(readStartQuery({ input, goals }));
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+test('新建整套方案默认智能客户端，旧工程和显式原生目标沿用原生菜单', async () => {
+  const reader = {require:async () => {}, allowed:async () => false, call:async () => assert.fail('不查目录')};
+  const query = readStartQuery({input:'point', goals:['screen','alarmWindow']});
+  for (const scope of [true, 'continuation', false] as const) {
+    const result = await startSolution(reader,'regular',general,query,undefined,scope);
+    assert.equal(result.projection.frontend,'smart-client');
+    assert.match(JSON.stringify(result.projection),/智能客户端.*真实 KF/);
+    assert.doesNotMatch(JSON.stringify(result.projection),/PC端首页|原生实时报警窗/);
+  }
+  const native = await startSolution(reader,'regular',{...general,kind:'page',projectId:'native',object:'main'},query);
+  assert.equal(native.projection.frontend,'client');
+  assert.match(native.lines.join('\n'),/PC端首页/);
+  const selected = await startSolution(reader,'regular',general,readStartQuery({...query,frontend:'client'}));
+  assert.equal(selected.projection.frontend,'client');
+  assert.match(selected.lines.join('\n'),/原生实时报警窗/);
+});
+
+test('类型 7 候选从智能客户端正式目录回读，工程共享权限与候选 ID 分开核对', async () => {
+  const seen: string[] = [];
+  const reader = {
+    require: async () => {},
+    allowed: async (_token: string, context: Context) => {
+      seen.push(context.kind + ':' + context.projectId);
+      return context.projectId === 'visible';
+    },
+    call: async (_token: string, path: string) => {
+      assert.equal(path,'/ai-client/projects');
+      return [
+        {projectId:'visible', name:'工作台', groupId:'projects', hasProjectPermission:true},
+        {projectId:'revoked', name:'旧授权', hasProjectPermission:true},
+        {projectId:'summaryOnly', name:'仅组可见', hasProjectPermission:false},
+      ];
+    },
+  };
+  const result = await startSolution(reader,'regular',general,readStartQuery({input:'static',goals:['screen'],directory:'smart-client'}));
+  assert.deepEqual(seen,['smart-client:visible','smart-client:revoked']);
+  assert.match(result.lines.join('\n'),/工作台 · visible/);
+  assert.doesNotMatch(result.lines.join('\n'),/旧授权|仅组可见/);
+  assert.equal(result.projection.visibleCandidates,1);
+});
+// end
 // modified by jinlong.feng at 2026-11-26 方案分支续问复核
 test('分支规划按已选来源和目标取材，当前报警编辑器不构成业务目标', async () => {
   const reader = {require:async () => {}, allowed:async () => false, call:async () => assert.fail('无需目录')};

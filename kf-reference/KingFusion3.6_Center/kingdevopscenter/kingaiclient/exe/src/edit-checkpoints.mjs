@@ -27,15 +27,35 @@ async function replaceRecord(folder, name, content) {
 }
 
 // Authorization and editBase are checked for every attachment, including completed tasks.
-async function observeTask(folder, id, base, receive, signal, generate) {
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+function latestRequirements(current, incoming) {
+  const shared = Math.min(current.length, incoming.length);
+  if (current.slice(0, shared).some((text, index) => text !== incoming[index]))
+    throw new ClientError(409,'任务补充要求已发生变化，请接回当前进度。');
+  return incoming.length > shared ? incoming : current;
+}
+
+async function observeTask(folder, id, base, receive, signal, generate, requested = [], stopAmendment = false) {
+// end
+
   const name = 'task-'+id;
   const key = join(folder,name);
   signal?.throwIfAborted();
   let task = running.get(key);
   if (task && task.base !== base) throw new ClientError(409,'工程草稿或本轮需求已有变化，请重新发起改稿。');
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+  if (task && stopAmendment) throw new ClientError(409,'补充问题已在处理，请查看最新进度。');
+  if (task && latestRequirements(task.supplements, requested).length > task.supplements.length) {
+    task.superseded = true;
+    task.controller.abort(new ClientError(409,'已收到补充，正在按已有文件继续。'));
+    await task.done.catch(() => {});
+    return observeTask(folder,id,base,receive,signal,generate,requested);
+  }
   if (!task) {
-    task = {base, controller:new AbortController(), listeners:new Set(), replay:new Map()};
+    task = {base, supplements:requested, controller:new AbortController(), listeners:new Set(), replay:new Map()};
     running.set(key,task);
+// end
+
     const publish = (delta,stage) => {
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
       if (['edit-announcement','plan','files-completed'].includes(stage?.activity)) task.replay.set(stage.activity,stage);
@@ -51,31 +71,86 @@ async function observeTask(folder, id, base, receive, signal, generate) {
       catch (error) { if (error.code !== 'ENOENT') throw error; }
       if (saved && saved.base !== base) throw new ClientError(409,'工程草稿或本轮需求已有变化，请重新发起改稿。');
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
-      if (saved?.editAnnouncement) publish('',{activity:'edit-announcement',message:saved.editAnnouncement});
-      if (saved?.result) {
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+      task.supplements = latestRequirements(saved?.supplements || [], requested);
+      const amended = task.supplements.length > (saved?.appliedSupplements || 0);
+      const newRequest = task.supplements.length > (saved?.supplements || []).length;
+      if (saved?.failure?.stopped && !newRequest)
+        throw Object.assign(new ClientError(saved.failure.status,saved.failure.message),saved.failure);
+      if (stopAmendment) {
+        if (saved?.result?.amendmentStopped && !newRequest) return saved.result;
+        if (saved?.waitingAt !== requested.length || !saved?.result?.clarification?.incremental || newRequest)
+          throw new ClientError(409,'补充问题已处理，请查看最新进度。');
+        const result = {message:'已停止本次任务。',dialogueReply:true,amendmentStopped:true};
+        await replaceRecord(folder,name,JSON.stringify({...saved,base,result,waitingAt:undefined,
+          appliedSupplements:task.supplements.length}));
+        return result;
+      }
+      if (saved?.result?.clarification?.incremental && saved.waitingAt === task.supplements.length)
+        return saved.result;
+      // An announcement from the superseded plan is not a receipt for the new requirement.
+      if (!amended && saved?.editAnnouncement && !saved?.result?.amendmentStopped)
+        publish('',{activity:'edit-announcement',message:saved.editAnnouncement});
+      // Older completed tasks stored the delivered files and discarded their original plan.
+      if (amended && !saved?.plan && saved?.result?.workspaceResult) {
+        const result = saved.result;
+        const tasks = [];
+        const completed = {};
+        for (const [kind,files] of [['patch',result.updated],['create',result.files]]) {
+          for (const [file,source] of Object.entries(files || {})) {
+            completed[file] = source;
+            tasks.push({kind,file,data:'none',instruction:'保留此前已交付的候选文件。'});
+          }
+        }
+        if (tasks.length) saved = {...saved,completed,plan:{intent:'edit',message:'继续已有改稿。',tasks}};
+      }
+      if (saved?.result && !amended) {
+// end
+
       // end
-        if (saved.planMessage) publish('',{activity:'plan',message:saved.planMessage});
-        if (saved.total) publish('',{activity:'files-completed',count:saved.total,total:saved.total});
+        // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+        if (saved.planMessage && !saved.result.amendmentStopped) publish('',{activity:'plan',message:saved.planMessage});
+        if (saved.total && !saved.result.amendmentStopped) publish('',{activity:'files-completed',count:saved.total,total:saved.total});
+        // end
         return saved.result;
       }
-      if (saved?.failure) throw Object.assign(new ClientError(saved.failure.status,saved.failure.message),saved.failure);
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+      // Legacy records with an immutable checkpoint can also restart at their saved plan.
+      if (saved?.failure && !amended && !saved.plan && [401,403,409].includes(saved.failure.status))
+        throw Object.assign(new ClientError(saved.failure.status,saved.failure.message),saved.failure);
       const write = async record => {
-        await replaceRecord(folder,name,JSON.stringify({base,...record}));
-        saved = record;
+        const updated = {...record, supplements:task.supplements};
+        if (task.supplements.length && record.appliedSupplements === task.supplements.length && record.plan?.message)
+          updated.editAnnouncement = record.plan.message;
+        await replaceRecord(folder,name,JSON.stringify({base,...updated}));
+        saved = updated;
       };
-      if (!saved) await write({});
+      if (!saved || newRequest) await write({...saved,failure:undefined});
       let result;
-      try { result = await generate(publish,task.controller.signal,saved,write); }
+      try {
+        result = await generate(publish,task.controller.signal,saved,write,task.supplements);
+        task.controller.signal.throwIfAborted();
+      }
       catch (error) {
         const {message,repairExhausted,checkpoint,attempts} = error;
-        if (!error.code) await write({...saved,failure:{status:error.status || 502,message,repairExhausted,checkpoint,attempts}});
+        // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+        const stopped = task.controller.signal.aborted && !task.superseded && !error.taskPause;
+        if (error.taskPause) {
+          await write({...saved,failure:{status:error.status,message,checkpoint,taskPause:error.taskPause}});
+          throw error;
+        }
+        // end
+        if (stopped || (!task.controller.signal.aborted && !error.code))
+          await write({...saved,failure:{status:error.status || (stopped ? 409 : 502),message,repairExhausted,checkpoint,attempts,stopped}});
         throw error;
       }
-      task.controller.signal.throwIfAborted();
-      // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
-      if (saved?.editAnnouncement) result = {...result,editAnnouncement:saved.editAnnouncement};
-      await write({result,editAnnouncement:saved?.editAnnouncement,planMessage:saved?.plan?.message,total:saved?.plan?.tasks?.length});
-      // end
+      const waiting = result.clarification?.incremental === true;
+      if (saved?.editAnnouncement && !waiting) result = {...result,editAnnouncement:saved.editAnnouncement};
+      await write({...saved,result,appliedSupplements:waiting ? (saved.appliedSupplements || 0) : task.supplements.length,
+        waitingAt:waiting ? task.supplements.length : undefined,failure:undefined,
+        planMessage:saved?.plan?.message,total:saved?.plan?.tasks?.length});
+
+// end
       return result;
     })().finally(() => running.delete(key));
   }
@@ -116,7 +191,10 @@ export function editCheckpoints(directory, scope) {
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
     // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
     dialogueDirectory:(topic,tenant) => join(directory,'studio-conversations',digest(JSON.stringify([tenant,...scope,topic]))),
-    observe:(id,base,receive,signal,generate) => observeTask(folder,id,base,receive,signal,generate),
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    observe:(id,base,receive,signal,generate,supplements,stopAmendment) => observeTask(folder,id,base,receive,signal,generate,supplements,stopAmendment),
+// end
+
     // end
     // end
     async save(record) {

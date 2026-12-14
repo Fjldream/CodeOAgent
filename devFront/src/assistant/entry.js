@@ -17,6 +17,9 @@ export const dictionaryEntry = ref(null);
 // end
 // end
 export const sourceEntry = ref(null);
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+export const smartClientEntry = ref(null);
+// end
 import { useCollectionMenuStore } from '@/stores/collectionMenuStore.js';
 import { useAlarmMenuStore } from '@/stores/alarmMenuStore.js';
 // end
@@ -54,7 +57,15 @@ export function useAssistantContext() {
       // end
     }
     // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
-    if (name === 'client-ai-workbench') return { kind: 'general', label: '智能客户端' };
+    // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+    if (name === 'client-ai-workbench') {
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (smartClientEntry.value && route.query.project === smartClientEntry.value.projectId)
+        return smartClientEntry.value;
+      // end
+      return { kind: 'general', guideModule: 'smart-client', label: '智能客户端' };
+    }
+    // end
     // end
     if (name.startsWith('client-') && clients.currentClientEngineer?.guid) {
       // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据

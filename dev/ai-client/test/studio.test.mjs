@@ -375,7 +375,9 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   assert.ok(!Object.hasOwn(station.files,'src/assets/indicator.svg'));
   await previewTrigger.click();
   // end
-  await page.getByText('真实 KF', { exact:true }).click();
+  // modified by jinlong.feng at 2026-12-12 智能客户端真实运行态入口
+  await page.getByText('草稿联调', { exact:true }).click();
+  // end
   await expect(page.locator('.live-snapshot')).toBeVisible();
   const fixture = {
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
@@ -439,12 +441,16 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   await runtimeTemplate.getByRole('heading',{name:'当班压力报警'}).waitFor();
   assert.equal(editRequest.file,'src/App.vue');
   assert.equal(editRequest.selection,'alarm-list');
-  await page.getByText('真实 KF',{exact:true}).click();
+  // modified by jinlong.feng at 2026-12-12 智能客户端真实运行态入口
+  await page.getByText('草稿联调',{exact:true}).click();
+  // end
   await page.getByPlaceholder('运行账号令牌').fill('studio-runtime-test');
   // modified by jinlong.feng at 2026-12-02 真实KF预览一步切换
   await page.getByRole('button',{name:'连接',exact:true}).click();
   // end
-  const livePage = page.frameLocator('iframe[title="Vue 工程真实 KF 预览"]');
+  // modified by jinlong.feng at 2026-12-12 移除工作台真实KF入口
+  const livePage = page.frameLocator('iframe[title="Vue 工程草稿联调预览"]');
+  // end
   await livePage.getByRole('heading',{name:'当班压力报警'}).waitFor();
   await livePage.getByText('576 kPa',{exact:true}).waitFor();
   // modified by jinlong.feng at 2026-12-02 智能客户端工作台布局
@@ -493,11 +499,15 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   assert.ok(await connectedFrame.evaluate(body => body === document.body && body.isConnected));
   // end
   await page.getByRole('button',{name:'断开连接'}).click();
-  assert.equal(await page.locator('iframe[title="Vue 工程真实 KF 预览"]').count(),0);
+  // modified by jinlong.feng at 2026-12-12 移除工作台真实KF入口
+  assert.equal(await page.locator('iframe[title="Vue 工程草稿联调预览"]').count(),0);
+  // end
   // modified by jinlong.feng at 2026-12-02 真实KF预览一步切换
   fixture.capabilities.sessionSnapshot = true;
   await page.reload();
-  await page.getByText('真实 KF',{exact:true}).click();
+  // modified by jinlong.feng at 2026-12-12 智能客户端真实运行态入口
+  await page.getByText('草稿联调',{exact:true}).click();
+  // end
   const progress = page.getByRole('progressbar',{name:'正在连接 KF'});
   try {
     await expect(progress).toBeVisible();
@@ -549,7 +559,9 @@ test('KF 工程组入口可打开已保存工程，预览定位源码，坏稿�
   await expect(page.getByRole('progressbar')).toHaveCount(0);
   await page.getByText('模拟数据',{exact:true}).click();
   await expect(page.locator('.live-snapshot')).toHaveCount(0);
-  await page.getByText('真实 KF',{exact:true}).click();
+  // modified by jinlong.feng at 2026-12-12 智能客户端真实运行态入口
+  await page.getByText('草稿联调',{exact:true}).click();
+  // end
   await livePage.getByText('576 kPa',{exact:true}).waitFor();
   // end
 });

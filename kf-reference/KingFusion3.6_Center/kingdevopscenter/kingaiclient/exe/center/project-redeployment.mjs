@@ -58,6 +58,33 @@ export function createProjectRedeployment(call) {
       active.delete(key);
     }
   }
-  return { installed, update };
+  // modified by jinlong.feng at 2026-12-11 智能客户端预览与版本工作台
+  // modified by jinlong.feng at 2026-12-11 智能客户端工程列表状态与运行入口
+  async function deployedProjects(actor) {
+    const inventory = await call(actor.token,'/opscenter/api/v1/opsResourceData');
+    if (![inventory?.appResource,inventory?.nodeResource,inventory?.nodeProApp].every(Array.isArray))
+      throw new ClientError(502,'运维中心未返回完整节点清单。');
+    const owners = new Map(inventory.nodeProApp.flatMap(group=>(group.appPros || []).map(app=>[app.appId,group.nodeId])));
+    const nodes = new Map(inventory.nodeResource.map(node=>[node.nodeId,node]));
+    const projects = new Map();
+    for (const app of inventory.appResource) {
+      if (String(app.tenantId)!==actor.tenant || Number(app.projectType)!==7 || Number(app.appDeployStatus)!==1 || app.debug || app.isLoadApp) continue;
+      const node = nodes.get(owners.get(app.appId));
+      const online = node?.nodeStatus==='running';
+      const canOpen = online && app.appStatus==='running' && app.canOperate===true;
+      const rows = projects.get(app.projectId) || [];
+      rows.push({appId:app.appId,appName:app.appName,nodeName:node?.nodeName || '',online,
+        status:app.appStatus || '',releaseId:app.projectVersion || null,
+        ...(canOpen && {address:node.address,port:app.port})});
+      projects.set(app.projectId,rows);
+    }
+    return projects;
+  }
+  async function runningVersions(actor,projectId) {
+    return (await deployedProjects(actor)).get(projectId) || [];
+  }
+  return { installed, update, runningVersions, deployedProjects };
+  // end
+  // end
 }
 // end

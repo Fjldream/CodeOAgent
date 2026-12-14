@@ -72,7 +72,12 @@ export function scriptBindings(ast: Ast, parent: WeakMap<Ast, Ast>) {
     const ref = references.get(node);
     return Boolean(ref?.isWrite() && (!ref.resolved || ref.resolved.scope === wrapperScope));
   }
-  return {resolve, reason, unusedTables, writesHostParameter, declared: (node: Ast) => Boolean(references.get(node)?.resolved)};
+  // modified by jinlong.feng at 2026-12-12 计算脚本读写追踪与运行核对
+  function reference(node: Ast) {
+    return references.get(node);
+  }
+  return {resolve, reason, unusedTables, writesHostParameter, reference, declared: (node: Ast) => Boolean(reference(node)?.resolved)};
+  // end
 // end
 // end
 }

@@ -162,7 +162,9 @@ test('原生会话复用、当前草稿与候选区分、同轮重复写工具�
         assert.ok(!result.isError,result.content[0].text);
         return JSON.parse(result.content[0].text);
       }
-      assert.deepEqual((await call('tools/list')).tools.map(t=>t.name),['read_project','inspect_preview','edit_draft']);
+      // modified by jinlong.feng at 2026-12-11 智能客户端会话确认面板
+      assert.deepEqual((await call('tools/list')).tools.map(t=>t.name),['ask_user','read_project','inspect_preview','edit_draft']);
+      // end
       assert.equal(config.permission['*'],'deny');
       // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
       const home={file:'src/views/Home.vue'};
@@ -203,7 +205,7 @@ test('原生会话复用、当前草稿与候选区分、同轮重复写工具�
   const events = [];
   // end
   function turn(text,topic='initial') {
-    return withStudioDialogue(generate,{...input,readOverrides:{[secondary]:'未保存'},conversation:{...input.conversation,topic,text}},
+    return withStudioDialogue(generate,{...input,readOverrides:{[secondary]:'未保存'},conversation:{...input.conversation,topic,text,questionPanel:true}},
       // modified by jinlong.feng at 2026-12-04 智能客户端改稿说明保留在正文
       project,project.files,checkpoints,(_,stage)=>{
         if (stage.activity === 'edit-announcement') events.push(stage.message);
@@ -256,7 +258,10 @@ test('长改稿先回受理，外层对话结束后仍以同一任务的真实�
   for (const outcome of ['edit','clarify','failure']) {
     const accepted = Promise.withResolvers(), worker = Promise.withResolvers();
     let writes = 0;
-    const explicit = {...input,message:'调整首页配色',conversation:{...input.conversation,text:'调整首页配色'}};
+    // modified by jinlong.feng at 2026-12-11 智能客户端会话确认面板
+    const topic = '1700000000000-' + String(['edit','clarify','failure'].indexOf(outcome)).repeat(32);
+    const explicit = {...input,message:'调整首页配色',conversation:{...input.conversation,topic,text:'调整首页配色'}};
+    // end
     const turn = withStudioDialogue(generate,explicit,project,project.files,checkpoints,(_,event) => {
       if (event.operation === 'preview') accepted.resolve();
     },undefined,goal => {assert.equal(goal,explicit.message);writes++;return worker.promise;});

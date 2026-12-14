@@ -26,11 +26,15 @@ function alarmLayoutSamples(sources, start, end, history, failedSourceId) {
 // end
 
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-export async function reviewDelivery(files, changed, bindings, tasks, signal, original = {}, selectedInstance) {
+// modified by jinlong.feng at 2026-12-12 智能客户端视觉质量验收与自动修复
+export async function reviewDelivery(files, changed, bindings, tasks, signal, original = {}, selectedInstance, visualReview=false) {
+// end
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
   const layout = projectPageLayout(files);
-  if (!layout.pages || layout.pages.length === 1) return reviewPage(files,changed,bindings,tasks,signal,original,selectedInstance);
+  // modified by jinlong.feng at 2026-12-12 智能客户端视觉质量验收与自动修复
+  if (!layout.pages || layout.pages.length === 1) return reviewPage(files,changed,bindings,tasks,signal,original,selectedInstance,visualReview);
+  // end
   const findings = [], notes = [];
   const catalogue = files[layout.registry], [start,end] = layout.defaultRange;
   for (const page of layout.pages) {
@@ -38,7 +42,9 @@ export async function reviewDelivery(files, changed, bindings, tasks, signal, or
     const pageTasks = tasks.filter(task => owners.has(task.file));
     if (page.id !== layout.defaultId && !pageTasks.length && !changed.some(file => owners.has(file) || /^(?:src\/(?:styles|layouts|router)\/)/.test(file))) continue;
     const candidate = {...files,[layout.registry]:catalogue.slice(0,start)+JSON.stringify(page.id)+catalogue.slice(end)};
-    const report = await reviewPage(candidate,changed,bindings,pageTasks,signal,original,owners.has(selectedInstance?.file) ? selectedInstance : undefined);
+    // modified by jinlong.feng at 2026-12-12 智能客户端视觉质量验收与自动修复
+    const report = await reviewPage(candidate,changed,bindings,pageTasks,signal,original,owners.has(selectedInstance?.file) ? selectedInstance : undefined,visualReview);
+    // end
     findings.push(...report.findings);
     notes.push(...report.notes);
     if (findings.length) break;
@@ -46,7 +52,9 @@ export async function reviewDelivery(files, changed, bindings, tasks, signal, or
   return {findings,notes};
 }
 
-async function reviewPage(files, changed, bindings, tasks, signal, original, selectedInstance) {
+// modified by jinlong.feng at 2026-12-12 智能客户端视觉质量验收与自动修复
+async function reviewPage(files, changed, bindings, tasks, signal, original, selectedInstance, visualReview) {
+// end
   // end
   signal.throwIfAborted();
   const aliases = new Set((bindings.variables || []).map(point=>point.alias));
@@ -121,12 +129,16 @@ async function reviewPage(files, changed, bindings, tasks, signal, original, sel
       }
       // end
       if (msg?.channel==='kf-vue-preview' && msg.buildId===id) {
-        if (msg.event==='error') return done({findings:[{file:msg.data?.file || 'src/App.vue',message:String(msg.data?.message||'页面运行失败')}],notes:[]});
+        // modified by jinlong.feng at 2026-12-11 智能客户端改稿同轮自修复
+        if (msg.event==='error') return done({findings:[{file:msg.data?.file,line:msg.data?.line,message:String(msg.data?.message||'页面运行失败')}],notes:[]});
+        // end
         if (msg.event==='ready') {
           frame.contentWindow.postMessage({channel:'kf-start-delivery-review',id,liveFiles,
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
             // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-            historyTasks,selectedCard},'*');
+            // modified by jinlong.feng at 2026-12-12 智能客户端视觉质量验收与自动修复
+            historyTasks,selectedCard,visualReview},'*');
+            // end
             // end
             // end
         }

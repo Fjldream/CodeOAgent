@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<!-- modified by jinlong.feng at 2026-12-13 智能客户端独立评测与上线判断 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>KF 智能客户端 · 上线评测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#152641;font:15px/1.65 system-ui,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1160px,92%);margin:auto}
+header{background:#102545;color:white}header>div,.strip,.controls,summary,.head{display:flex;align-items:center;gap:14px}
+header>div{height:58px}header b{font-style:italic;font-size:23px;letter-spacing:-1px}header span{margin-left:auto;color:#c6d8f3;font-size:13px}
+h1{font-size:27px;margin:0}h2{font-size:18px;margin:0}h3{font-size:16px;margin:0;color:#28436d}
+section{padding:23px 0;border-bottom:1px solid #dfe6ef}p{margin:5px 0;color:#495e79}
+.strip{justify-content:space-between;flex-wrap:wrap}.strip>span{font-size:14px;color:#5a708e}
+.bad{color:#ac371c}.good{color:#006954}.neutral{color:#6b5b3a}
+.numbers{display:flex;margin:18px 0 0}.numbers div{flex:1;display:grid;gap:4px;padding:0 22px;border-left:1px solid #e3e9f0}
+.numbers div:first-child{padding-left:0;border:0}.numbers strong{font-size:28px;line-height:1.25}.numbers span,small{font-size:13px;color:#52667f}
+.controls{margin:14px 0;gap:8px;flex-wrap:wrap}input,select,button{padding:8px 12px;font:inherit;font-size:14px;background:white;border:1px solid #c8d4e3;border-radius:5px;color:#20334c;min-width:0}
+input{flex:1;min-width:190px}button,summary,select{cursor:pointer}button:hover,select:hover{border-color:#155ce0;color:#155ce0}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #155ce0}
+.groups{display:grid;grid-template-columns:repeat(4,1fr);gap:11px 24px;margin:14px 0 20px}
+.groups button{padding:0 0 3px;border:none;display:grid;grid-template-columns:auto 1fr;gap:4px;align-items:center;text-align:left;transition:color .15s}
+.groups button[aria-pressed=true]{color:#134bcf;font-weight:bold}.groups small{text-align:right}
+.track{grid-column:1/-1;height:6px;overflow:hidden;background:#e5ebf2;border-radius:2px}.track i{display:block;height:100%;background:#2864d8}
+.head,summary{display:grid;grid-template-columns:54px minmax(175px,1.25fr) 74px 88px minmax(210px,2fr) 14px;padding:10px 12px;gap:12px;font-size:14px}
+.head{background:#f1f5fa;color:#4f627a;font-weight:600}summary{list-style:none;transition:background .14s}summary::-webkit-details-marker{display:none}
+summary:hover,details[open]>summary{background:#f0f6ff}details{border-bottom:1px solid #e4ebf2;overflow-wrap:anywhere}
+summary:after{content:'+';color:#2054b5;font-size:18px}details[open]>summary:after{content:'−'}
+.info{padding:16px 28px;background:#f8faff;animation:show .16s ease}code{font:13px/1.5 ui-monospace,monospace;color:#345073}
+small.code{letter-spacing:.04em}img{width:100%;display:block;height:auto;margin-top:8px;border:1px solid #dbe3eb}
+.supplement>summary,.info summary{display:flex;justify-content:space-between;color:#1451b7}
+@keyframes show{from{opacity:.5;transform:translateY(-3px)}}
+.info img[alt$="375 像素复测"]{max-width:375px}footer{font-size:13px;color:#4d6281;padding:20px 0 45px}
+@media(max-width:850px){
+ .groups{grid-template-columns:repeat(2,1fr)}.head{display:none}summary{grid-template-columns:40px 1fr 50px 72px 12px;padding:11px 4px;gap:6px}
+ summary span:nth-child(5){grid-row:2;grid-column:2/-1;color:#52667f}
+ .numbers{display:grid;grid-template-columns:1fr 1fr;row-gap:15px}.numbers div:nth-child(odd){padding-left:0;border:none}
+ .numbers strong{font-size:23px}header span{font-size:11px}.info{padding:13px}h1{font-size:22px}}
+@media(max-width:540px){header span{display:none}.controls input{flex-basis:100%}.controls select,.controls button{padding:7px 5px}.numbers div{padding-right:0}.groups{gap:12px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div><b>KF</b> 智能客户端　/　上线评测<span>2026-12-13　·　3.32 测试环境　·　离线报告</span></div></header>
+<main>
+<section>
+<div class="strip"><h1 id="decision"></h1><span>改稿核心　<code>e50d55b973d3703f</code></span></div>
+<p>两个入口都漏检了错误单位和失效的返回按钮。建议先补齐数据和关键操作验收，再用新题复测。</p>
+<div class="numbers" id="metrics"></div>
+<p><small>使用脚本模拟模型。通过数反映这批模拟页面满足需求的情况，无法推算真实模型成功率。运维登记和分发在隔离环境模拟。</small></p>
+</section>
+<section>
+<div class="strip"><h2>故障注入与自动修复</h2><span>4 道附加题 × 两个入口，单独计分</span></div>
+<p>展开查看客户要求、改稿次数和发布页证据。系统主动发起修复时，模拟模型才会提供修正版。</p>
+<div id="probes"></div>
+</section>
+<section>
+<div class="strip"><h2>现场版本复核</h2><span>独立抽查，未计入 100 题</span></div>
+<p id="update"></p>
+<details class="supplement"><summary>查看新构建的 8 道抽查题和 4 道故障题</summary><div id="latest"></div></details>
+</section>
+<section>
+<div class="strip"><h2>逐题验收</h2><span>各类通过数 / 题数　·　点击类别筛选</span></div>
+<div class="groups" id="groups"></div>
+<div class="controls">
+<input aria-label="查询任务" id="query" type="search" placeholder="搜索编号、业务名称、需求">
+<select id="entry" aria-label="入口"><option value="">两个入口</option><option value="native">工程服务</option><option value="assistant">共享助手</option></select>
+<select id="verdict" aria-label="结果"><option value="">全部结果</option><option>未通过</option><option>待核</option><option>通过</option></select>
+<button id="clear">重置</button><small aria-live="polite" id="count"></small>
+</div>
+<div class="head"><span>编号</span><span>客户任务</span><span>入口</span><span>判定</span><span>专项要求</span></div>
+<div id="list"></div>
+</section>
+<footer>本轮使用独立构造的合成需求和脚本模型，分数仅衡量本次模拟交付。两个工作台和编译、运行模块来自 3.32。账号与授权响应、运维登记和分发由隔离夹具提供，未写客户工程。未验证真实模型、现场实时订阅、报警确认回读、生产负载与运维回滚。模拟 tokens 不产生真实模型费用。</footer>
+</main>
+<script>
+const {overview:o,bank,rows,extra,shots,recheck}=/*RESULTS*/null;
+const $=id=>document.getElementById(id);
+const names={S:'单页',P:'多页',T:'多轮',I:'参考图',D:'实时与趋势',A:'报警与权限',L:'长任务',X:'交互与响应式'};
+const channel={native:'工程',assistant:'助手'};
+const faults={F01:'单位 kg 错写为 g',F02:'筛选忽略第二个条件',F03:'点击返回仍停在详情',F04:'窄屏明细超出屏幕'};
+function add(parent,tag,text,cls){
+ const el=document.createElement(tag);
+ if(text!=null)el.textContent=text;
+ if(cls)el.className=cls;
+ parent.append(el);
+ return el;
+}
+$('decision').textContent=o.verdict;
+for(const [a,b] of [[o.completed+' / 100','发布并读取运行页'],[o.chain+' / 100','通过通用链路'],[o.pass+' / 100','同时满足专项要求'],[(100-o.pass-o.unverified)+' 未通过','另有 '+o.unverified+' 道待核']]){
+ const node=add($('metrics'),'div');add(node,'strong',a);add(node,'span',b);
+}
+function info(container,r,updated=false){
+ const box=add(container,'div',null,'info');
+ const item=(updated?recheck.bank:bank).find(i=>i.id===r.id);
+ add(box,'h3',r.entry==='native'?'工程服务':'共享助手');
+ add(box,'p',item.prompt);
+ if(item.followup)add(box,'p','第二轮　'+item.followup);
+ if(r.special)add(box,'p',(r.special.pass===null?'待复核　':r.special.pass?'通过判据　':'未满足判据　')+r.special.reason);
+ add(box,'p','耗时 '+(r.ms/1000).toFixed(1)+' 秒　模拟用量 '+r.tokens+' tokens　改稿请求 '+r.edits.length+' 次');
+ if(r.status) add(box,'p','草稿冲突 '+r.status.conflict+'　其他开发账号 '+r.status.otherEditor+'　未登录 '+r.status.unauthenticated+'　未授权 '+r.status.denied+'　撤权 '+r.status.revoked);
+ for(const [name,value] of [['工程',r.projectId],['草稿',r.revision],['发布',r.releaseId],['页面 SHA-256',r.status?.siteHash]]) if(value)add(box,'code',name+'　'+value).style.display='block';
+ for(const problem of r.problems){
+   const result=problem.reason.match(/Expected: "([^"]+)"[\s\S]+?Received: "([^"]+)"/);
+   const stage=({preview:'预览','reopen-content':'重开',runtime:'运行页',mobile:'手机'})[problem.where]||problem.where;
+   add(box,'p',stage+'　'+(result?'应显示「'+result[1]+'」，实际为「'+result[2]+'」。':problem.reason.split('Call log')[0]),'bad');
+ }
+ const files=shots[(updated?'new':'')+r.entry+r.id]||{};
+ for(const [key,data] of Object.entries(files)){
+   const node=add(box,'details');
+   const caption={exact:'375 像素复测',specific:'专项观察后页面',runtime:'发布运行页',preview:'工作台预览',mobile:'手机运行页',failure:'失败时页面'}[key];
+   add(node,'summary',caption);
+   node.addEventListener('toggle',()=>{if(!node.open || node.querySelector('img'))return;
+     const img=add(node,'img');img.alt=item.title+caption;img.src='data:image/png;base64,'+data;});
+ }
+}
+function row(parent,values,good) {
+ const details=add(parent,'details'),summary=add(details,'summary');
+ values.forEach((name,i)=>add(summary,i===3?'strong':'span',name,i===3?good?'good':'bad':''));
+ return details;
+}
+for (const [id,cause] of Object.entries(faults)){
+ const both=extra.filter(r=>r.id===id);
+ const good=both.every(r=>r.recovered);
+ const item=bank.find(i=>i.id===id);
+ const status=good?'已修复':both.every(r=>r.leaked)?'均漏检':'需复核';
+ const details=row($('probes'),[id,item.title,'两入口',status,cause],good);
+ both.forEach(r=>info(details,r));
+}
+const {versions:v,summary:t}=recheck;
+$('update').textContent='首轮使用启动时加载的工作台。评测中共享助手从 '+v.initial+' 切换至 '+v.updated+
+  '，两个前端入口也有更新。新题通用流程通过 '+t.normal+'/8，另有 '+t.leaked+'/8 次故障漏检、'+t.recovered+
+  '/8 次自动修复成功。两批溢出题按 375 像素补测通过 '+t.mobile+'/4，修复后的源码与原回执一致。';
+for(const item of recheck.bank){
+ const matches=recheck.rows.filter(r=>r.id===item.id);
+ const probe=!!faults[item.id];
+ const good=matches.every(r=>probe?r.recovered:r.chain);
+ const label=probe?good?'已修复':matches.every(r=>r.leaked)?'均漏检':'需复核':good?'流程通过':'未通过';
+ const details=row($('latest'),[item.id,item.title,probe?'两入口':channel[matches[0].entry],label,
+   faults[item.id]||'只核对通用链路，不计专项分数'],good);
+ matches.forEach(r=>info(details,r,true));
+}
+let group='';
+for (const [id,label] of Object.entries(names)){
+ const subset=rows.filter(r=>r.id.startsWith(id)),n=subset.filter(r=>r.pass).length;
+ const btn=add($('groups'),'button',label);btn.dataset.group=id;
+ add(btn,'small',n+' / '+subset.length);
+ add(add(btn,'span',null,'track'),'i').style.width=n*100/subset.length+'%';
+ btn.onclick=()=>{group=group===id?'':id;render();};
+}
+function render(){
+ for(const btn of $('groups').children)btn.setAttribute('aria-pressed',String(btn.dataset.group===group));
+ const q=$('query').value.trim().toLowerCase();
+ const list=$('list');list.replaceChildren();
+ for(const r of rows){
+  const item=bank.find(i=>i.id===r.id);
+  if(!r.id.startsWith(group) || ($('entry').value && $('entry').value!==r.entry) ||
+     ($('verdict').value && $('verdict').value!==r.verdict) || !JSON.stringify(item).toLowerCase().includes(q))continue;
+  const details=row(list,[r.id,item.title,channel[r.entry],r.verdict,item.accept[2]],r.pass);
+  info(details,r);
+ }
+ $('count').textContent=list.children.length+' 题';
+ if(!list.children.length)add(list,'p','没有匹配的题目，试试重置筛选。');
+}
+for(const key of ['query','entry','verdict'])$(key).oninput=render;
+$('clear').onclick=()=>{group='';for(const key of ['query','entry','verdict'])$(key).value='';render();};
+render();
+</script>
+</body>
+</html>
+<!-- end -->

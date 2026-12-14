@@ -4,6 +4,12 @@ import { babelParse, parse } from '@vue/compiler-sfc/dist/compiler-sfc.esm-brows
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
 import { assetType, validSourcePath } from '../../../dev/ai-client/src/project-assets.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+import {loginAppearancePath,parseLoginAppearance} from '../../../dev/ai-client/src/login-appearance.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+import {loginPagePath} from '../../../dev/ai-client/src/login-page.mjs';
+// end
+// end
 // end
 import { mapCssReferences } from './asset-references.js';
 
@@ -21,6 +27,17 @@ function relative(from, to) {
 // modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
 function rewriteSource(source, file, moved, files, nextPaths, onReference) {
 // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+  if (file === loginAppearancePath) {
+    const settings = parseLoginAppearance(source,new Set(Object.keys(files)));
+    let changed = false;
+    for (const key of ['logo','background']) {
+      const path = settings[key];
+      if (moved?.[path]) { settings[key] = moved[path]; changed = true; }
+    }
+    return changed ? JSON.stringify(settings,null,2)+'\n' : source;
+  }
+  // end
   const edits = [];
   function reference(value, start, end, absolute = false, localAsset = false) {
     if (!value || (!localAsset && !absolute && !/^(?:\.{1,2}(?:\/|$)|@\/|\/src\/)/.test(value))) return;
@@ -155,6 +172,19 @@ export function changeSourceTree(files, explicit, action, path, name) {
   if (!isFolder && !Object.hasOwn(files,path)) throw Error('所选路径已变化，请重新选择。');
   if (action !== 'mkdir' && ['src','src/main.js','bindings.json'].includes(path)) throw Error('工程根目录、启动入口和绑定清单由工作台管理。');
   const matches = key => key === path || key.startsWith(path + '/');
+  // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+  if (action === 'rename' && Object.hasOwn(files,loginPagePath) && matches(loginPagePath))
+    throw Error('运行登录页使用固定的 LoginPage.vue 路径。');
+  // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+  if (action === 'rename' && Object.hasOwn(files,loginAppearancePath) && matches(loginAppearancePath))
+    throw Error('运行登录页使用固定的外观文件路径。');
+  if (action === 'delete' && Object.hasOwn(files,loginAppearancePath) && !matches(loginAppearancePath)) {
+    const appearance = parseLoginAppearance(files[loginAppearancePath],new Set(Object.keys(files)));
+    if ([appearance.logo,appearance.background].some(image => image && matches(image)))
+      throw Error('图片正在运行登录页中使用，请先替换或移除对应图片。');
+  }
+  // end
   if (action === 'delete') {
     return {files:Object.fromEntries(Object.entries(files).filter(([key])=>!matches(key))),
       folders:folders.filter(key=>!matches(key)), moved:Object.fromEntries(Object.keys(files).filter(matches).map(key=>[key,null]))};

@@ -6,6 +6,9 @@ import type { Store } from './store.ts';
 import type { Context } from './shared.ts';
 import { HttpError } from './shared.ts';
 import { readStartQuery, solutionRoute, stages, visibleProjects, type StartQuery } from './solution-start.ts';
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+import { planFrontend, solutionStage } from './solution-start.ts';
+// end
 import { entryProject, inspectCatalog, labels, locator, optionalRead, project, type Member, type Catalog, type Reader } from './handoff-catalog.ts';
 import { stamp } from './connection-receipts.ts';
 import { ruleSnapshot } from './alarm-rule.ts';
@@ -45,7 +48,14 @@ export type GoalTurn = {
   note?: string; completed?: string; acceptRule:boolean; fresh: boolean; useEntry: boolean;
 };
 const emptyEntry: Context = {kind:'general', projectId:'', object:'', dirty:false};
-export const goalInstruction = '另识别个人方案级业务目标。可选字段 planTask。客户提出要完成的实际业务交付（如设备监视、画面、计算业务、报警、报表、场景）且需要工程指导时取 action=start；已有 activePlanGoal，询问下一步、切换入口续做、回答当前业务追问或说明进度时取 continue。具体脚本编写、接口用法、仅查询或解释某对象、假设举例、整体能力咨询均省略 planTask，沿用专项助手。格式 {action,title,goals,input,subject,point,note,completed,ruleAcceptance,fresh,useEntry}。start 的 title 逐字摘本轮客户业务目标，goals 为 monitor/screen/calculate/alarm/alarmWindow/report/scene 中明确要求的交付物。input 仅用 unknown/device/point/realtime/events/history/database/static，未明确不猜。subject 逐字摘测量对象（不含站名和操作），point 仅当客户提供明确点名，逐字摘取。note 仅复制本轮客户明确采用的业务口径（数值含单位）。fresh 仅当用户明确要从零开始或没有工程。useEntry 仅当用户明确表示本次使用当前工程，单纯打开或咨询不算。completed 仅逐字摘取用户明确报告已完成上一步操作的语句；询问、计划、切换入口都不算完成。ruleAcceptance 仅在客户明确认可刚回读的报警限值时逐字摘录其确认句。已有目标继续保留，切入口不另建目标。未给的字段省略。';
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+const goalFrontendInstruction = '目标指定用户界面时，可在 planTask 填 frontend:{kind,quote}。kind 只能是 smart-client（智能客户端或 Vue）或 client（原生客户端、旧客户端、原生二维、原生报表或 HT 场景）。quote 逐字摘录本轮明确采用的技术；没有明确采用时省略 frontend。';
+export const goalInstruction = '另识别个人方案级业务目标。可选字段 planTask。客户提出要完成的实际业务交付（如设备监视、画面、计算业务、报警、报表、场景）且需要工程指导时取 action=start；已有 activePlanGoal，询问下一步、切换入口续做、回答当前业务追问或说明进度时取 continue。具体脚本编写、接口用法、仅查询或解释某对象、假设举例、整体能力咨询均省略 planTask，沿用专项助手。格式 {action,title,goals,input,subject,point,note,completed,ruleAcceptance,fresh,useEntry}。start 的 title 逐字摘本轮客户业务目标，goals 为 monitor/screen/calculate/alarm/alarmWindow/report/scene 中明确要求的交付物。input 仅用 unknown/device/point/realtime/events/history/database/static，未明确不猜。subject 逐字摘测量对象（不含站名和操作），point 仅当客户提供明确点名，逐字摘取。note 仅复制本轮客户明确采用的业务口径（数值含单位）。fresh 仅当用户明确要从零开始或没有工程。useEntry 仅当用户明确表示本次使用当前工程，单纯打开或咨询不算。completed 仅逐字摘取用户明确报告已完成上一步操作的语句；询问、计划、切换入口都不算完成。ruleAcceptance 仅在客户明确认可刚回读的报警限值时逐字摘录其确认句。已有目标继续保留，切入口不另建目标。未给的字段省略。' + goalFrontendInstruction;
+const frontendStages: (keyof typeof stages)[] = ['client','mapping','screen','staticScreen','window','report','staticReport','scene','release'];
+function previousQuery(goal: Goal): StartQuery {
+  return {...goal.query, frontend: goal.query.frontend ?? 'client'};
+}
+// end
 
 export function readGoalTurn(raw: any, question: string, active: boolean, restore = (text:string) => text): GoalTurn | undefined {
 // modified by jinlong.feng at 2026-11-25 方案层逐轮意图与取证
@@ -63,6 +73,13 @@ export function readGoalTurn(raw: any, question: string, active: boolean, restor
     const text = restore(value.trim());
     if (text && text.length <= max && question.includes(text)) return text;
   };
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const frontendQuote = literal(raw.frontend?.quote, 150);
+  if (frontendQuote && raw.frontend.kind === 'smart-client' && /智能客户端|\bVue\b/iu.test(frontendQuote))
+    query.frontend = 'smart-client';
+  if (frontendQuote && raw.frontend.kind === 'client' && /原生(?:客户端|二维|报表)|旧(?:客户端|报表)|\bHT\b/iu.test(frontendQuote))
+    query.frontend = 'client';
+  // end
   const proposedPoint = literal(raw.point,150);
 // modified by jinlong.feng at 2026-11-25 方案层逐轮意图与取证
   let point: string | undefined;
@@ -193,6 +210,14 @@ export async function readableGoal(reader: Reader, token: string, goal: Goal) {
 export function applyGoal(turn: GoalTurn, prior: Goal | undefined, entry: Context, members: Member[]): Goal {
   const start = turn.action === 'start' || !prior;
   const goal: Goal = start ? {title:turn.title!, query:turn.query, anchors:[], origins:[], notes:[]} : structuredClone(prior);
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const frontend = start ? planFrontend(entry, turn.query) : turn.query.frontend ?? previousQuery(goal).frontend;
+  if (!start && frontend !== previousQuery(goal).frontend) {
+    for (const stage of frontendStages) delete goal.reported?.[stage];
+    if (goal.lastStage && frontendStages.includes(goal.lastStage)) delete goal.lastStage;
+  }
+  goal.query = {...goal.query, frontend};
+  // end
   const current = entryProject(entry);
   if (start && !turn.fresh) {
     goal.anchors = members.map(({kind,projectId}) => ({kind,projectId}));
@@ -201,7 +226,7 @@ export function applyGoal(turn: GoalTurn, prior: Goal | undefined, entry: Contex
   if (turn.useEntry && current && !goal.anchors.some(a => locator(a) === locator(current)))
     goal.anchors.push(current);
 // modified by jinlong.feng at 2026-11-25 方案操作一次交付
-  if (turn.completed && !start && goal.lastStage && (!turn.useEntry || current?.kind === stages[goal.lastStage][0])) {
+  if (turn.completed && !start && goal.lastStage && (!turn.useEntry || current?.kind === solutionStage(goal.lastStage, goal.query)[0])) {
 // end
     goal.reported = {...goal.reported, [goal.lastStage]:turn.completed};
   }
@@ -379,10 +404,15 @@ export async function goalView(reader: Reader, token: string, goal: Goal, entry:
     }
     return view;
   }
-  const route = solutionRoute({...goal.query,input});
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const query = {...previousQuery(goal), input};
+  const route = solutionRoute(query);
+  // end
   const stage = route.route.find(key => !goal.reported?.[key] && !(point && ['acquire','point'].includes(key)) && !(sources.length && upstream.length && ['realtime','reuseRealtime'].includes(key)));
   view.stage = stage;
-  view.next = route.missing[0] || (stage ? stages[stage][2] : '到目标 App 核对已报告步骤的实际业务结果，并记录实例和回执。');
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  view.next = route.missing[0] || (stage ? solutionStage(stage, query)[2] : '到目标 App 核对已报告步骤的实际业务结果，并记录实例和回执。');
+  // end
   return view;
 }
 
@@ -408,7 +438,9 @@ export function goalAnswer(view: GoalView, goal: Goal, format: PlanFormat) {
 // modified by jinlong.feng at 2026-11-25 方案层逐轮意图与取证
   if (directSource && lead) return lead;
 // end
-  const steps = planInstructions(goal.query,evidence,view.point,goal.subject || '目标测量项');
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const steps = planInstructions(previousQuery(goal),evidence,view.point,goal.subject || '目标测量项');
+  // end
 // modified by jinlong.feng at 2026-11-25 自定义报警任务分流与精简答复
   const facts = view.facts.filter(line => inspect || /权限|已变化|候选采集点|对应关系待复核/.test(line)).filter(line => !alarm || !(
 // end

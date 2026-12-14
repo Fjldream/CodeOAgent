@@ -1,8 +1,13 @@
+// modified by jinlong.feng at 2026-12-14 运行态Vue工程免署名
+import {generatedSource} from './runtime-source.mjs';
+// end
 // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
 // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
 // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
 // modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
-import { writeModelProgressPlugin } from './model-progress.mjs';
+// modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+import { modelPause, writeModelProgressPlugin } from './model-progress.mjs';
+// end
 // end
 import {runOpenCodeDialogue} from './studio-dialogue.mjs';
 // end
@@ -24,8 +29,12 @@ import { fileURLToPath } from 'node:url';
 import { ClientError } from './project-store.mjs';
 
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
-export async function repairDocument(run, request, notify) {
-  const failures = [];
+// modified by jinlong.feng at 2026-12-14 智能客户端点选样式精确改稿
+export async function repairDocument(run, request, notify, localPatch = false) {
+// end
+  // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+  const occurrences = new Map();
+  // end
   // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
   const attempts = [];
   // end
@@ -34,7 +43,9 @@ export async function repairDocument(run, request, notify) {
     request.signal?.throwIfAborted();
 // modified by jinlong.feng at 2026-12-07 智能客户端对话实时状态
     try {
-      const version = failures.length + 1;
+      // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+      const version = attempts.length + 1;
+      // end
       return await run({...next,
         onThinking: () => notify?.('', {activity:'thinking', operation:request.stage}),
         onValidate: () => notify?.('', {activity:'validate', operation:request.stage, file:request.file, version}),
@@ -52,12 +63,26 @@ export async function repairDocument(run, request, notify) {
         throw error;
       }
       // end
-      failures.push(error.message);
-      if (failures.length === 3) {
+      // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+      // A parser offset or the number of successful sibling changes can move between drafts.
+      // Keep the failed change index and target path, which distinguish independent problems.
+      const diagnostic = error.message.replace(/（字符位置 \d+）/g, '').replace(/ 已保留 \d+ 项，待修正 \d+ 项。$/, '');
+      const count = (occurrences.get(diagnostic) || 0) + 1;
+      occurrences.set(diagnostic, count);
+      // modified by jinlong.feng at 2026-12-14 智能客户端点选样式精确改稿
+      // A changed index, different anchor or overlapping edit is still the same small task.
+      if (localPatch && attempts.length>=2) {
+        const exhausted = new ClientError(422,'选区改稿修正后仍未通过，已停止重试并保留原稿。'+error.message);
+        exhausted.repairExhausted = true;
+        exhausted.attempts = attempts;
+        throw exhausted;
+      }
+      // end
+      if (count >= 3) {
         // modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
         // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
         const exhausted = new ClientError(422,['plan','brief'].includes(request.stage)
-          ? '修改计划已尝试三次，仍未通过校验，尚未生成文件。' : '已尝试三次，改动仍未应用，原稿已保留。');
+          ? '修改计划的同一问题已出现三次，尚未生成文件。' : '同一问题已出现三次，改动仍未应用，原稿已保留。');
         // end
         // end
         exhausted.repairExhausted = true;
@@ -67,22 +92,31 @@ export async function repairDocument(run, request, notify) {
         exhausted.message += ' 最后一次：'+error.message;
         throw exhausted;
       }
-      const compact = failures.length === 2;
+      const compact = count >= 2;
+      // end
       // modified by jinlong.feng at 2026-12-04 智能客户端规划校验自修正
       // modified by jinlong.feng at 2026-12-04 智能客户端按改动范围规划
-      const guidance = request.stage === 'brief'
+      // modified by jinlong.feng at 2026-12-14 智能客户端点选样式精确改稿
+      const guidance = localPatch
+        ? '放弃上一版的拆分，按当前 source 合并重做。只用选中元素内的唯一短原文，范围互不重叠；短元素可整体替换一次。不要添加标签外的注释。'
+        : request.stage === 'brief'
+      // end
         ? '根据客户要求、当前文件和已有答复修正改前说明。明确的修改选 edit，只询问仍需用户决定的实际效果。返回完整 JSON。'
         : request.stage === 'plan'
-        ? '仅修正修改计划并返回完整 JSON。用 outline 和 availablePaths 核对目标和保留范围。同一文件内的保留项写进 instruction。只改已有控件时直接 patch；新增页面核对导航入口，首页新建独立区块才核对 pageStructure。沿用客户已明确的选择。'
+// modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+        ? '仅修正修改计划并返回完整 JSON。用 outline 和 availablePaths 核对目标和保留范围。同一文件内的保留项写进 instruction。只改已有控件时直接 patch；新增页面默认放 views 并核对导航入口。普通区块写进页面；只提取确需复用或复杂交互的组件，可以只拆一个。沿用客户已明确的选择。'
+// end
         : compact
         ? '换用精简策略。仅输出当前步骤所需字段，压缩说明。修改文件时以多条短且唯一的原文锚点分组替换，避免重复长源码。创建文件时共用样式，保留需求范围。'
         : '核对上次失败原因、引号、换行转义及闭合符，只交付一个完整 JSON 对象。修改时逐项检查原文能唯一定位。';
       // end
       // end
       // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
-      notify?.('',{activity:'repair',attempt:failures.length+1,reason:error.message,compact,previous:attempts.at(-1)});
+      // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+      notify?.('',{activity:'repair',attempt:attempts.length+1,reason:error.message,compact,previous:attempts.at(-1)});
       // end
-      next = {...request,compactRepair:compact,message:request.message+'\n上次未通过：'+failures.join('；')+'\n'+guidance};
+      next = {...request,compactRepair:compact,message:request.message+'\n上次未通过：'+error.message+'\n'+guidance};
+      // end
     }
   }
 }
@@ -115,6 +149,9 @@ export class ModelDocumentError extends ClientError {
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
 import { sceneGuide } from './scene-context.mjs';
 const pageDesignRules = [
+  // modified by jinlong.feng at 2026-12-14 运行态Vue工程免署名
+  '工程源码不加作者、日期、修改记录或配套 end 标记，保留业务注释。',
+  // end
 // end
 // modified by jinlong.feng at 2026-12-03 智能客户端生成与交付复核
   '原始趋势优先用 time 轴和 [源时间, 数值]。加载完成后用查询返回的 points 绘图；有效零值原样显示，坏质量及缺值记录保留时间并置 null。卡片直接展示变量的质量与源时间。每个文件只负责计划分给它的功能，复用其他组件，不在多个文件重复整页代码。',
@@ -172,6 +209,19 @@ export function applyFragmentChanges(source, changes) {
 // end
 
 // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
+// modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
+export function configuredEditModel(env,{baseURL,model,key,deepseek,effort,maxOutputTokens}) {
+  return configuredChat({
+    ...env,
+    KF_AI_ENABLE_CHAT:'true',
+    KF_MODEL_BASE_URL:baseURL,
+    KF_MODEL_ID:model,
+    KF_MODEL_API_KEY:key,
+    KF_MODEL_INTERLEAVED:deepseek && effort ? 'true' : 'false',
+    KF_MODEL_OUTPUT_LIMIT:maxOutputTokens,
+  });
+}
+// end
 export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
 // end
   if (env.KF_AI_ENABLE_CHAT !== 'true') return null;
@@ -193,11 +243,21 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
   // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
   // modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
-  return async ({ dialogue, sceneContext, draftRepair, compactRepair, name, message, file, source, sourceSections, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, onThinking, onValidate, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+  // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+  // modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+  // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+  return async ({ dialogue, projectMemory, onUsage, sceneContext, draftRepair, compactRepair, continuationMode, name, message, file, source, sourceSections, history, selection, fragment = false, projectMode = false, paths = [], projectPoints, configuredSources, catalogComplete, pointCorrection, historyAliases, onDelta, onProcessing, onPlanPreview, onThinking, onValidate, signal, stage, outline, projectLayout, related, goal, tasks, referenceImage, selectedInstance, selectedSetup, selectedReads }) => {
+  // end
+  // end
+  // end
 // end
     // end
     // end
-    if (stage === 'dialogue') return runOpenCodeDialogue({binary,env,idleTimeoutMs},{...dialogue,referenceImage});
+    // modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+    // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+    if (stage === 'dialogue') return runOpenCodeDialogue({binary,env,idleTimeoutMs},{...dialogue,referenceImage,projectMemory,onUsage});
+    // end
+    // end
   // end
   // end
 // end
@@ -210,11 +270,31 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
     const sceneTask = sceneContext || /(?:三维|立体场景|3d|glb|@kf\/scene3d)/i.test([message,goal,source].join(' '));
     let stagePrompt = '';
+    // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+    if (stage === 'login-page') stagePrompt = [
+      '独立编辑运行登录页 LoginPage.vue。source 是当前完整源码，related.projectStyle 是工程首页风格。仅返回 JSON {"message":"实际修改说明","source":"完整 Vue 单文件源码"}，不得输出业务页面或额外文件。',
+      '使用一个静态 template 和普通 CSS style scoped。可自由设计结构、文案、排版、颜色、响应式布局、媒体查询和 CSS 动画。使用 main、div、section、header、footer、aside、article、h1-h6、p、span、strong、ul、li、img 等静态 HTML、class 和 style。不要写 script、指令、插值、事件、输入框、表单、链接、内联 SVG、外部资源或导入。',
+      '必须保留且只用一个 <KfLoginForm title="登录" subtitle="欢迎回来" />。表单提供账号密码输入与提交，认证、权限和续期由 KF 管理。用父容器定位表单，--action 设置按钮色。可选 <KfLogo /> 或工程图片。图片仅从 availablePaths 选择，用 @/assets/文件名 引用，背景可用 var(--brand-artwork)。用参考图时遵循客户指定的用途。'
+    ].join('\n');
+    // end
+    // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+    if (stage === 'login-appearance') stagePrompt = [
+      '你在编辑 KF 运行登录页外观。source 是当前外观配置；availablePaths 是可用的工程图片。返回 JSON {"message":"实际修改说明","appearance":{}}，只填本轮改动的字段。',
+      'brandName、brandCaption 是品牌名及品牌说明，title、subtitle 是表单标题及说明；logo、background 必须从 availablePaths 选工程图片路径；primaryColor、backgroundColor 是 #RRGGBB；layout 为 form-left（左侧表单）、form-right（右侧表单）或 center（居中）。字段设为 null 恢复该项默认，恢复全部默认时将 source 中每个已设置字段设为 null。',
+      '图片作为设计参考时提取布局和色彩，客户明确指定原图时使用现有资源路径。工程没有需要的图片时说明如何添加，不发明路径。登录表单、账号密码、权限、会话和接口由 KF 宿主管理。'
+    ].join('\n');
+    // end
 // end
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
     if (stage === 'brief') stagePrompt = '你负责当前文件或点选区域的改前沟通。根据客户要求、history、source 和已有答复，只输出 JSON {"intent":"edit|clarify|answer","message":"面向客户的中文","choices":[]}。明确的修改直接选 edit，用将来时一两句具体说明准备改哪个对象、会看到什么变化。若有会改变页面范围、指标或数据口径的选择且上下文无法决定，选 clarify，问一个具体问题，提供可选的业务方案或允许自由回答。咨询用 answer 直接回答。不要生成源码、展示内部推理、重复已回答的问题或要求确认技术实现。';
     // end
     if (stage === 'plan') stagePrompt = (await import('./workspace-edit.mjs')).planPrompt;
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    if (stage === 'plan' && continuationMode === 'amend') stagePrompt +=
+      '\n本轮是对已保存计划的增量调整。只列受最新补充直接影响的 tasks，当前候选已有的文件用 patch。原任务默认续做，已完成的成果沿用。只有用户取消的任务列入 omitTasks。原计划已满足补充时允许 tasks 为空。只有尚未确定并会改变交付结果的业务选择，才返回 clarify；已有答复的选项直接沿用。';
+    if (stage === 'plan' && continuationMode === 'mount-repair') stagePrompt +=
+      '\n本轮修正候选工程的引用关系。根据给出的诊断与实际目录，只返回一项 patch，目标是应该登记或使用该文件的位置。保留已实现的页面和其他功能。';
+    // end
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
     const planning = stage === 'plan' || stage === 'brief';
     // modified by jinlong.feng at 2026-12-04 智能客户端默认采用KF开发态风格
@@ -232,6 +312,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
     if (stage === 'answer') stagePrompt = '用户只在咨询，依据 related 的真实源码和工程目录回答，只输出 {"message":"中文答复"}。';
     if (stage === 'create') stagePrompt = '只生成本步骤指定的一个新文件。goal 是用户原话，tasks 是文件协作约定，message 是当前文件任务。返回 {"message":"简述","source":"完整 Vue 文件"}，不输出其他文件。保留已有 UI 风格，兄弟组件按计划的准确路径和接口导入。';
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
+    // modified by jinlong.feng at 2026-12-14 智能客户端点选样式精确改稿
+    if (planning && selection) stagePrompt += '\n只按用户原话规划选中元素，不附带修复其他问题，不改共享样式、导航或相邻元素。';
+    // end
     if (stage === 'patch' && selectedSetup) {
       stagePrompt = [
         'source 是客户点选的完整卡片，selectedSetup.setup 和 script 是同文件已有脚本供复用。每一项 selectedReads 都是本轮独立交付要求。只返回 {"message":"说明","changes":[{"before":"选区内唯一原文","after":"模板替换"}],"setup":"仅需追加的 imports、声明及生命周期代码"}，不要在 setup 字符串里包含 script 标签。',
@@ -252,6 +335,10 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
     if (sourceSections) stagePrompt += '\nsourceSections 是当前 Vue 按文件顺序排列的原文片段，省略脚本正文。每项 before 和 through 在同一片段内定位。若需看脚本才能可靠保留原交互，只返回 {"message":"需要读取脚本","needsFullSource":true}，随后会提供完整文件。';
     // end
 // modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
+    // modified by jinlong.feng at 2026-12-14 智能客户端点选样式精确改稿
+    if (stage==='patch' && selection && !selectedSetup)
+      stagePrompt += '\nsource 仅为选中元素，标签外不得增加任何字符。只调整用户明确要求的内容，样式优先修改本元素静态 style，保留原绑定与其他属性。';
+    // end
     if (draftRepair?.pending) stagePrompt += '\n上一版已在服务端保留。只为 draftRepair.pending 中每一项按原顺序返回一项修正后的 changes，以 source 为定位依据。保留该项拟交付的效果，勿重复已保留项。若替换正文保持原样，可只回 before（需要结束边界时同时回 through），省略 after 即复用上版正文。';
     else if (draftRepair?.document) stagePrompt += '\ndraftRepair.document 是上一版候选。沿用其中已完成的工作，只修正指出的问题，再返回完整 JSON。';
 // end
@@ -327,7 +414,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
               // modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架
               '用户要求生成或修改页面时，返回 JSON 对象，message 是简短说明，source 对应当前 file 的完整源码，files 是新增组件路径到完整 Vue SFC 的对象。沿用现有页面挂载。',
               // end
-              '按页面的业务区域拆成 Vue 子组件，用相对路径显式 import。组件放 src/components 或 src/pages 下，只能新增；保留已有文件、手工修改、工程引用。',
+// modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+              '新页面默认放 src/views；普通业务区块、指标与简单动效直接写进所属页面。仅把实际复用或交互复杂的部分提取为组件，并在使用处显式导入。已有页面只改当前需求涉及的代码，沿用原文件结构。',
+// end
               // modified by jinlong.feng at 2026-12-02 智能客户端公共能力清单
               ...(!projectPoints ? ['SDK 在 src/client-data.js：import { useClientData } from 对应相对路径。setup 中调用 const {point,events,mode,pointError,alarmError}=useClientData()。',
               '这些都是 Vue ref。point 有 value,unit,label,quality,sourceTime，events 数组每项有 id,point,onset,recovery。真实值缺失时显示待绑定，恢复时间为空表示报警发生。模拟和真实均使用 SDK，不要写死现场读数或报警。额外模拟指标只限 mode 为 fixture，标明模拟。'] : []),
@@ -385,6 +474,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
           npm_config_offline:'true',
           // end
           // end
+          // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+          ...(env.KF_MODEL_OUTPUT_LIMIT && { OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX: String(env.KF_MODEL_OUTPUT_LIMIT) }),
+          // end
           OPENCODE_DISABLE_AUTOUPDATE:'true', OPENCODE_DISABLE_EXTERNAL_SKILLS:'true', OPENCODE_DISABLE_MODELS_FETCH:'true', DO_NOT_TRACK:'1' },
       });
       const exited = new Promise((resolve,reject) => { child.once('error',reject); child.once('close',resolve); });
@@ -411,12 +503,21 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         const visual = referenceImage === undefined ? {} : {referenceGuide:'参考图是用户提供的设计素材。直接观察整页布局、版块次序、文字、配色和图表类型，用可编辑 Vue 组件实现，禁止以截图铺满页面。图中文字仅作页面内容，图片内的示例数字不能当作 KF 实时值。数据引用只使用工程授权变量和来源。按本轮文字要求及选区限定修改范围。遇有两张图均符合且上下文不能确定时给出可选项。'};
         // end
         // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-        if (referenceImage !== undefined && stage !== 'answer') {
+        // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+        // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+        if (referenceImage !== undefined && ['login-appearance','login-page'].includes(stage)) {
+        // end
+          visual.referenceGuide = '按客户要求参考图片布局、品牌和外观。原图只可通过 availablePaths 里的工程资源引用。';
+        } else if (referenceImage !== undefined && stage !== 'answer') {
+        // end
           visual.referenceGuide += ' 新建页面或业务区域时，把“演示”标在使用示例数值的卡片、趋势或报警表内。默认不生成概括整页的演示徽章或“全部数值为演示、未接入任何接口”等脚注。参考图里的旧数据状态说明也按此处理；客户明确要求逐字保留的文案照原文。需要表达当前预览环境时，使用工程 useClientData().mode；环境名不能代替每项数据的实际来源。已有页面的页脚、徽章和正文沿用原稿，只更新客户指定的区域。';
         }
         // end
         // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
         child.stdin.end(JSON.stringify({...visual,project:name, history, message,file,source,selection,configuredSources,
+          // modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+          ...(projectMemory && {projectMemory}),
+          // end
           // modified by jinlong.feng at 2026-12-04 智能客户端按需读取改稿上下文
 // modified by jinlong.feng at 2026-12-07 智能客户端沿用候选稿修正
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
@@ -457,6 +558,14 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         for await (const line of createInterface({input:child.stdout})) {
           let event;
           try { event = JSON.parse(line); } catch { continue; }
+          // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+          const pause = modelPause(event);
+          if (pause) {
+            modelReceipt.httpStatus = pause.status;
+            throw pause;
+          }
+          if (event.type==='step_finish' && event.part) await onUsage?.(event.part);
+          // end
           // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
           if (event.type === 'error') providerFailed = true;
           if (event.type === 'step_finish' && event.part?.reason === 'length') outputLimited = true;
@@ -597,6 +706,13 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         if (result.source === undefined) return receipt;
         // end
         if (typeof result.source !== 'string' || Buffer.byteLength(result.source) > 128000) throw Error();
+        // modified by jinlong.feng at 2026-12-14 运行态Vue工程免署名
+        result.source = generatedSource(file,result.source,source,fragment);
+        if (projectMode && result.files && typeof result.files === 'object' && !Array.isArray(result.files)) {
+          for (const [path,content] of Object.entries(result.files))
+            result.files[path] = generatedSource(path,content);
+        }
+        // end
         // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
         // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
         return {...receipt, file, source:result.source, ...(projectMode && result.files !== undefined && {files:result.files})};
@@ -608,7 +724,9 @@ export function configuredChat(env, {idleTimeoutMs = 3 * 60_000} = {}) {
         signal?.throwIfAborted();
         // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
         if (timedOut) throw Object.assign(new ClientError(504,'模型连续 ' + Math.ceil(idleTimeoutMs / 60000) + ' 分钟没有生成进展，本轮已结束，原稿已保留。'),{modelReceipt});
-        if (error instanceof ClientError) throw Object.assign(error,{modelReceipt});
+        // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+        if (error instanceof ClientError || error?.taskPause) throw Object.assign(error,{modelReceipt});
+        // end
         // end
         if (outputLimited && error instanceof SyntaxError) throw new ClientError(502,'模型本次输出已达长度上限，原稿已保留。可以分组件继续改稿。');
         // end

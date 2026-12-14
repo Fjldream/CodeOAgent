@@ -1,5 +1,8 @@
 // modified by jinlong.feng at 2026-12-01 KF AI客户端一期
 import { createHash, randomUUID } from 'node:crypto';
+// modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+import {draftCapacityIssue, draftLimits} from './project-assets.mjs';
+// end
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,11 +11,57 @@ import { fileURLToPath } from 'node:url';
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
 import { isModel, maxModelBytes, maxProjectModelBytes, readGlb } from './glb-model.mjs';
 import { assetPrefix, assetType, imagePrefix, imageType, maxImageBytes, maxProjectImageBytes, validSourcePath } from './project-assets.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+import {loginAppearancePath, resolveLoginAppearance} from './login-appearance.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+// modified by jinlong.feng at 2026-12-14 运行态Vue工程免署名
+import {isDefaultLoginPage, loginPagePath, loginPageSource} from './login-page.mjs';
+// end
+import {buildLoginPage} from './login-compiler.mjs';
+// end
+// end
 // end
 // end
 
 const template = fileURLToPath(new URL('../template/', import.meta.url));
 const revisionPattern = /^[a-f0-9]{32}$/;
+// modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+// Only immutable, published-to-draft directories. Never expose old grants or service configuration.
+export function draftHistory(state, {revision, before} = {}) {
+  if (state.deleted) throw new ClientError(404,'工程已删除。');
+  const root = join(state.directory,'drafts');
+  const head = state.revision;
+  function readEntry(id) {
+    const dir = join(root,revisionKey(id));
+    if (!existsSync(dir) || !lstatSync(dir).isDirectory()) return;
+    const meta = join(dir,'project.json');
+    if (!existsSync(meta) || !lstatSync(meta).isFile()) return;
+    const project = readJson(meta);
+    if (project.tenant !== state.project.tenant || project.projectId !== state.project.projectId ||
+        project.template !== state.project.template || project.kind !== state.project.kind) return;
+    const modifiedTime = project.modifiedTime || project.createTime || Math.floor(lstatSync(meta).mtimeMs);
+    return {dir, project, item:{revision:id, modifiedTime, modifiedBy:project.modifiedBy ?? project.ownerId}};
+  }
+  if (revision !== null && revision !== undefined) {
+    const entry = readEntry(revision);
+    if (!entry) throw new ClientError(404,'找不到这份历史草稿。');
+    const {project,dir,item} = entry;
+    return {head, projectId:project.projectId, ...item, folders:project.folders || [], files:projectSources(dir,project)};
+  }
+  const entries = [];
+  for (const file of readdirSync(root,{withFileTypes:true})) {
+    if (!file.isDirectory() || file.name===head || !revisionPattern.test(file.name)) continue;
+    const entry = readEntry(file.name);
+    if (entry) entries.push(entry.item);
+  }
+  entries.sort((a,b)=>b.modifiedTime-a.modifiedTime || b.revision.localeCompare(a.revision));
+  const cursor = before == null ? null : revisionKey(before);
+  const start = cursor === null ? 0 : entries.findIndex(row=>row.revision===cursor)+1;
+  if (cursor && !start) throw new ClientError(409,'草稿记录已更新，请重新打开。');
+  const items = entries.slice(start,start+30);
+  return {head, items, before:start+items.length<entries.length ? items.at(-1).revision : null};
+}
+// end
 // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 const editableFiles = ['src/App.vue', 'src/main.js', 'src/client-data.js'];
 const blankTemplate = fileURLToPath(new URL('../blank/', import.meta.url));
@@ -56,7 +105,9 @@ export function projectSources(directory, project, sourceOnly = false) {
 function validContent(file, source) {
   if (typeof source !== 'string') return false;
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
-  if (!assetType(file)) return Buffer.byteLength(source) <= 128000;
+  // modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+  if (!assetType(file)) return Buffer.byteLength(source) <= draftLimits.source;
+  // end
   const prefix = assetPrefix(file);
   const limit = isModel(file) ? maxModelBytes : maxImageBytes;
 // end
@@ -76,21 +127,25 @@ function validContent(file, source) {
 
 function validateSources(files) {
   const names = Object.keys(files);
+  // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+  // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+  try {
+    resolveLoginAppearance(files);
+    if (Object.hasOwn(files,loginPagePath)) buildLoginPage(files);
+  }
+  // end
+  catch (error) { throw new ClientError(422,error.message); }
+  // end
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
   const modelBytes = names.filter(isModel).reduce((total, path) =>
     total + Buffer.byteLength(files[path].slice(assetPrefix(path).length), 'base64'), 0);
   if (modelBytes > maxProjectModelBytes) throw new ClientError(422, '工程 GLB 模型总量超过 16 MiB。');
-  const images = names.filter(imageType);
-// end
-  if (images.reduce((bytes, path) => bytes + Buffer.byteLength(files[path].slice(imagePrefix(path).length),'base64'), 0) > maxProjectImageBytes) {
-    throw new ClientError(422, '工程图片总量超过 6 MiB。');
-  }
-  if (names.length > 48 || new Set(names.map(name => name.normalize('NFC').toLowerCase())).size !== names.length ||
-// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
-      names.filter(path => !assetType(path)).reduce((size, path) => size + Buffer.byteLength(files[path]), 0) > 420000) {
-// end
-    throw new ClientError(422,'工程文件重名或超出 48 个文件、420 KB 源码的范围。');
-  }
+  // modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+  const issue = draftCapacityIssue(files);
+  if (issue) throw new ClientError(422,issue);
+  if (new Set(names.map(name => name.normalize('NFC').toLowerCase())).size !== names.length)
+    throw new ClientError(422,'工程文件重名。');
+  // end
 }
 // end
 // modified by jinlong.feng at 2026-12-02 智能客户端工程文件结构管理
@@ -191,6 +246,10 @@ function writeRevision(directory, revision, previous, project, files, bindings, 
     if (!previous && project.template === 2) {
       // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
       cpSync(join(blankTemplate,'application'), join(staging,'src'), {recursive:true});
+      // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+      mkdirSync(dirname(join(staging,loginPagePath)),{recursive:true});
+      writeFileSync(join(staging,loginPagePath),loginPageSource());
+      // end
       for (const name of ['client-data.js','local-form.js','KfLocalForm.vue']) {
         copyFileSync(join(blankTemplate,'src',name), join(staging,'src',name));
       }
@@ -264,7 +323,11 @@ export function createStore(root, { resolveProject, sdbRoot } = {}) {
     const draftPath = join(directory, 'drafts', revisionKey(revision));
     // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
     const deleted = existsSync(join(directory, 'deleted.json'));
-    return { directory, draftPath, revision, deleted, project: readJson(join(draftPath, 'project.json')) };
+    // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+    const project = readJson(join(draftPath, 'project.json'));
+    if (!project.lifecycle && existsSync(join(directory, 'native-adoption.json'))) project.lifecycle = 'native';
+    return { directory, draftPath, revision, deleted, project };
+    // end
     // end
   }
 
@@ -459,7 +522,26 @@ export async function publish(store, tenant, projectId, expectedRevision, build,
   mkdirSync(staging, { recursive: true, mode: 0o700 });
   try {
     await build(draft.draftPath, join(staging, 'site'));
-    for (const name of ['project.json', 'bindings.json']) copyFileSync(join(draft.draftPath, name), join(staging, name));
+    // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+    if (existsSync(join(draft.draftPath,loginAppearancePath))) {
+      const appearance = resolveLoginAppearance(projectSources(draft.draftPath,draft.project,true));
+      if (appearance) atomicJson(join(staging,'login-appearance.json'),appearance);
+    }
+    // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+    if (existsSync(join(draft.draftPath, loginPagePath))) {
+      const files = projectSources(draft.draftPath,draft.project,true);
+      // modified by jinlong.feng at 2026-12-14 运行态Vue工程免署名
+      if (!isDefaultLoginPage(files[loginPagePath])) {
+        atomicJson(join(staging,'login-page.json'),buildLoginPage(files));
+      }
+      // end
+    }
+    // end
+    // end
+    // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+    atomicJson(join(staging, 'project.json'), draft.project);
+    copyFileSync(join(draft.draftPath, 'bindings.json'), join(staging, 'bindings.json'));
+    // end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
     if (prepareRuntime) await prepareRuntime(staging, draft);
     // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容

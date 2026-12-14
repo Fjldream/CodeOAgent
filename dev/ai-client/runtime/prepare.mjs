@@ -11,6 +11,15 @@ if (!input) throw Error('用法: node dev/ai-client/runtime/prepare.mjs <暂存�
 const target = resolve(input);
 if (basename(target) !== 'exe' || basename(dirname(target)) !== 'kingaiclient') throw Error('目标须为 kingaiclient/exe。');
 const files = [
+  // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+  'src/login-appearance.mjs',
+  // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+  'src/login-page.mjs','src/login-compiler.mjs',
+  // end
+  // end
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+  'runtime/login-fold.jpg',
+// end
   // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
 // modified by jinlong.feng at 2026-12-03 智能客户端运行态公共能力
 // modified by jinlong.feng at 2026-12-11 实时点位按点订阅

@@ -6,7 +6,9 @@ import { connections, matchesDefinition } from './solution-overview.ts';
 import { visibleProjects } from './solution-start.ts';
 import { HttpError, identifier, type Context } from './shared.ts';
 
-export const labels = { collection: '数采', datasource: '数据源', calculation: '计算', alarm: '报警' };
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+export const labels = { collection: '数采', datasource: '数据源', calculation: '计算', alarm: '报警', 'smart-client': '智能客户端' };
+// end
 export type Role = keyof typeof labels;
 export const roles = Object.keys(labels) as Role[];
 export type Member = { kind: Role; projectId: string; name: string; group?: string };
@@ -57,10 +59,17 @@ export async function inspectCatalog(
   // modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做
   traceConfiguredIO = false,
   // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  includeSmartClient = false,
+  // end
 ) {
   await reader.require(token, entry);
   const start = entryProject(entry);
-  if (!start) throw new HttpError(400, '请从数采、数据源、计算或报警工程进入');
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (!start) throw new HttpError(400, '请从数采、数据源、计算、报警或智能客户端工程进入');
+  const discoverRoles = roles.filter(kind => kind !== 'smart-client' || includeSmartClient || start.kind === kind ||
+    members.some(member => member.kind === kind) || roster.some(term => /^(?:smart-client|智能客户端)[:：]/u.test(term)));
+  // end
   const nodes = new Map<string, Member>();
   const gaps: string[] = [];
   const add = (m: Member) => nodes.set(locator(m), { ...nodes.get(locator(m)), ...m });
@@ -68,7 +77,9 @@ export async function inspectCatalog(
   if (!nodes.has(locator(start))) add({ ...start, name: start.projectId });
   if (discover) {
     await Promise.all(
-      roles.map(async (kind) => {
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      discoverRoles.map(async (kind) => {
+      // end
         const terms = new Set(roster);
         const lists = await Promise.all(
           [undefined, ...(terms.size ? [terms] : [])].map((filter) =>
@@ -100,7 +111,9 @@ export async function inspectCatalog(
   const defs = new Map<string, Row>();
   const byKind = (kind: Role) => [...nodes.values()].filter((n) => n.kind === kind);
   await Promise.all(
-    [...byKind('calculation'), ...byKind('alarm')].map(async (m) => {
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    [...byKind('calculation'), ...byKind('alarm'), ...byKind('smart-client')].map(async (m) => {
+    // end
       const ctx = project(m.kind, m.projectId);
       const [list, dictionary] = await Promise.all([
         optionalRead(() => connections(reader, token, { context: ctx, name: m.name }, true)),
@@ -176,7 +189,9 @@ export async function inspectCatalog(
   // Only unique aliases resolving to a single visible KF engineering definition prove a consumer edge.
   const resolved = (m: Member) =>
     (links.get(locator(m)) ?? []).flatMap((link) => {
-      if (links.get(locator(m))!.filter((l) => l.alias === link.alias).length !== 1) return [];
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (links.get(locator(m))!.filter(l => l.alias === link.alias && l.sourceApp === link.sourceApp).length !== 1) return [];
+      // end
       const matches = (definitions ?? []).filter((d) => matchesDefinition(link, d, definitions!));
       if (matches.length !== 1 || !defs.has(matches[0].guid)) return [];
       const target = nodes.get('datasource:' + matches[0].guid)!;

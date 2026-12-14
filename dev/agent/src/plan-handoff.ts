@@ -1,6 +1,9 @@
 // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+// modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+import { readableReview, saveReviewState } from './review-state.ts';
+// end
 import type { Store } from './store.ts';
 import { HttpError, identifier, type Context, type Evidence } from './shared.ts';
 import {
@@ -69,6 +72,9 @@ type Input = {
   outputDefinition?: string;
 // end
   appId?: string;
+  // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+  reviewRunId?: string;
+  // end
   chatId?: string;
   ack?: string;
   signature?: string;
@@ -116,14 +122,28 @@ async function inspectHandoff(
   const task=requestedTask ?? (await focusedPlanTask(store,reader,owner,token,plan,input.chatId))?.goal;
   const alarmOnly=!!task?.query.goals.length && task.query.goals.every(g=>g==='alarm' || g==='alarmWindow');
   const calcOnly=task?.query.goals.length===1 && task.query.goals[0]==='calculate';
-  const needed=(kind:Role)=>!(alarmOnly && kind==='calculation' || calcOnly && kind==='alarm');
   const all = [...state.members, ...state.extras];
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const requiresSmart = task?.query.frontend === 'smart-client' &&
+    task.query.goals.some(goal => ['screen','alarmWindow','report','scene'].includes(goal));
+  const includesSmart = seed.kind === 'smart-client' || all.some(m => m.kind === 'smart-client') ||
+    Boolean(requiresSmart) || Object.hasOwn(input.members ?? {}, 'smart-client');
+  const needed = (kind: Role) => kind === 'smart-client' ? includesSmart :
+    !(alarmOnly && kind === 'calculation' || calcOnly && kind === 'alarm');
+  // end
 // end
   const inside = all.some((m) => locator(m) === locator(seed));
   if (action === 'status' && (!state.version || !inside))
     return { version: state.version, membership: state.version ? 'outside' : 'new' };
   if (action === 'bridge' && store.chat(owner, identifier(input.chatId)).plan !== plan)
     throw new HttpError(403, '对话不属于当前个人方案');
+  // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+  if (input.reviewRunId !== undefined &&
+      (action !== 'focus' || input.inspectProject || (!input.point && !input.appId)))
+    throw new HttpError(400, '请选择要确认的核对目标。');
+  const reviewTurn = input.reviewRunId === undefined ? undefined :
+    await readableReview(store, owner, input.chatId, input.reviewRunId, permitted, entry, plan);
+  // end
   const writes = ['confirm', 'include', 'focus', 'ack', 'bridge'].includes(action);
   if (writes && input.version !== state.version) throw conflict();
   if (['focus', 'ack', 'bridge'].includes(action) && !inside)
@@ -138,7 +158,9 @@ async function inspectHandoff(
     store.db.prepare('SELECT max(id) AS id FROM handoff_observations WHERE plan=?').get(plan)?.id ?? 0,
   );
 // modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
-  const c = await inspectCatalog(reader, token, entry, all, discover, roster, !!task);
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const c = await inspectCatalog(reader, token, entry, all, discover, roster, !!task, includesSmart);
+  // end
 // end
   // modified by jinlong.feng at 2026-11-24 KF方案多工程清单
   const review = recommend(c, roster, all);
@@ -156,7 +178,10 @@ async function inspectHandoff(
       // modified by jinlong.feng at 2026-11-24 KF方案多工程清单
       ...review,
 // modified by jinlong.feng at 2026-11-26 方案续接与调用样例一致性
-      choices: review.choices.filter(row=>needed(row.kind) || row.kind===seed.kind).map((row) => {
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      choices: review.choices.filter(row => needed(row.kind) || row.kind === seed.kind ||
+        row.kind === 'smart-client' && row.options.some(option => option.listed)).map((row) => {
+      // end
 // end
         const saved = row.options.filter((m) => all.some((old) => locator(old) === locator(m)));
         const selectedIds = new Set(saved.map((m) => m.projectId));
@@ -435,6 +460,13 @@ async function inspectHandoff(
         )
     )
       throw conflict();
+    // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+    if (reviewTurn) {
+      if ((input.point && (!result.io || result.point !== input.point)) ||
+          (input.appId && app?.appId !== input.appId)) throw conflict();
+      saveReviewState(store, reviewTurn, 'resolved');
+    }
+    // end
     const pinPoint = action === 'status' && !state.focus.point && result.exact;
     if (pinPoint) state.focus.point = result.point;
     if (pinPoint || ['confirm', 'include', 'focus'].includes(action)) {

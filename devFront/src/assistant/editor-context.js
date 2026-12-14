@@ -6,9 +6,11 @@ export function createEditorSession() {
 }
 // modified by jinlong.feng at 2026-12-01 二维选区属性问答
 export async function snapshotContext(entry, includePropertyPanel = false) {
-  const current = entry.readSelection ? entry.readSelection(includePropertyPanel) : entry;
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const current = entry.readSelection ? await entry.readSelection(includePropertyPanel) : entry;
 // end
-  const { readSelection, scriptText, label, ...snapshot } = current;
+  const { readSelection, scriptText, label, selectionKey, ...snapshot } = current;
+  // end
   if (snapshot.editor) snapshot.editor = { ...snapshot.editor };
   if (snapshot.cell) snapshot.cell = { ...snapshot.cell };
   if (typeof scriptText === 'string' && snapshot.editor && crypto.subtle) {

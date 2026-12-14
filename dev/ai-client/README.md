@@ -1,6 +1,11 @@
 <!-- modified by jinlong.feng at 2026-12-02 开发助手与智能客户端源码入库 -->
 # KF 智能客户端
 
+<!-- modified by jinlong.feng at 2026-12-12 智能客户端业务交互验收 -->
+
+[Agent 上线实施计划和验收范围](AGENT_RELEASE_PLAN.md)包含交付顺序、测试范围和未覆盖项。
+<!-- end -->
+
 智能客户端的用户入口在 KF 开发中心左侧的「智能客户端 → 默认工程组」。双击工程打开开发对话和运行预览，在「代码编辑」中使用 CodinGame 工作台的文件树、分栏编辑器和问题面板。启用本地 `devFront` 的 `VITE_KF_AI_CLIENT_ENABLED=true`，工程请求经同源 `/api/ai-client/` 发送到 Vite 配置的 KF 后端，沿用当前 KF 登录态。
 
 <!-- modified by jinlong.feng at 2026-12-04 开发系统与运维中心源码同步 -->
@@ -12,7 +17,9 @@ KF 用工程类型 `7` 标识智能客户端。开发中心维护 Vue 源码、�
 flowchart LR
   A[开发中心工程组] --> B[Vue 工作台]
   M[工程模型或开发助手] -->|候选改稿| B
-  B -->|构建预览| P[模拟数据或真实 KF]
+  %% modified by jinlong.feng at 2026-12-12 移除工作台真实KF入口
+  B -->|构建草稿| P[模拟数据或草稿联调]
+  %% end
   B -->|保存| C[Center 工程草稿 revision]
   C -->|发布| D[文件服务登记 releaseId]
   D -->|运维选择节点与 App| E[节点代理部署]
@@ -25,7 +32,7 @@ flowchart LR
 | --- | --- |
 | 工程入口与权限 | 在开发中心启用智能客户端后，从「智能客户端 → 工程组」打开工程。`/api/projectGroup` 提供分组，`/api/ai-client/projects` 提供列表与详情。工程组可见的账号能看到列表摘要。打开源码和协作编辑要求创建者或共享成员权限。创建者管理共享和运行人员。[正式工作台入口](../../devFront/src/ai-client/SmartClientWorkbench.vue) · [工程权限](center/project-access.mjs) |
 | 手写与 AI 改稿 | 两种编辑方式共用当前内存中的工程文件。新空工程从 `src/main.js` 挂载应用，首页为 `src/views/home/HomePage.vue`。已有工程按实际引用定位。<!-- modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具 -->同一话题延续 OpenCode 会话。工程与预览工具可回答追问，改草稿工具接收明确的修改委托，支持文字、整页参考图和点选片段。<!-- end -->需要修改时校验工程、草稿和选区，候选稿通过编译和相应的运行检查后进入编辑区。个人对话与图片按工程和用户存储。[工作台编排](../../devFront/src/ai-client/ClientProjectStudio.vue) · [代码编辑器](workbench/README.md) · [空工程骨架](blank/application) · [改稿规划](src/workspace-edit.mjs) |
-| 工程数据与预览 | 在「数据源管理」登记可访问的 KF 运行实例，在「工程变量」将页面别名绑定到实例和原始点名。Vue 通过 `@kf/client` 使用变量、趋势、报警等能力。模拟预览用于检查界面，真实预览通过 Center 以开发账号读取草稿绑定。预览和正式发布共用 Vue 编译入口。[来源解析](center/binding-catalog.mjs) · [工程变量](center/project-variables.mjs) · [真实预览](../../devFront/src/ai-client/LiveSnapshot.vue) · [发布编译入口](center/compiler-entry.js) |
+| 工程数据与预览 | 在「数据源管理」登记可访问的 KF 运行实例，在「工程变量」将页面别名绑定到实例和原始点名。Vue 通过 `@kf/client` 使用变量、趋势、报警等能力。<!-- modified by jinlong.feng at 2026-12-12 移除工作台真实KF入口 -->「模拟数据」检查草稿界面，「草稿联调」通过 Center 以开发账号读取草稿绑定，「运行登录页」预览工程的登录外观。<!-- end -->预览和正式发布共用 Vue 编译入口。[来源解析](center/binding-catalog.mjs) · [工程变量](center/project-variables.mjs) · [草稿联调](../../devFront/src/ai-client/LiveSnapshot.vue) · [发布编译入口](center/compiler-entry.js) |
 | 草稿与发布 | 新原生工程的当前版本在 `sdb/<tenant>/kingaiclient/<projectId>/development/head.json`，对应源码与绑定在 `drafts/<revision>/`。保存校验前一版。首次发布经 `/api/ops/publish`，列表中的更新、撤销还校验预期发布版本。发布包冻结站点、工程描述、绑定、运行角色、来源身份和文件哈希，再由文件服务登记。[工程读写](src/project-store.mjs) · [发布与撤销](center/native-publication.mjs) |
 | 运维与节点部署 | 在运维中心选择节点及 App，部署或重新部署均取该工程最近一次成功登记的发布。节点代理下载到暂存目录，核对租户、工程、版本和哈希，再切换实例目录。原先运行的 App 重新启动，停止的 App 保持停止。撤销发布后草稿和已部署实例仍可用。原生后端分别查 Center 的 `kingopsserver/exe/lib/services/ai_client_release.js` 和 Node 的 `kingopsagent/exe/lib/services/deploy/aiClient.js`。[运维节点界面](../../front/src/views/Main/RunningNodesManagerView/RunningNodesManagerEngineer.vue) · [运维选版回归](test/native-deployment-release.test.mjs) |
 | 运行登录与取数 | 运维单选有操作权限、已部署且运行中的 App，通过节点 IP 和 App 端口打开。宿主校验发布包，使用 KF 登录、席位和该版本的运行查看授权。Vue 在沙箱中由宿主提供快照、历史、报警与公共操作。宿主使用运行账号做服务发现，按冻结的实例身份取数。实时值、质量和源时间来自同一条 KF 样本。部署后的页面独立于开发工作台和模型服务运行。[实例入口](runtime/host.mjs) · [运行身份](runtime/native-identity.mjs) · [来源与读取](runtime/data.mjs) · [公共能力及现场覆盖](PUBLIC_RUNTIME_PARITY.md) |
@@ -87,6 +94,22 @@ node dev/ai-client/runtime/prepare.mjs "$STAGING/KingFusion3.6_Node/kingexedb/ki
 对话上下文、改稿规划和页面生成共用 [KF 默认风格](src/page-style.mjs)。新界面按业务决定首屏内容，突出一个高频操作，让列表或待办尽早可见。手机使用连续白色工作面，桌面可用蓝灰背景；KF 蓝（`#0348dd`）主要用于操作、选中态及关键数据。默认风格随生成请求传入。客户指定的设计、参考图和已有工程的样式优先，点选改稿只作用于选区。
 <!-- end -->
 
+<!-- modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页 -->
+### 智能客户端默认运行登录页
+
+从运维中心打开已部署的智能客户端 App，会先看到该实例的 KF 账号登录页。取得当前工程运行权限的账号登录后，页面打开这个实例上部署的 Vue 版本。账号缺少运行权限时，表单下方会显示原因，可在原页换账号重试。运行页右上角的「退出」会返回登录页。
+
+<!-- modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页 -->
+<!-- modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页 -->
+新建 Vue 工程自带 `src/views/login/LoginPage.vue`。在「AI 开发 → 运行登录页」描述修改要求，或点「编辑登录页源码」直接改文件。预览中的账号和密码框只读，可以切换等待、登录中、凭据错误和无权限四种模拟状态。保存草稿后发布，已有运行实例需要更新到该版本。
+
+已有工程未定制时继续使用 KF 默认页。旧版 `src/login/appearance.json` 仍然生效。首次点击「生成登录页源码」或通过对话改稿时，工作台沿用已有布局、图片、颜色和文案。保存自定义 Vue 文件后，运行端优先使用此页面。登录页独立于业务路由，不需要从 App.vue 导入。
+
+登录页支持静态 Vue 模板、普通 CSS、媒体查询、CSS 动画和工程图片，例如 `<img src="@/assets/logo.png" alt="公司标识" />`。保留一个 `<KfLoginForm title="账号登录" subtitle="请输入 KF 账号和密码" />`。可在父容器设置 `--action` 调整主色。KF 负责输入、加密提交、身份和工程权限校验、会话恢复及退出。登录页不运行项目脚本，不支持动态指令、事件、自建输入框或外部资源。发布时将校验后的页面结构、样式及所引用图片写入版本清单，登录前不会加载业务应用。
+<!-- end -->
+<!-- end -->
+<!-- end -->
+
 <!-- modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换 -->
 ### 在开发中心配置大模型 API
 
@@ -128,5 +151,33 @@ Center 自动读取工程服务已启用的 `KF_MODEL_BASE_URL`、`KF_MODEL_ID`�
 <!-- end -->
 
 <!-- modified by jinlong.feng at 2026-12-11 实时点位按点订阅 -->
-真实 KF 预览和节点运行页由宿主按来源及点名订阅 WebSocket，使用首包当前值和后续变化更新页面。浏览器经带身份校验的持续响应接收快照，沿用现有页面 SDK。断线显示状态，重连后重新取得首包。一次性查询仍可使用快照接口。
+草稿联调和节点运行页由宿主按来源及点名订阅 WebSocket，使用首包当前值和后续变化更新页面。浏览器经带身份校验的持续响应接收快照，沿用现有页面 SDK。断线显示状态，重连后重新取得首包。一次性查询仍可使用快照接口。
+<!-- end -->
+
+<!-- modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复 -->
+### 智能客户端改稿的用量与恢复
+
+在「AI 开发」展开回复里的「任务累计」，可查看本轮结束时同一任务的累计输入、输出、推理、缓存读取和缓存写入，以及费用、模型调用数、执行阶段、文件和任务编号。接回前后的数字不相加。步骤重复推送只记一次。模型调用数含发起后被限流的尝试，计费用量只认回执。遇到超限可以追加一档或停止，限流倒计时结束后可继续。
+
+工程服务和共享助手的改稿入口使用相同配置，分别由各自服务进程读取。多个实例不共用并发名额或本地账本。恢复任务需使用原入口、账号和工程，保留服务数据目录。
+
+| 服务端环境变量 | 默认 | 含义 |
+| --- | --- | --- |
+| `KF_AI_TASK_CONCURRENCY` | 4 | 每个服务同时执行的任务数。同一账号在同一个服务最多运行一个任务，接回同一在途工程任务共用名额。 |
+| `KF_AI_TASK_TOKEN_BUDGET` | 250000 | 每档总 token 数。收到用量后在模型步骤间检查，单次请求可能越过上限。追加时从已用量起增加一档。 |
+| `KF_AI_TASK_COST_BUDGET` | 留空 | 可选的每档金额，单位与币种一致。启用后遇到费用缺失也会暂停核对。 |
+| `KF_AI_TASK_CURRENCY` | USD | 可用 USD 或 CNY。已有任务不能更换币种继续累计。 |
+| `KF_AI_TASK_PRICES` | 空对象 | 按上游模型 ID 配置每百万 tokens 的单价。input 和 output 必填。reasoning 缺省沿用 output，cacheRead 和 cacheWrite 缺省沿用 input。 |
+
+以下仅演示格式，部署时应填实际合同价。
+
+```sh
+KF_AI_TASK_PRICES='{"example-model":{"input":2,"output":5,"reasoning":5,"cacheRead":0.2,"cacheWrite":2}}'
+```
+
+USD 优先采用 OpenCode 非零费用回执，缺失时按配置估算。CNY 只用配置单价，不做货币换算。没有可靠计价依据时标记「费用待核」，部分缺失时只显示已知金额。最终费用以供应商账单为准。
+
+服务在数据目录的 `task-meters` 下按账号、工程与任务隔离账本。任务编号由工作台在首轮分配，断线、补充和修复沿用。工作台按累计快照更新显示。追加授权只对当前暂停有效。已完成文件从 `edit-checkpoints` 恢复。短期步骤回执有效期 7 天，同一账号再次访问该工程时清理过期回执，保留计量摘要和指纹。回执损坏或过期且仍需该步骤时拒绝静默重发。进程在拿到完整结果前退出时，先核对供应商账单再确认重试，未返回的上游用量无法通过本地去重推断。
+
+本批回归用 `test/task-meter.test.mjs`、`test/meter-events.test.mjs` 和 `test/task-meter-ui.test.mjs`。工作台回归用 `test/task-meter-browser.mjs` 与 `test/task-meter-fixture.mjs`，只连接隔离的模拟任务。
 <!-- end -->

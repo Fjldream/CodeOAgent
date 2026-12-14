@@ -1,4 +1,3 @@
-<!-- modified by jinlong.feng at 2026-12-03 智能客户端多页工程 -->
 <script setup>
 defineProps({ pages: { type: Array, required: true }, currentId: { type: String, required: true } });
 defineEmits(['navigate']);
@@ -19,4 +18,3 @@ defineEmits(['navigate']);
 .app-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: var(--app-space); }
 .app-nav .el-button { margin: 0; }
 </style>
-<!-- end -->

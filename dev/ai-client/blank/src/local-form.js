@@ -1,4 +1,3 @@
-// modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存
 import { ref, toRaw } from 'vue';
 
 // Each mounted form owns its last saved values. Fields are cloneable plain data.
@@ -17,4 +16,3 @@ export function useLocalForm(initialValues) {
 
   return { draft, save, cancel };
 }
-// end

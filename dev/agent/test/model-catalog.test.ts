@@ -154,7 +154,9 @@ test('租户模型目录、两条供模路径、模型切换与两端会话隔�
     key: 'private-second',
     enabled: true,
     models: [
-      { id: 'pro', modelId: 'second', name: '通用助手', image: true, efforts: ['high'], receipt: '' },
+      // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+      { id: 'pro', modelId: 'second', name: '通用助手', image: true, efforts: ['high'], receipt: '', maxOutputTokens: 128000 },
+      // end
       { id: 'fast', modelId: 'fast', name: '快速问答', image: false, efforts: [], receipt: '' },
     ],
   };
@@ -201,6 +203,10 @@ test('租户模型目录、两条供模路径、模型切换与两端会话隔�
   assert.ok(first && second);
   assert.equal(first.settings.model, 'first');
   assert.equal(second.settings.model, 'second');
+  // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+  assert.equal(first.settings.maxOutputTokens, null);
+  assert.equal(second.settings.maxOutputTokens, 128000);
+  // end
   const result = await Promise.all(
     [first, second].map((m) => planningJson(m.settings, AbortSignal.timeout(10000), 'answer', {})),
   );
@@ -220,6 +226,9 @@ test('租户模型目录、两条供模路径、模型切换与两端会话隔�
   function verifyTurn(start: number, path: string, model: string, credential: string) {
     const calls = received.slice(start);
     assert.ok(calls.length > 0);
+    // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+    assert.ok(calls.every(call => call.input.max_tokens === (model === 'second' ? 128000 : 32000)));
+    // end
     assert.ok(calls.every(call => call.path === path && call.input.model === model && call.auth === 'Bearer '+credential));
   }
   const beforeDirect = received.length;
@@ -309,5 +318,33 @@ test('已有配置只导入一次，取消默认项、移除连接与重启后�
   assert.deepEqual(restored.catalog('site').models, []);
   assert.throws(() => restored.resolve('site', inherited.selection), /停用/);
   assert.deepEqual(restored.catalog('different').models, []);
+});
+// end
+
+// modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+test('单次输出上限可以单独保存、清空，旧版配置提交沿用原值', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'kf-model-output-limit-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const catalog = createModelCatalog(directory);
+  catalog.importAssistant('site', { baseURL: 'https://api.deepseek.com/v1', modelId: 'deepseek-v4-flash' });
+  function save(value: unknown) {
+    const data = catalog.admin('site');
+    const model = data.connections[0].models[0];
+    if (value === undefined) delete model.maxOutputTokens;
+    else model.maxOutputTokens = value;
+    return catalog.save('site', data);
+  }
+  const original = catalog.resolve('site');
+  assert.equal(original.maxOutputTokens, null);
+  save(128000);
+  save(undefined);
+  assert.equal(catalog.resolve('site', original.selection).maxOutputTokens, 128000);
+  assert.equal(catalog.resolve('site', original.selection).effort, 'high');
+  assert.equal(catalog.resolve('site', { ...original.selection, effort: 'max' }).effort, 'max');
+  for (const value of [0, -1, 1.5, 'abc', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => save(value), /正整数/);
+  }
+  save(null);
+  assert.equal(createModelCatalog(directory).resolve('site').maxOutputTokens, null);
 });
 // end

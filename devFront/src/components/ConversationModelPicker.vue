@@ -2,7 +2,9 @@
 // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
 import { computed, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { ArrowDown, Check, Lightning } from '@element-plus/icons-vue';
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+import { ArrowDown, Check } from '@element-plus/icons-vue';
+// end
 import { effortLabels } from './useConversationModel.js';
 const props = defineProps({ state: { type: Object, required: true }, disabled: Boolean, image: Boolean });
 const open = ref(false);
@@ -41,21 +43,27 @@ async function select(row, effort = '') {
     @show="state.refresh"
   >
     <template #reference>
+      <!-- modified by jinlong.feng at 2026-12-12 对话界面细节统一 -->
       <button
         ref="trigger"
         type="button"
         class="model-trigger"
         :disabled="disabled"
         aria-label="选择对话模型"
-        :title="state.current.value?.name || '选择模型'"
+        :title="state.current.value?.name || '选择对话模型'"
       >
-        <Lightning /><span>{{ state.current.value?.name || '选择模型' }}</span>
+        <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 -->
+        <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 14H5a3.5 3.5 0 0 1-.4-7A5.4 5.4 0 0 1 15 7a3.5 3.5 0 0 1 0 7h-1M10 17V9m-3 3 3-3 3 3"/></svg><span>{{ state.current.value?.name || '对话模型' }}</span>
+        <!-- end -->
+        <!-- end -->
         <small v-if="state.selection.value?.effort">{{ effortLabels[state.selection.value.effort] }}</small
         ><ArrowDown />
       </button>
     </template>
     <div class="model-menu">
-      <strong>选择模型</strong>
+      <!-- modified by jinlong.feng at 2026-12-12 对话界面细节统一 -->
+      <strong>选择对话模型</strong>
+      <!-- end -->
       <small v-if="state.error.value" role="alert">{{ state.error.value }}</small>
       <small v-else-if="state.preference.value && !state.current.value"
         >上次的模型或档位已停用，请重新选择。</small
@@ -101,7 +109,10 @@ async function select(row, effort = '') {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: min(200px, 48vw);
+  /* modified by jinlong.feng at 2026-12-12 对话界面细节统一 */
+  max-width: min(200px, 100%);
+  min-height: 28px;
+  /* end */
   border: 0;
   border-radius: 5px;
   background: #eff3fa;
@@ -170,6 +181,32 @@ async function select(row, effort = '') {
   display: inline-block;
   width: auto;
   margin-right: 4px;
+}
+/* end */
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 */
+.model-trigger {
+  height: 30px;
+  border-radius: 7px;
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  padding: 0 8px;
+  color: #25354b;
+  background: #f3f5f8;
+  letter-spacing: normal;
+  /* end */
+  /* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+  /* end */
+}
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+.model-trigger:hover:enabled { background: #e6ecf6; }
+.model-trigger:focus-visible { outline: 2px solid #3776df; outline-offset: 2px; }
+/* end */
+.model-trigger svg:first-child { color: #1b4f9b; width: 14px; }
+.model-trigger svg:last-child { width: 12px; }
+.model-trigger small { flex: none; }
+@container composer (max-width: 245px) {
+  .model-trigger { max-width: 108px; }
 }
 /* end */
 </style>

@@ -142,3 +142,32 @@ test('已登录页面的一个来源离线时清除该变量读数，其余来�
   assert.equal((await data.snapshot('visitor')).variables.temp.value,22);
 });
 // end
+
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+test('运行实例并发续租一次，仍校验账号与工程权限，退出后不能恢复',async ()=>{
+  let renewals = 0, permitted = true;
+  const runtime = runtimeSessions({tenant,projectId,appId},{
+    users:{login:(_body,done)=>done(null,JSON.stringify({access_token:'first',refresh_token:'rotate',expires_in:0.001})),logoff:(_body,done)=>done(null,true)},
+    seats:{getUserLoginAddress:()=>[],loginInfoIsExist:()=>true,deleteClosedLoginAddress:async()=>{}},
+    permissions:{authResource:(_params,done)=>done(null,permitted ? [projectId+'v'] : [])},
+    checker:{requestPermission:true},
+    oauth:{getUserInfoByToken:async()=>({errorCode:0,data:{userId:1,userType:'03',tenantId:tenant}})},
+    renewCredential:async (access,refresh)=>{
+      assert.equal(access,'first'); assert.equal(refresh,'rotate'); renewals++;
+      await new Promise(resolve=>setTimeout(resolve,5));
+      return {access_token:'second',refresh_token:'next',expires_in:600};
+    },
+  });
+  const req={socket:{remoteAddress:'127.0.0.1'},headers:{}};
+  const {token}=await runtime.login(req,{username:'viewer',password:'fixture'});
+  req.headers.authorization='Bearer '+token;
+  await new Promise(resolve=>setTimeout(resolve,5));
+  const actors=await Promise.all([runtime.authorize(req),runtime.authorize(req)]);
+  assert.equal(renewals,1);
+  assert.deepEqual(actors.map(actor=>actor.token),['second','second']);
+  permitted=false;
+  await assert.rejects(runtime.authorize(req),{status:403});
+  await runtime.logout(req);
+  await assert.rejects(runtime.authorize(req),{status:401});
+});
+// end

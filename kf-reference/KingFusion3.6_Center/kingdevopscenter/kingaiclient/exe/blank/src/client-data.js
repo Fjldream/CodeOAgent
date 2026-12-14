@@ -1,4 +1,3 @@
-// modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
 import { computed, onBeforeUnmount, onMounted, shallowRef } from 'vue';
 
 export function useClientData() {
@@ -16,10 +15,7 @@ export function useClientData() {
     events: computed(() => snapshot.value?.events ?? []),
     mode: computed(() => snapshot.value?.mode ?? ''),
     pointError: computed(() => snapshot.value?.pointError ?? ''),
-// modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
     alarmError: computed(() => snapshot.value?.alarmError ?? ''),
     alarmSourceErrors: computed(() => snapshot.value?.alarmSourceErrors ?? []),
-// end
   };
 }
-// end

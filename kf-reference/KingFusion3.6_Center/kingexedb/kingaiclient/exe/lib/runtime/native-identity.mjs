@@ -11,7 +11,9 @@ const invoke = (service,method,...args) => new Promise((resolve,reject)=>{
 });
 const principal = req => ({clientIp:req.socket.remoteAddress,userAgent:String(req.headers['user-agent'] || '').slice(0,1024)});
 
-export async function initializeIdentity(instance, root) {
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+export async function initializeIdentity(instance, root, renewCredential) {
+// end
   const native = join(root,'kingexedb','kingclient','exe');
   const require = createRequire(join(native,'index.js'));
   global.__DIR = native;
@@ -82,7 +84,14 @@ export async function initializeIdentity(instance, root) {
   const directory = (actor,kind)=>readIdentityDirectory(actor,kind,operation=>invoke(users,operation,actor.token));
   const manageDirectory = (actor,query)=>manageIdentityDirectory(actor,query,directory,(method,options)=>invoke(users,method,options,actor.token));
   const credential = (actor,input)=>accountCredential(actor,input,directory,(method,params)=>invoke(users,method,params,actor.token));
-  return {credential,appHistory,manageDirectory,directory,onlineCount,...runtimeSessions(instance,{oauth,users,seats,checker,permissions,browserCrypto:join(native,'public/javascripts/ThirdParty/cryptico-master')}),history};
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+  // The native login audit row is keyed by the original credential, even after rotation.
+  const finishAudit = (auditKey) => new Promise((resolve,reject)=>audit.run(
+    "UPDATE login_record SET logoff_time=datetime('now','localtime') WHERE session=?",
+    [auditKey],error=>error ? reject(error) : resolve()));
+  return {credential,appHistory,manageDirectory,directory,onlineCount,...runtimeSessions(instance,{oauth,users,seats,checker,permissions,
+    renewCredential,finishAudit,browserCrypto:join(native,'public/javascripts/ThirdParty/cryptico-master')}),history};
+// end
 // end
 }
 
@@ -178,7 +187,27 @@ export async function accountCredential(actor,input,directory,send) {
   return {completed:true};
 }
 // end
-export function runtimeSessions(instance,{oauth,users,seats,checker,permissions,browserCrypto}) {
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+export function runtimeSessions(instance,{oauth,users,seats,checker,permissions,browserCrypto,renewCredential,finishAudit}) {
+  function renewAt(credential) {
+    const lifetime = Number(credential.expires_in);
+    return Date.now() + Math.min(1800000, lifetime > 0 ? lifetime * 800 : 1800000);
+  }
+  async function currentToken(session) {
+    if (renewCredential && session.refreshToken && Date.now() >= session.renewAt) {
+      session.renewing ??= Promise.resolve().then(async () => {
+        const fresh = await renewCredential(session.token,session.refreshToken);
+        const user = await userFor(fresh.access_token);
+        if (user.userId !== session.userId) throw denied();
+        session.token = fresh.access_token;
+        session.refreshToken = fresh.refresh_token || session.refreshToken;
+        session.renewAt = renewAt(fresh);
+      }).finally(()=>{session.renewing = undefined;});
+      await session.renewing;
+    }
+    return session.token;
+  }
+// end
   const sessions = new Map();
   // Earlier KF versions expose address-specific logout without epochs or a mutation queue.
   // Serialize seat-changing requests on this instance so an older logout cannot evict a new login.
@@ -216,7 +245,10 @@ export function runtimeSessions(instance,{oauth,users,seats,checker,permissions,
     } else if (!stillOpen()) {
       await seats.delUserLoginAddress(userId,clientIp,userAgent);
     }
-    await invoke(users,'logoff',{token:session.token}).catch(()=>{});
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+    if (finishAudit) await finishAudit(session.auditKey);
+    else await invoke(users,'logoff',{token:session.token}).catch(()=>{});
+// end
   }
   function touch(key,session) {
     clearTimeout(session.timer);
@@ -238,7 +270,11 @@ export function runtimeSessions(instance,{oauth,users,seats,checker,permissions,
       const user = await userFor(credential.access_token);
       const key = randomBytes(32).toString('hex');
       const epoch = seats.ensureLoginAddressEpoch?.(user.userId,location.clientIp,location.userAgent);
-      const session = {...location,token:credential.access_token,userId:user.userId,epoch};
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+      const session = {...location,token:credential.access_token,userId:user.userId,epoch,
+        refreshToken:credential.refresh_token,renewAt:renewAt(credential),
+        auditKey:createHash('sha256').update(credential.access_token+'_'+body.username.trim()).digest('hex')};
+// end
       sessions.set(key,session);
       try {
         if (credential.passwordValidTime > 0 && credential.expiredTime >= credential.passwordValidTime) throw new ClientError(403,'KF 密码已过期，请更新密码后重新登录。');
@@ -253,7 +289,9 @@ export function runtimeSessions(instance,{oauth,users,seats,checker,permissions,
     async authorize(req) {
       const key = sessionKey(req), session = sessions.get(key), location = principal(req);
       if (!session || session.clientIp !== location.clientIp || session.userAgent !== location.userAgent) throw loginRequired();
-      const user = await userFor(session.token);
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+      const user = await userFor(await currentToken(session));
+// end
       if (user.userId !== session.userId) throw denied();
       await permit(user,location);
       if (sessions.get(key) !== session) throw loginRequired();

@@ -305,6 +305,43 @@ export function mountedVueFiles(files, entry) {
   return visited;
 }
 
+// modified by jinlong.feng at 2026-12-11 智能客户端候选稿自动消重
+// Only omit newly generated composables when the mounted page already calls its own implementation.
+export function redundantNewComposables(files, additions, reachable, goal = '') {
+  const missing = Object.keys(additions).filter(path => !reachable.has(path) &&
+    /^src\/composables\/(?:[\w-]+\/)*use[A-Z]\w*\.js$/.test(path) && !goal.includes(path.split('/').pop()));
+  if (!missing.length) return [];
+  const dependencies = new Set(), usedLocals = new Set();
+  for (const [path, source] of Object.entries(files)) {
+    if (!/\.(?:vue|js)$/.test(path) || typeof source !== 'string') continue;
+    const usage = inspectFile(path, files);
+    if (usage.warnings.some(note => /未完整解析|动态导入|外部脚本/.test(note)) ||
+        /import\s*\.\s*meta|\brequire\s*\(/.test(source)) return [];
+    for (const dependency of usage.dependencies) dependencies.add(dependency);
+    if (!reachable.has(path) || !path.endsWith('.vue')) continue;
+    const setup = parse(source, {filename:path}).descriptor.scriptSetup;
+    if (!setup) continue;
+    const program = babelParse(setup.content, moduleOptions).program;
+    const functions = program.body.filter(node => node.type === 'FunctionDeclaration' && node.id);
+    for (const fn of functions) {
+      if (!/^use[A-Z]/.test(fn.id.name)) continue;
+      walkIdentifiers(program, (id, parent) => {
+        if (isCall(parent) && parent.callee === id && id.name === fn.id.name &&
+            (id.start < fn.start || id.start >= fn.end)) usedLocals.add(id.name);
+      }, true);
+    }
+  }
+  return missing.filter(path => {
+    if (dependencies.has(path)) return false;
+    const name = path.split('/').pop().slice(0,-3);
+    if (!usedLocals.has(name)) return false;
+    const exports = babelParse(files[path], moduleOptions).program.body.filter(node => node.type.startsWith('Export'));
+    return exports.length === 1 && exports[0].declaration?.type === 'FunctionDeclaration' &&
+      exports[0].declaration.id?.name === name;
+  });
+}
+// end
+
 // modified by jinlong.feng at 2026-12-03 智能客户端多页工程
 import { applicationModule } from '../../../dev/ai-client/src/project-assets.mjs';
 

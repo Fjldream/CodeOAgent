@@ -7,7 +7,17 @@ const props = defineProps({ bindings: Object, load: Function, kind: String });
 const emit = defineEmits(["confirm", "close"]);
 const choices = ref({ pressure: [], alarm: [] }),
   busy = ref(true),
+  // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
   error = ref("");
+const invalidField = ref("");
+const loadFailed = ref(false);
+defineExpose({issue:error});
+function retryField(kind) {
+  if (invalidField.value !== kind) return;
+  invalidField.value = "";
+  error.value = "";
+}
+  // end
 // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
 const fields = [
   { kind: "pressure", title: "实时点位" },
@@ -26,7 +36,10 @@ onMounted(async () => {
   try {
     choices.value = await props.load();
   } catch (err) {
+    // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
     error.value = err.message;
+    loadFailed.value = true;
+    // end
   } finally {
     busy.value = false;
   }
@@ -40,7 +53,10 @@ function confirm() {
       (candidate) => candidate.ref === picked.value[kind],
     );
     if (picked.value[kind] && !item) {
+      // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
       error.value = "来源不可见或已变化，请重新选择。";
+      invalidField.value = kind;
+      // end
       return;
     }
     bindings[kind] = item ? { ...item } : null;
@@ -53,15 +69,20 @@ function confirm() {
   <form class="binding-picker" @submit.prevent="confirm">
     <div v-for="field in fields" :key="field.kind" class="binding-field">
       <label :for="'kf-bind-' + field.kind">{{ field.title }}</label>
+      <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
       <el-select
         :id="'kf-bind-' + field.kind"
         v-model="picked[field.kind]"
         filterable
         :aria-label="field.title"
         :loading="busy"
-        :disabled="busy || !!error"
+        :disabled="busy || loadFailed"
+        :aria-invalid="invalidField === field.kind || loadFailed"
+        :class="{ 'binding-error': invalidField === field.kind || loadFailed }"
         placeholder="暂不绑定"
+        @change="retryField(field.kind)"
       >
+      <!-- end -->
         <el-option label="暂不绑定" value="" />
         <el-option
           v-for="item in choices[field.kind]"
@@ -123,6 +144,10 @@ function confirm() {
   padding: 0 24px 12px;
   color: #a84424;
 }
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 */
+.binding-error :deep(.el-select__wrapper) { box-shadow: inset 0 0 0 1px #cb5945; }
+.binding-buttons { position: sticky; bottom: 0; z-index: 2; }
+/* end */
 </style>
 <!-- end -->
 <!-- end -->

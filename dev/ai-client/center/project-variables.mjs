@@ -188,6 +188,11 @@ export function createVariableDirectory(settings,call,request = fetch) {
       const point = tables.get(source.id).get(entry.ref);
       if (!point) throw conflict('点名或分组已变化，请重新选点。');
       if (point.ambiguous) throw conflict('来源中存在多个同名点，实时接口无法唯一读取：'+point.tag);
+      // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+      if (entry.checkOnSave && (entry.type !== point.type || entry.unit !== point.unit ||
+          (entry.checkOnSave === 'history' && !source.history) || (entry.checkOnSave === 'realtime' && !source.realtime)))
+        throw conflict('点位「'+point.tag+'」的类型、单位或读取能力已变化，请重新核对绑定。');
+      // end
       const alias = typeof entry.alias === 'string' ? entry.alias.trim().normalize('NFC') : '';
       if (!alias || alias.length > 128 || /[\u0000-\u001f]/u.test(alias)) throw new ClientError(400,'变量名须为 1–128 个可显示字符。');
       const key = alias.toLowerCase();
@@ -334,7 +339,9 @@ async function read(actor,variables,isolateUnavailable = false,track,WebSocket) 
     if (!found) throw new ClientError(403,'历史数据来源未获授权、实例已变化或不支持历史查询。');
     return found;
   }
-  return {directory,resolve,read,history,historySources,resolveHistory,alarmArchiveSources,resolveArchive,alarmHistory,sources};
+  // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+  return {directory,points,resolve,read,history,historySources,resolveHistory,alarmArchiveSources,resolveArchive,alarmHistory,sources};
+  // end
 // end
   // end
   // end

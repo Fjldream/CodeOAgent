@@ -70,6 +70,25 @@ test(
         stopped = false;
       const waiting = new Promise((r) => (waitEdit = r)),
         gate = new Promise((r) => (finishEdit = r));
+      // modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
+      await page.exposeFunction("inspectorSnapshotTick", () => { ticks++; });
+      await page.addInitScript(() => {
+        const originalFetch = window.fetch;
+        window.fetch = async (url, options) => {
+          if (!String(url).endsWith("/draft-snapshot")) return originalFetch(url, options);
+          const snapshot = {mode:"kf", appId:"inspector-test", releaseId:JSON.parse(options.body).revision,
+            point:{value:42}, variables:{}, events:[]};
+          const bytes = new TextEncoder().encode(JSON.stringify(snapshot) + "\n");
+          const stream = new ReadableStream({start(controller) {
+            const send = () => { controller.enqueue(bytes); window.inspectorSnapshotTick(); };
+            send();
+            const timer = setInterval(send, 500);
+            options.signal.addEventListener("abort", () => { clearInterval(timer); controller.close(); }, {once:true});
+          }});
+          return new Response(stream, {headers:{"Content-Type":"application/x-ndjson"}});
+        };
+      });
+      // end
       await page.addInitScript(
         () =>
           window.top === window &&
@@ -133,17 +152,9 @@ test(
               }));
         else if (p.endsWith("project-data-sources"))
           data = { availableSources: sources };
-        else if (p.endsWith("draft-snapshot")) {
-          ticks++;
-          data = {
-            mode: "kf",
-            appId: project.projectId,
-            releaseId: project.revision,
-            point: { value: 42 },
-            variables: {},
-            events: [],
-          };
-        } else if (p.endsWith("/edit") || p.endsWith("/chat")) {
+        // modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
+        else if (p.endsWith("/edit") || p.endsWith("/chat")) {
+          // end
           if (r.request().postDataJSON().stopEdit) stopped = true;
           waitEdit();
           await gate;
@@ -177,7 +188,9 @@ test(
       await expect(sharedDrawer.getByRole("button", { name: "数据源", exact: true })).toHaveAttribute("aria-pressed", "true");
       await sharedDrawer.getByRole("button", { name: "关闭工程配置" }).click();
       // end
-      await page.getByText("真实 KF", { exact: true }).click();
+      // modified by jinlong.feng at 2026-12-12 智能客户端真实运行态入口
+      await page.getByText("草稿联调", { exact: true }).click();
+      // end
       const live = page.frameLocator(".live-canvas iframe"),
         input = live.getByRole("textbox", { name: "值班员" });
       await input.fill("会话连续");
@@ -207,45 +220,50 @@ test(
       });
       await button.click();
       const drawer = page.getByRole("complementary", { name: "工程配置" });
+      // modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
       await drawer
-        .getByRole("button", { name: "添加变量", exact: true })
+        .getByRole("button", { name: "新建工程变量", exact: true })
         .click();
-      await drawer.getByRole("textbox", { name: "筛选点位" }).fill("P_");
-      await drawer.getByRole("button", { name: /泵组/ }).click();
-      const cb = drawer.getByRole("checkbox", {
+      const picker = page.getByRole("dialog", { name: "新建工程变量" });
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+      await expect(picker.getByRole("button", { name: /泵组/ })).toBeVisible();
+      await picker.getByRole("textbox", { name: "筛选点位" }).fill("P_");
+// end
+      await picker.getByRole("button", { name: /泵组/ }).click();
+      const cb = picker.getByRole("checkbox", {
         name: "泵组 / P_005",
         exact: true,
       });
       await cb.locator("xpath=ancestor::label").click();
-      await drawer
+      await picker
         .getByRole("checkbox", { name: "泵组 / P_006", exact: true })
         .locator("xpath=ancestor::label")
         .click();
-      const scroll = drawer.locator(".grid-area .el-scrollbar__wrap").last();
+      const scroll = picker.locator(".grid-area .el-scrollbar__wrap").last();
       const offset = await scroll.evaluate((el) => {
         el.scrollTop = 218;
         return el.scrollTop;
       });
       assert.ok(offset > 0);
-      await drawer
+      await picker
         .getByRole("button", { name: "管理工程数据源" })
         .first()
         .click();
       await expect(drawer.getByText("已保留 2 个已选点位")).toBeVisible();
 // modified by jinlong.feng at 2026-12-10 工程资源列表与新建弹窗
-      await drawer.getByRole("button", {name:"新建",exact:true}).click();
+      await drawer.getByRole("button", {name:"新建数据源",exact:true}).click();
       const createSource = page.getByRole("dialog", {name:"新建数据源"});
       await createSource.getByRole("checkbox", {name:/StationB/}).locator("xpath=ancestor::label").click();
       await createSource.getByRole("button", {name:"添加到清单"}).click();
 // end
       await drawer.getByRole("button", { name: "保存并返回选点" }).click();
       await expect(
-        drawer.getByRole("textbox", { name: "筛选点位" }),
+        picker.getByRole("textbox", { name: "筛选点位" }),
       ).toHaveValue("P_");
       await expect(cb).toBeChecked();
       assert.equal(await scroll.evaluate((el) => el.scrollTop), offset);
       assert.equal(project.bindings.dataSources.length, 2);
-      await drawer
+      await picker
         .getByRole("combobox", { name: "数据源", exact: true })
         .press("Enter");
       await expect(
@@ -259,8 +277,10 @@ test(
       );
       const count = ticks;
       await expect.poll(() => ticks, { timeout: 8000 }).toBeGreaterThan(count);
+      await picker.getByRole("button", { name: "取消", exact: true }).click();
+      await page.getByRole("button", { name: "放弃选点" }).click();
       await drawer.getByRole("button", { name: "关闭工程配置" }).click();
-      await page.getByRole("button", { name: "放弃更改" }).click();
+      // end
       const prompt = page.getByRole("textbox", { name: "页面修改要求" });
       await prompt.fill("请核对报警区");
       await prompt.press("Enter");

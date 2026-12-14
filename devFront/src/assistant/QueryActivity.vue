@@ -1,34 +1,25 @@
-<!-- modified by jinlong.feng at 2026-11-23 KF计算工程业务总览 -->
+<!-- modified by jinlong.feng at 2026-12-12 对话界面细节统一 -->
 <script setup>
-// modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, Check, Loading, Warning } from '@element-plus/icons-vue';
 
 const props = defineProps({
-  steps: { type: Array, required: true },
+  steps: { type: Array, default: () => [] },
   status: String,
-// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
-  showLiveSteps: Boolean,
-// end
-
   created: String,
   completedAt: Number,
   clockOffset: { type: Number, default: 0 },
-  // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
+  phaseLabel: String,
   progress: String,
+  resultLabel: String,
   hasDetails: Boolean,
-  // end
 });
-// modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
-const canExpand = computed(() => props.steps.length > 0 || props.hasDetails);
-// end
-const active = computed(() => props.status === 'active');
+
 const expanded = ref(false);
 const now = ref(Date.now());
+const active = computed(() => props.status === 'active');
+const canExpand = computed(() => props.status !== 'hidden' && (props.steps.length > 0 || props.hasDetails));
 watch(active, (isActive, previous, onCleanup) => {
-// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
-  if (isActive || !previous || !props.showLiveSteps) expanded.value = isActive && props.showLiveSteps;
-// end
   if (!isActive) return;
   now.value = Date.now();
   const timer = setInterval(() => { now.value = Date.now(); }, 1000);
@@ -42,145 +33,93 @@ function elapsed(at) {
   return seconds < 60 ? seconds + ' 秒' : Math.floor(seconds / 60) + ' 分 ' + seconds % 60 + ' 秒';
 }
 const duration = computed(() => elapsed(active.value ? now.value + props.clockOffset : props.completedAt));
+function runningLabel(label) {
+  return /^(正在|等待|模型|已)/.test(label) ? label : '正在' + label;
+}
 const phase = computed(() => {
+  if (props.status === 'hidden') return '';
+  if (props.phaseLabel) return props.phaseLabel;
   if (active.value) {
-    const running = props.steps.find(step => step.state === 'running');
-// modified by jinlong.feng at 2026-12-07 开发助手实时处理状态
-    if (running) return running.label === '模型正在思考' ? running.label : '正在' + running.label;
+    const running = props.steps.findLast(step => step.state === 'running');
+    if (running) return runningLabel(running.label);
     const latest = props.steps.at(-1);
-    if (props.showLiveSteps && latest?.state === 'failed' && latest.detail) return latest.label;
-// end
+    if (latest?.state === 'failed') return latest.label;
     if (props.steps.length && props.progress === '正在核对本轮入口') return '正在处理回复';
-    return props.progress || '正在处理回复';
+    return props.progress || '等待回复';
+  }
+  if (props.status === 'failed') {
+    const last = props.steps.findLast(step => step.state === 'failed') || props.steps.at(-1);
+    return last ? '未完成 · ' + last.label : '未完成';
   }
   if (props.status === 'interrupted') return '已中断';
-// modified by jinlong.feng at 2026-12-01 对象核对与交付验收
   if (props.status === 'partial') return '部分完成';
-// end
-  if (props.status === 'failed') return '未完成';
   if (props.status === 'unavailable') return '模型未启用';
-  if (duration.value) return '';
+  if (duration.value || props.resultLabel) return '';
   const done = props.steps.filter(step => step.state === 'done').length;
+  if (!props.steps.length) return canExpand.value ? '核对详情' : '';
   return done === props.steps.length ? '已完成 ' + done + ' 项核对' : '已完成 ' + done + ' / ' + props.steps.length + ' 项核对';
 });
-// end
 </script>
 <template>
-  <!-- modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤 -->
-  <div class="query-activity">
-    <!-- modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态 -->
-    <component :is="canExpand ? 'button' : 'span'" class="activity-summary"
-      :type="canExpand ? 'button' : undefined" :aria-expanded="canExpand ? expanded : undefined"
-      @click="canExpand && (expanded = !expanded)">
-      <slot name="summary" :active="active" :phase="phase" :duration="duration">
-        <span v-if="phase" aria-live="polite">{{ phase }}</span>
-        <span v-if="phase && duration" aria-hidden="true">·</span>
-        <span v-if="duration">{{ active ? '已用' : '用时' }} {{ duration }}</span>
+  <div class="query-activity" :class="{ 'activity-failed': status === 'failed' }">
+    <div class="turn-heading">
+      <span class="turn-brand" aria-hidden="true">KF</span>
+      <strong class="turn-author">KF 助手</strong>
+      <component :is="canExpand ? 'button' : 'span'" v-if="status !== 'hidden' && (phase || duration || resultLabel)"
+        class="activity-summary" :type="canExpand ? 'button' : undefined"
+        :aria-expanded="canExpand ? expanded : undefined" @click="canExpand && (expanded = !expanded)">
+        <span class="activity-text">
+          <span v-if="phase" aria-live="polite">{{ phase }}</span>
+          <span v-if="duration" class="activity-duration" role="timer" aria-live="off">{{ active ? '已用' : '用时' }} {{ duration }}</span>
+          <span v-if="resultLabel">{{ resultLabel }}</span>
+        </span>
+        <ArrowRight v-if="canExpand" :class="{ expanded }" aria-hidden="true" />
+        <span v-if="canExpand" class="activity-sr">执行步骤</span>
+      </component>
+    </div>
+    <div v-if="expanded && canExpand" class="activity-detail">
+      <slot name="steps">
+        <ul v-if="steps.length">
+          <li v-for="step in steps" :key="step.step">
+            <small v-if="elapsed(step.startedAt)" class="step-offset">+{{ elapsed(step.startedAt) }}</small>
+            <Check v-if="step.state === 'done'" aria-hidden="true" />
+            <Loading v-else-if="active && step.state === 'running'" class="loading" aria-hidden="true" />
+            <Warning v-else aria-hidden="true" />
+            <span>{{ active && step.state === 'running' ? runningLabel(step.label) : step.label }}</span>
+            <small v-if="step.detail">{{ step.detail }}</small>
+            <small v-else-if="step.state === 'failed'">未成功</small>
+            <small v-else-if="!active && step.state === 'running'">已中断</small>
+          </li>
+        </ul>
       </slot>
-      <ArrowRight v-if="canExpand" :class="{ expanded }" aria-hidden="true" />
-    </component>
-    <!-- end -->
-    <!-- end -->
-    <ul v-if="expanded">
-      <li v-for="step in steps" :key="step.step">
-        <!-- modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤 -->
-        <small v-if="elapsed(step.startedAt)" class="step-offset">+{{ elapsed(step.startedAt) }}</small>
-        <!-- end -->
-        <Check v-if="step.state === 'done'" aria-hidden="true" />
-        <Loading
-          v-else-if="active && step.state === 'running'"
-          class="loading"
-          aria-hidden="true"
-        />
-        <Warning v-else aria-hidden="true" />
-        <!-- modified by jinlong.feng at 2026-12-07 开发助手实时处理状态 -->
-        <span>{{ active && step.state === 'running' && step.label !== '模型正在思考' ? '正在' : '' }}{{ step.label }}</span>
-        <!-- end -->
-        <small v-if="step.detail">{{ step.detail }}</small>
-        <small v-else-if="step.state === 'failed'">未成功</small>
-        <small v-else-if="!active && step.state === 'running'">已中断</small>
-      </li>
-    </ul>
-    <!-- modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态 -->
-    <slot v-if="expanded" name="details" />
-    <!-- end -->
+      <slot name="details"/>
+    </div>
   </div>
 </template>
 <style scoped>
-.query-activity {
-  margin: 4px 0 8px;
-  color: #53667d;
-  font-size: 12px;
-  line-height: 1.55;
-}
-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: 0;
-  padding: 3px 1px;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-}
-button:hover {
-  color: #244c7c;
-}
-svg {
-  width: 13px;
-  height: 13px;
-  flex: none;
-}
-button svg {
-  width: 10px;
-}
-.expanded {
-  transform: rotate(90deg);
-}
-ul {
-  list-style: none;
-  margin: 3px 0 0 5px;
-  padding: 2px 0 2px 12px;
-  border-left: 1px solid #d5dfeb;
-}
-li {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 5px 7px;
-  margin: 4px 0;
-}
-li svg {
-  align-self: center;
-}
-li small {
-  font-size: inherit;
-  color: #596b80;
-}
-.loading {
-  animation: activity-spin 1.3s linear infinite;
-}
-@keyframes activity-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .loading {
-    animation: none;
-  }
-}
-/* modified by jinlong.feng at 2026-11-25 KF对话用时与核对步骤 */
-.activity-summary {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.activity-summary svg { align-self: center; }
+.query-activity { margin: 0 0 6px; font: inherit; min-width: 0; }
+.turn-heading { display: grid; grid-template-columns: var(--turn-mark-size, 22px) max-content minmax(0, 1fr); align-items: baseline; gap: 7px; }
+.turn-brand { align-self: start; display: grid; place-items: center; width: var(--turn-mark-size, 22px); height: var(--turn-mark-size, 22px); border-radius: 6px; font: italic 800 15px/1 system-ui,sans-serif; letter-spacing: -.08em; background: #edf2fa; color: var(--blue, #315ed6); }
+.turn-author { font-size: 14px; line-height: 22px; font-weight: 600; color: var(--ink, #232c38); white-space: nowrap; }
+.activity-summary { min-width: 0; justify-self: start; display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 0; border: 0; background: none; color: #566476; font: inherit; font-size: 12px; line-height: 1.5; text-align: start; font-variant-numeric: tabular-nums; }
+button.activity-summary { cursor: pointer; }
+button.activity-summary:hover { color: var(--blue, #2457ab); }
+button.activity-summary:focus-visible { outline: 2px solid var(--blue, #2457ab); outline-offset: 2px; border-radius: 3px; }
+.activity-failed .activity-summary { color: #9b482c; }
+.activity-text { min-width: 0; overflow-wrap: anywhere; }
+.activity-text > span + span::before { content: '·' / ''; padding-inline: .4em; }
+.activity-duration { white-space: nowrap; }
+.activity-summary svg { flex: none; width: 10px; height: 10px; align-self: center; }
+.expanded { transform: rotate(90deg); }
+.activity-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.activity-detail { color: #536477; font-size: 12px; line-height: 1.55; margin: 5px 0 7px; overflow-wrap: anywhere; }
+ul { list-style: none; margin: 0 0 0 7px; padding: 1px 0 1px 12px; border-left: 1px solid #d5dfeb; }
+li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 7px; margin: 4px 0; }
+li svg { align-self: center; width: 13px; height: 13px; flex: none; }
+li small { font-size: inherit; }
 .step-offset { min-width: 4em; font-variant-numeric: tabular-nums; }
-/* end */
+.loading { animation: activity-spin 1.3s linear infinite; }
+@keyframes activity-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading { animation: none; } }
 </style>
 <!-- end -->

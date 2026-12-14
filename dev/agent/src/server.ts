@@ -41,6 +41,20 @@ import { itemResults,calculationInstruction, requirementInstruction, requirement
 // end
 // modified by jinlong.feng at 2026-12-01 对象核对与交付验收
 import {appTarget} from './runtime.ts';
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+// modified by jinlong.feng at 2026-12-12 开发助手上线准备
+import { inspectSmartAlarmRule, projectVariableReport, smartFilter, traceSmartClient } from './smart-client-trace.ts';
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+// modified by jinlong.feng at 2026-12-12 计算执行回执与原生工程改造
+import {clientRead, qualityExplanation} from './client-question.ts';
+import {nativeUpgrade} from './native-upgrade.ts';
+import {scriptExecution} from './script-execution.ts';
+// end
+import {engineeringGuide} from './engineering-guide.ts';
+// end
+import { inspectSmartClientRuntime, smartClientRuntimeTargets, smartObservationPlan } from './smart-client-runtime.ts';
+// end
+// end
 // end
 import { engineeringQuery, type ReadProgress } from './engineering-query.ts';
 // end
@@ -215,10 +229,16 @@ import { CalcJournal } from './calc-journal.ts';
 // end
 import { inspectAlarmRule, compareRuleBatch, readRuleQuery, type RuleQuery } from './alarm-rule.ts';
 async function ruleReport(owner: string, token: string, entry: Context, query: RuleQuery, chat?: string) {
-  const result = await inspectAlarmRule(center, token, entry, query);
+  // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+  const result = entry.kind === 'smart-client' ? await inspectSmartAlarmRule(center,token,entry,query) :
+    await inspectAlarmRule(center, token, entry, query);
+  // end
   const lines = [...result.lines, 'Center 规则回读 · ' + result.at];
   const dependencies: (Context & { runtimeApp?: string })[] = [...result.dependencies];
+  // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+  if (entry.kind === 'smart-client') chat = undefined;
   let captures = 0,
+  // end
     conflicts = 0,
     complete = 0,
     priorVersions = 0;
@@ -248,7 +268,9 @@ async function ruleReport(owner: string, token: string, entry: Context, query: R
       dependencies.push(...JSON.parse(String(row.dependencies)));
     }
   }
-  if (!captures)
+  // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+  if (!captures && entry.kind !== 'smart-client')
+  // end
     lines.push(
       '本段对话尚无可比对的同词条规则快照。需要解释实际事件时，在目标运行报警窗关联扩展，再执行“联查采样与报警”。',
     );
@@ -268,7 +290,19 @@ async function ruleReport(owner: string, token: string, entry: Context, query: R
   };
 }
 // end
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
 const alarmSessions = new Map<string, { owner: string; chat: string; start: number; route: AlarmRoute }>();
+
+function controlBindingEvidence(result: Awaited<ReturnType<typeof inspectControlBinding>>): Evidence {
+  return {
+    id: randomUUID(), at: result.at, layer: 'saved', title: '二维控件绑定',
+    source: 'client/batchGetPageFile · client/getVariableList · 客户端连接、实时源与数采点权限回读',
+    references: [], gaps: [],
+    facts: result.lines.slice(0, -1).map(value => ({label: '核对', value})),
+    controlBinding: result.projection,
+  };
+}
+// end
 // end
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 // end
@@ -281,7 +315,14 @@ try {
 } catch {
   throw Error('另一个助手实例正在使用此数据目录');
 }
+// modified by jinlong.feng at 2026-12-12 开发助手上线准备
 const store = new Store(resolve(home, 'assistant.sqlite'));
+import { idleSeconds, serviceCapacity, watchModelProgress } from './service-capacity.ts';
+const askIdleSeconds=idleSeconds();
+const capacity = serviceCapacity(home);
+capacity.publish();
+setInterval(capacity.publish, 15000).unref();
+// end
 // modified by jinlong.feng at 2026-11-26 KF方案与对话物理删除
 const cleanChatFiles = chatFileCleaner(store.db, home);
 void cleanChatFiles();
@@ -315,7 +356,9 @@ function askRuntimeBrowser(owner: string, id: string, tab: string, context: Cont
       resolve(sample);
     };
     const abort = () => done(null);
-    const timer = setTimeout(abort, 9000);
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    const timer = setTimeout(abort, context.kind === 'smart-client' ? 14000 : 9000);
+    // end
     signal.addEventListener('abort', abort, { once: true });
     browserRequests.set(id, { owner, ticket, receive: done });
     store.event(id, {
@@ -325,6 +368,9 @@ function askRuntimeBrowser(owner: string, id: string, tab: string, context: Cont
       projectId: context.projectId,
       page: context.object,
       control: context.control,
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      ...(context.kind === 'smart-client' && { kind: context.kind }),
+      // end
     });
   });
 }
@@ -440,7 +486,9 @@ function replySource(row: Record<string, unknown>) {
 // modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
 // modified by jinlong.feng at 2026-11-27 通用对话续问与完整交付
   // modified by jinlong.feng at 2026-11-30 工程对象续问与验证
-  const {workset:_workset,engineeringRead:_engineeringRead,dialogueNote:_note,queryState:_queryState,collectionFact:_collectionFact,
+  // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+  const {clientInventory:_clientInventory,workset:_workset,engineeringRead:_engineeringRead,dialogueNote:_note,queryState:_queryState,collectionFact:_collectionFact,
+  // end
   // end
 // end
 
@@ -460,6 +508,12 @@ function questionTitle(question: string) {
   const chars = Array.from(question.trim().replace(/\s+/gu, ' '));
   return chars.length > 24 ? chars.slice(0, 24).join('') + '…' : chars.join('');
 }
+// end
+// modified by jinlong.feng at 2026-12-13 对话与预览交互优化
+import { pendingByChat, searchHistory } from './history-search.ts';
+// end
+// modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+import { chatReviews, readableReview, saveReviewState, startReviewedTurn } from './review-state.ts';
 // end
 async function history(owner: string, token: string, id: string) {
   const chat = store.chat(owner, id),
@@ -483,12 +537,18 @@ async function history(owner: string, token: string, id: string) {
   }
   // end
   // end
+  // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+  const reviews = chatReviews(store, id);
+  // end
   const turns = await Promise.all(
     store.histories(id).map(
       async (row) =>
         (await canRead(row))
           ? {
               id: row.id,
+              // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+              ...(reviews.has(String(row.id)) ? {reviewState: reviews.get(String(row.id))} : {}),
+              // end
               question: row.question,
 // modified by jinlong.feng at 2026-11-23 KF计算工程业务总览
               activities:[...(activities.get(String(row.id))?.values()??[])],
@@ -699,7 +759,10 @@ async function execute(
   // end
 // end
   // end
+  // modified by jinlong.feng at 2026-12-12 开发助手上线准备
   bound?: BoundModel | null,
+  query?: ReturnType<typeof clientRead>,
+  // end
 ) {
   const settings = bound?.settings || null;
   // end
@@ -724,8 +787,23 @@ async function execute(
   // end
   try {
     store.event(id, { type: 'status', message: '正在核对本轮入口' });
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    if (intent === 'lookup' && context.kind === 'smart-client') {
+      const track = trackActivity(event => { if (!signal.aborted) store.event(id, event); });
+      const result = await track('追踪智能客户端已保存绑定', () => traceSmartClient(center, token, context));
+      store.db.prepare('UPDATE runs SET dependencies=? WHERE id=?').run(JSON.stringify(result.dependencies), id);
+      if (await center.identity(token) !== owner || !await accessChecker(token)(store.run(owner, id)))
+        throw new HttpError(403, '工程或实例权限已变化');
+      signal.throwIfAborted();
+      store.finish(id, 'done', result.lines.join('\n'), null, undefined, undefined,
+        {kind:'local', question, projectId:context.projectId, answerEntry:context.kind, tools:['trace_refs'], basis:['trace_refs']});
+      return;
+    }
+    // end
     // modified by jinlong.feng at 2026-12-01 二维选区属性问答
-    if (intent === 'ask' && context.kind === 'page') {
+// modified by jinlong.feng at 2026-12-12 计算执行回执与原生工程改造
+    if (intent === 'ask' && context.kind === 'page' && query?.kind !== 'native-upgrade') {
+// end
       const selectedName = propertyPanel?.name ?? context.buttonName;
       const selectedType = propertyPanel?.type ?? (context.buttonName ? 'ElementUI_Button' : undefined);
       // modified by jinlong.feng at 2026-12-01 二维控件属性全量指导
@@ -782,6 +860,84 @@ async function execute(
         return;
       }
       // end
+    }
+    // end
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    if (query) {
+      const track = trackActivity(event => { if (!signal.aborted) store.event(id,event); });
+      const dependencies: (Context & {runtimeApp?:string;runtimeNode?:string})[] = [];
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+      const tool = query.kind==='guide' ? 'lookup_reference' : query.kind==='runtime' ? 'read_runtime' :
+        query.kind==='native-binding' ? 'inspect_control_binding' : 'trace_refs';
+// end
+      const source: AnswerSource = {kind:'local',question,projectId:context.projectId,answerEntry:context.kind,
+        tools:[tool],basis:[tool]};
+      let lines:string[];
+      if (query.kind==='guide') {
+        lines=query.lines;
+        source.guide=query.module==='page' ? {module:'page'} : {module:'smart-client',sections:query.sections};
+        source.delivery='concept';
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+// modified by jinlong.feng at 2026-12-12 计算执行回执与原生工程改造
+      } else if (query.kind === 'script-execution') {
+        const report = await track('核对计算脚本执行与写回返回码', () => scriptExecution(center, token, context, question));
+        lines = report.lines;
+        dependencies.push(...report.dependencies);
+        source.tools = source.basis = ['read_runtime'];
+        source.delivery = 'runtime';
+      } else if (query.kind === 'native-upgrade') {
+        const report = await track('核对原生工程改造范围', () =>
+          nativeUpgrade(center, token, context, dependency => { dependencies.push(dependency); }, question));
+        lines = report.lines;
+        evidence = report.evidence;
+        source.tools = source.basis = report.tools;
+        source.delivery = 'saved-config';
+      } else if (query.kind === 'native-binding') {
+// end
+        const record = (dependency: Context) => { dependencies.push(dependency); };
+        const binding = await track('核对已保存控件和刷新事件', () =>
+          inspectControlBinding(center, token, context, {}, record));
+        lines = binding.lines;
+        evidence = controlBindingEvidence(binding);
+        source.delivery = 'saved-config';
+        if (binding.projection.state === 'bound') {
+          const graph = await track('按已保存控件追溯上游', () =>
+            traceReferences(center, token, context, () => [], false, undefined, record));
+          source.tools = source.basis = ['inspect_control_binding', 'trace_refs'];
+          lines = [...lines, ...graph.trails.map(item => item.status + ' · ' + item.path), ...graph.gaps];
+        }
+      } else if (query.kind==='inventory') {
+// end
+        const report = await track('核对工程变量及引用位置',()=>projectVariableReport(center,token,context,
+          query.unreferenced,{page:query.page}));
+        if (query.revision && query.revision!==report.revision)
+          throw new HttpError(409,'上次查询后工程版本已变化，请重新查询全工程变量。');
+        source.delivery='variables';
+        source.clientInventory={revision:report.revision,unreferenced:query.unreferenced,page:query.page};
+        lines=report.lines;
+      } else if (query.kind==='trace') {
+        const trace = await track('核对已保存脚本与点的读写关系',()=>traceSmartClient(center,token,context,{question}));
+        dependencies.push(...trace.dependencies);
+        source.delivery='saved-config';
+        lines=trace.lines;
+      } else {
+        const sample = browserTab ? await askRuntimeBrowser(owner,id,browserTab,context,signal) : null;
+        signal.throwIfAborted();
+        const result = await track('核对运行数据和计算回执',()=>inspectSmartClientRuntime(center,token,context,
+          appTarget(question),sample?.browser,{question}));
+        source.delivery='runtime';
+        dependencies.push(...result.calculationDependencies,...result.dependencies.map(item=>({...context,
+          runtimeApp:item.appId,runtimeNode:item.nodeId})));
+        lines=[qualityExplanation,...result.lines];
+      }
+      store.db.prepare('UPDATE runs SET dependencies=? WHERE id=?').run(JSON.stringify(dependencies),id);
+      if (await center.identity(token)!==owner || !await accessChecker(token)(store.run(owner,id)))
+        throw new HttpError(403,'工程或实例权限已变化。');
+      signal.throwIfAborted();
+      // modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+      store.finish(id,'done',lines.join('\n'),evidence,undefined,undefined,source);
+      // end
+      return;
     }
     // end
     if (intent !== 'ask' || !settings) {
@@ -1215,7 +1371,9 @@ async function execute(
     const seen=Number(store.db.prepare('SELECT version FROM plan_draft_views WHERE chat=?').get(chat)?.version??0);
     const lastSource=precedingTurn && await canRead(precedingTurn) && JSON.parse(String(precedingTurn.answer_source || '{}'));
     const shownDraft=!!(lastSource?.parts??[lastSource]).some((item:any)=>item?.kind!=='system' && item?.tools?.some((tool:string)=>['read_plan_draft','save_plan_draft'].includes(tool)));
-    const workspaceHints={entry:context.kind,seen,shownDraft,hasDraft:seen>0,hasBackground:baseWorkspace.notes>0 || !!description.text};
+    // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+    const workspaceHints={entry:context.guideModule ?? context.kind,seen,shownDraft,hasDraft:seen>0,hasBackground:baseWorkspace.notes>0 || !!description.text};
+    // end
 // end
 // end
     const visibleGoal=currentTask?.goal;
@@ -1600,7 +1758,9 @@ async function execute(
 // modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
       // modified by jinlong.feng at 2026-11-25 多项交付与接口补查
 // modified by jinlong.feng at 2026-11-26 方案背景与草稿确认
-      restoreGoalText,{entry:context.kind,history:turnHistory,outputs,description:implementationBackground && formatBackground(implementationBackground),
+      // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+      restoreGoalText,{entry:context.guideModule ?? context.kind,history:turnHistory,outputs,description:implementationBackground && formatBackground(implementationBackground),
+      // end
 // end
       // end
         selection: {menu:context.calcMenu, hasEditor:!!context.editor, hasObject:!!(context.object || context.cell || context.control || context.sceneView?.item)}},
@@ -1865,7 +2025,10 @@ async function execute(
     const knownUptime = uptimeDecision(relevant);
     // end
 // end
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
     const facts: ToolText = {};
+    let verifiedDiagnostic = false;
+// end
 // modified by jinlong.feng at 2026-11-23 KF跨轮任务记忆
     if (taskMemory.length) facts.task_memory = ['本段对话当前的业务要求', ...taskMemory.map(item => item.topic + ' · ' + item.quote)].join('\n');
 // end
@@ -2423,17 +2586,9 @@ planBackground:relatedBackground && (relatedBackground.notes.length || relatedBa
           store.db
             .prepare('UPDATE runs SET dependencies=? WHERE id=?')
             .run(JSON.stringify([...dependencies.values()]), id);
-          setupEvidence = {
-            id: randomUUID(),
-            at: result.at,
-            layer: 'saved',
-            title: '二维控件绑定',
-            source: 'client/batchGetPageFile · client/getVariableList · 客户端连接、实时源与数采点权限回读',
-            references: [],
-            facts: result.lines.slice(0, -1).map((value) => ({ label: '核对', value })),
-            gaps: [],
-            controlBinding: result.projection,
-          };
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+          setupEvidence = controlBindingEvidence(result);
+// end
           facts[name] = result.lines.join('\n');
           return result.projection;
         }
@@ -2954,7 +3109,9 @@ planBackground:relatedBackground && (relatedBackground.notes.length || relatedBa
             facts.get_context =
               '当前入口 · ' +
 // modified by jinlong.feng at 2026-11-23 KF计算菜单对话依据
-              readSkill(context.kind, undefined, context.calcMenu).title +
+              // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+              readSkill(context.guideModule ?? context.kind, undefined, context.calcMenu).title +
+              // end
 // end
 
               (context.projectId ? '，工程标识 ' + context.projectId : '') +
@@ -3007,7 +3164,19 @@ planBackground:relatedBackground && (relatedBackground.notes.length || relatedBa
             const exampleFirst=!!delivery.guide?.symbol && (menuAlreadyCovered || delivery.exampleRequested===true &&
               selectedTurns.some(turn=>turn.guide?.symbol===delivery.guide?.symbol));
             // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
-const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst) : readSkill(context.kind, undefined, context.calcMenu);
+            // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+            const reference = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst) :
+              readSkill(context.guideModule ?? context.kind, undefined, context.calcMenu);
+            const guide = delivery.kind === 'concept' && !run.standaloneScript
+              ? engineeringGuide(reference, delivery.guide, context.kind, question) : reference;
+            // A single public diagnostic has already been resolved by the planner.
+            // Keep its checks intact when composing a generic guide would lose evidence.
+            verifiedDiagnostic = advice && context.kind === 'general' && guide !== reference &&
+              outputs.length === 1 && !delivery.exampleRequested && !delivery.systemRoadmap &&
+              !run.planContinuation && !delivery.guide?.symbol;
+// end
+            // end
             if (run.standaloneScript) {
               const host=run.standaloneScript.host;
               const cards=scriptContracts([host==='request' ? 'endResponse' : host,'global']);
@@ -3083,6 +3252,25 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
             return { scope: 'static only', problems: checked.issues.length, executed: false };
           }
           case 'trace_refs': {
+            // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+            if (context.kind === 'smart-client') {
+              // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+              if (delivery.kind === 'variables') {
+                const report = await projectVariableReport(center,token,context,
+                  /未使用|没(?:有)?用到|未引用|没(?:有)?引用|未被使用|闲置/.test(question));
+                facts.trace_refs = report.lines.join('\n');
+                return {layer:'saved', variableCount:report.total, hasGaps:report.partial || report.hasMore,
+                  localReference:'[[trace_refs]]'};
+              }
+              const result = await traceSmartClient(center, token, context, {question});
+              // end
+              for (const dependency of result.dependencies) dependencies.set(JSON.stringify(dependency), dependency);
+              saveDependencies();
+              facts.trace_refs = result.lines.join('\n');
+              return {layer:'saved', resolvedBindings:result.bindings.length, hasGaps:result.gaps.length > 0,
+                localReference:'[[trace_refs]]'};
+            }
+            // end
             const graph = await traceReferences(
               center,
               token,
@@ -3179,6 +3367,28 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
           }
           // end
           case 'read_runtime': {
+            // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+            if (context.kind === 'smart-client') {
+              const sample = browserTab ? await askRuntimeBrowser(owner, id, browserTab, context, signal) : null;
+              signal.throwIfAborted();
+              // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+              const result = await inspectSmartClientRuntime(center, token, context, appTarget(question), sample?.browser, {question});
+              // end
+              // modified by jinlong.feng at 2026-12-12 计算脚本读写追踪与运行核对
+              for (const dependency of result.calculationDependencies)
+                dependencies.set(JSON.stringify(dependency), dependency);
+              // end
+              for (const {appId, nodeId} of result.dependencies) {
+                const dependency = {...context, runtimeApp:appId, runtimeNode:nodeId};
+                dependencies.set(JSON.stringify(dependency), dependency);
+              }
+              saveDependencies();
+              facts.read_runtime = result.lines.join('\n');
+              return {published:Boolean(result.published), instances:result.apps.length,
+                runtimeObservation:Boolean(result.observed), businessObservation:Boolean(result.observed?.business),
+                localReference:'[[read_runtime]]'};
+            }
+            // end
             // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
             const sample =
               browserTab && context.kind === 'page' && context.control
@@ -3439,7 +3649,9 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
     if (delivery.guide && advice) {
       await invokeQueryTool(run,'lookup_reference',{});
       // modified by jinlong.feng at 2026-11-26 接口问答按项取证
-      if (delivery.guide.inquiry && facts.lookup_reference)
+      // modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+      if ((delivery.guide.inquiry || verifiedDiagnostic) && facts.lookup_reference)
+      // end
         return {answer:facts.lookup_reference,evidence:null,source:{kind:'model-facts',model:settings!.model,
           tools:['lookup_reference'],basis:['lookup_reference'],check:'verified-reference',object:delivery.guide.symbol}};
       // end
@@ -3450,13 +3662,18 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
         return {answer:'当前入口无法回读所问对象。请打开对应工程，保留本段对话后再核对。',evidence:null,
           source:{kind:'local',delivery:delivery.kind,tools:[],basis:[]}};
       }
-      const args=delivery.kind==='collection-point' ? readSetupQuery({view:'point',...(point && {tag:point})}) :
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      const args=context.kind==='smart-client' && (main==='trace_refs' || main==='read_runtime') ? {} :
+        delivery.kind==='collection-point' ? readSetupQuery({view:'point',...(point && {tag:point})}) :
+      // end
 // modified by jinlong.feng at 2026-11-27 数采工具契约与跨轮复用
         delivery.kind==='point-value' && point ? {tag:point} :
         delivery.kind==='alarm-rule' ? readRuleQuery(point ? {tag:point} : {}) : {};
 // end
 
-      if (delivery.kind==='collection-point' && !point) {
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (delivery.kind==='collection-point' && !point && main==='inspect_collection_setup') {
+      // end
         return {answer:'请提供要核对设备和寄存器的完整点名。',evidence:null,source:{kind:'local',tools:[],basis:[]}};
       }
 // modified by jinlong.feng at 2026-11-25 方案说明与任务进度分离
@@ -3644,7 +3861,11 @@ const guide = delivery.guide ? topicGuide(delivery.guide, display, exampleFirst)
 // modified by jinlong.feng at 2026-11-25 按本轮问题选择工程资料
       // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
       // modified by jinlong.feng at 2026-11-26 方案分支续问复核
-      requiredFact,{kind:delivery.kind,entry:context.kind,referenceOnly:advice,systemRoadmap:delivery.systemRoadmap,planContinuation:run.planContinuation},
+      // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+      requiredFact,{kind:delivery.kind,entry:context.kind,referenceOnly:advice,systemRoadmap:delivery.systemRoadmap,
+        planContinuation:run.planContinuation,
+        ...(advice && delivery.guide?.module === 'smart-client' && {referenceBasis:'lookup_reference'})},
+      // end
       // end
       // end
 // end
@@ -4109,7 +4330,12 @@ result={answer:'这项调用示例尚未通过核对。'+(delivery.guide?.symbol
       signal.aborted ? 'interrupted' : 'failed',
 // modified by jinlong.feng at 2026-11-24 KF故障样本可达性
       signal.aborted
-        ? ['本轮已中断，可重新提问。', ...faultNotices,
+        // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+        ? [signal.reason instanceof HttpError && [402,429,504].includes(signal.reason.status) ?
+// end
+            signal.reason.message : '本轮已中断，可重新提问。', ...faultNotices,
+        // end
             formulaFailure || [...sampleDiagnostics.values()].flat().slice(-1)[0] || draftFailure].filter(Boolean).join('\n')
 // end
         // modified by jinlong.feng at 2026-11-23 KF通用JS宿主开发
@@ -4225,18 +4451,41 @@ const server = createServer(async (req, res) => {
     if (resource === 'smart-client' && action === 'edit' && method === 'POST' && url.pathname.split('/').length === 6) {
       const { editSmartClient } = await import('./smart-client-edit.ts');
       // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
-      const input = await body(req,520000);
+      // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+      const {serveEdit,editRequestByteLimit} = await import('../../ai-client/src/edit-stream.mjs');
+      const input = await body(req,editRequestByteLimit);
+      // end
       // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-      const {serveEdit} = await import('../../ai-client/src/edit-stream.mjs');
       const projectId = identifier(id);
       // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
       return await serveEdit(req,res,input,[owner,projectId],json,async (onDelta:((text:string)=>void)|undefined,signal:AbortSignal) => {
-        const bound = await bindModel(center,token,input.modelSelection,!!input.referenceId,legacySettings);
-        if (bound?.selection) input.modelSelection = bound.selection;
+        // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+        const finish = capacity.acquire();
+        let bound: BoundModel | null = null;
+        let completed = false;
         try {
-          const result = await editSmartClient(center,token,owner,projectId,input,bound?.settings.model,undefined,onDelta,signal,bound?.settings);
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+          const budget = new AbortController();
+          bound = await bindModel(center,token,input.modelSelection,!!input.referenceId,legacySettings,
+            reason => budget.abort(reason));
+          signal = AbortSignal.any([signal, budget.signal]);
+// end
+          if (bound?.selection) input.modelSelection = bound.selection;
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+          const result = await editSmartClient(center,token,owner,projectId,input,bound?.settings.model,undefined,onDelta,signal,bound?.settings)
+            .catch(error => {
+              if (signal.reason instanceof HttpError && [402,429].includes(signal.reason.status)) throw signal.reason;
+              throw error;
+            });
+          signal.throwIfAborted();
+// end
+          completed = true;
           return {...result,...(bound?.selection && {modelSelection:bound.selection})};
-        } finally { bound?.close(); }
+        } finally {
+          finish(completed);
+          bound?.close();
+        }
+        // end
       });
       // end
       // end
@@ -4250,6 +4499,13 @@ const server = createServer(async (req, res) => {
       await Promise.all(store.titleSources(owner).map(async row => {
         if (await canRead(row)) titles.set(String(row.chat), questionTitle(String(row.question)));
       }));
+      // modified by jinlong.feng at 2026-12-13 对话与预览交互优化
+      const pending = await pendingByChat(store, owner, canRead);
+      for (const plan of plans) for (const chat of plan.chats) {
+        const count = pending.get(String(chat.id));
+        if (count) chat.pendingReviews = count;
+      }
+      // end
       for (const plan of plans) for (const chat of plan.chats) chat.title = titles.get(String(chat.id)) ?? chat.title;
       // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
       const catalog = await listModels(center,token,legacySettings).catch(()=>null);
@@ -4354,7 +4610,27 @@ const server = createServer(async (req, res) => {
     // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
     if (resource === 'tools' && id === 'runtime_targets' && method === 'POST') {
       const input = await body(req);
-      return json(res, await center.runtimeTargets(token, readContext(input.context)));
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      const context = readContext(input.context);
+      // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+      if (context.kind === 'smart-client' && input.includeSelection === true) {
+        const filter = smartFilter(input.filter);
+        let target = input.targetApp ? {app:textField(input.targetApp,180,'目标 App'),
+          ...(input.targetNode && {node:textField(input.targetNode,180,'目标节点')})} : undefined;
+        if (input.runId) {
+          const run = store.run(owner, identifier(input.runId));
+          const entry = JSON.parse(String(run.context));
+          if (run.status !== 'active' || entry.kind !== context.kind || entry.projectId !== context.projectId ||
+              !browserRequests.has(String(input.runId)) || !(await accessChecker(token)(run))) throw missing();
+          filter.question = String(run.question);
+          target = appTarget(filter.question);
+        }
+        return json(res, await smartObservationPlan(center,token,context,filter,target));
+      }
+      return json(res, await (context.kind === 'smart-client' ?
+      // end
+        smartClientRuntimeTargets(center, token, context) : center.runtimeTargets(token, context)));
+      // end
     }
     // end
     if (resource === 'tools' && id === 'script_example' && method === 'POST') {
@@ -4436,6 +4712,24 @@ const server = createServer(async (req, res) => {
       const input = await body(req);
       const context = readContext(input.context);
       await center.require(token, context);
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (context.kind === 'smart-client' && (id === 'trace_refs' || id === 'read_runtime')) {
+        // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+        const filter = smartFilter(input.filter);
+        if (id === 'trace_refs' && (input.scope === 'variables' || input.scope === 'unreferenced'))
+          return json(res, await projectVariableReport(center,token,context,input.scope === 'unreferenced',filter));
+        if (id === 'trace_refs') return json(res, {lines:(await traceSmartClient(center, token, context,filter)).lines});
+        // end
+        const target = input.targetApp === undefined ? undefined : {
+          app:textField(input.targetApp, 180, 'App 名称或标识'),
+          ...(input.targetNode !== undefined && {node:textField(input.targetNode, 180, '节点')}),
+        };
+        // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+        const result = await inspectSmartClientRuntime(center, token, context, target, input.browserObservation,filter);
+        // end
+        return json(res, {lines:result.lines});
+      }
+      // end
       // modified by jinlong.feng at 2026-11-21 KF客户端采集点核对
       // modified by jinlong.feng at 2026-11-21 KF方案起步与开发流程指导
       // modified by jinlong.feng at 2026-11-22 KF设备与点配置指导
@@ -4651,7 +4945,9 @@ const server = createServer(async (req, res) => {
           input.term ? textField(input.term, 160, '对象名称') : '',
         );
       // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
-      if (id === 'lookup_reference') result = readSkill(context.kind, input.topic, context.calcMenu);
+      // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+      if (id === 'lookup_reference') result = readSkill(context.guideModule ?? context.kind, input.topic, context.calcMenu);
+      // end
       // end
 
       if (id === 'get_context') result = { context, scope: '当前账号与本次入口' };
@@ -4679,8 +4975,14 @@ const server = createServer(async (req, res) => {
     if (resource === 'runs' && action === 'screen' && method === 'POST') {
       const pending = browserRequests.get(identifier(id));
       if (!pending || pending.owner !== owner) throw missing();
-      const input = await body(req, 4096);
-      if (pending.ticket !== input.ticket || !(await accessChecker(token)(store.run(owner, id))))
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      const row = store.run(owner, id);
+      const context = JSON.parse(String(row.context)) as Context;
+      const input = await body(req, context.kind === 'smart-client' ? 32768 : 4096);
+      // end
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (pending.ticket !== input.ticket || !(await accessChecker(token)(row)))
+      // end
         throw missing();
       pending.receive({ browser: input.observation, editor: input.editorObservation });
       return json(res, { ok: true });
@@ -4709,6 +5011,17 @@ const server = createServer(async (req, res) => {
 // end
     }
 // end
+    // modified by jinlong.feng at 2026-12-13 对话与预览交互优化
+    if (resource === 'history-search' && !id && method === 'POST')
+      return json(res, await searchHistory(store, owner, accessChecker(token), await body(req, 2048)));
+    // end
+    // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+    if (resource === 'chats' && action === 'defer-review' && method === 'POST') {
+      const input = await body(req, 1024);
+      const review = await readableReview(store, owner, id, input.runId, accessChecker(token));
+      return json(res, store.transaction(() => saveReviewState(store, review, 'deferred')));
+    }
+    // end
     if (resource === 'chats' && !action && method === 'GET')
       return json(res, await history(owner, token, identifier(id)));
     if (resource === 'chats' && action === 'turns' && method === 'POST') {
@@ -4721,14 +5034,45 @@ const server = createServer(async (req, res) => {
         question = textField(input.question, 4000, '问题');
       const intent = input.intent ?? 'ask';
       if (!['ask', 'lookup', 'propose'].includes(intent)) throw new HttpError(400, '未知操作');
+      // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+      if (input.reviewRunId !== undefined && intent !== 'ask') throw new HttpError(400, '仅追问可确认核对来源。');
+      const review = input.reviewRunId === undefined ? undefined :
+        await readableReview(store, owner, id, input.reviewRunId, accessChecker(token), context);
+      // end
       await center.require(token, context);
       // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-      const bound = intent === 'ask' ? await bindModel(center,token,input.modelSelection,false,legacySettings) : null;
+      // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+      if (capacity.draining()) throw new HttpError(503,'助手正在维护，请稍后重试。');
+      const prior = intent==='ask' && context.kind==='smart-client' ? store.histories(id).at(-1) : undefined;
+      const last: AnswerSource | undefined = prior?.status==='done' && prior.answer_source ?
+        JSON.parse(String(prior.answer_source)) : undefined;
+      const previous = prior && last?.clientInventory && await accessChecker(token)(prior) ?
+        {context:JSON.parse(String(prior.context)),inventory:last.clientInventory} : undefined;
+      const query = intent==='ask' ? clientRead(question,context,previous) : undefined;
+      const finish = intent === 'ask' ? capacity.acquire() : undefined;
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+      let bound: BoundModel | null = null;
+      const controller = new AbortController();
       try {
-      if (store.start(owner, id, runId, question, context, intent, bound?.selection)) {
+        bound = intent === 'ask' && !query ? await bindModel(center,token,input.modelSelection,false,legacySettings,
+          reason => controller.abort(reason)) : null;
+// end
+      } catch (error) { finish?.(false); throw error; }
       // end
-        const controller = new AbortController();
+      try {
+      // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+      if (startReviewedTurn(store, review, () =>
+        store.start(owner, id, runId, question, context, intent, bound?.selection))) {
+      // end
+      // end
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
         active.set(runId, controller);
+// end
+        // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+        const stopWatch = bound && askIdleSeconds ? watchModelProgress(controller,()=>
+          Number(store.db.prepare('SELECT max(seq) AS seq FROM events WHERE run=?').get(runId)?.seq ?? 0),
+        askIdleSeconds) : undefined;
+        // end
         // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
         void execute(
           owner,
@@ -4749,12 +5093,26 @@ const server = createServer(async (req, res) => {
           // end
 // end
           bound,
-        ).finally(()=>bound?.close());
+          // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+          query,
+        ).finally(()=>{
+          stopWatch?.();
+          bound?.close();
+          if (finish) {
+            let done = false;
+            try { done = store.db.prepare('SELECT status FROM runs WHERE id=?').get(runId)?.status === 'done'; }
+            catch { /* Database closed during shutdown. */ }
+            finish(done);
+          }
+        });
+        // end
           // end
         // end
       // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-      } else { bound?.close(); }
-      } catch (error) { bound?.close(); throw error; }
+      // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+      } else { bound?.close(); finish?.(true); }
+      } catch (error) { bound?.close(); finish?.(false); throw error; }
+      // end
       return json(res, { id: runId }, 202);
       // end
     }

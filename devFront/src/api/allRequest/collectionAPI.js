@@ -498,31 +498,32 @@ export const editVariableServer = async (data) => {
     storEnable: data.storEnable, // 存储使能
     storMode: data.storMode, // 存储模式
     storCycle: data.storCycle, // 存储周期（ms）
-    spaceTimeName: '', // 时空名称
-    spaceTimeTagName: '', // 时空变量名
+    // modified by jinlong.feng at 2026-12-13 旧版数采点表兼容性核验
+    // 表单不编辑这些属性。新版服务保留磁盘原值，旧版服务仍接收原行参数。
+    preserveHiddenFields: true,
+    spaceTimeName: data.spaceTimeName ?? '',
+    spaceTimeTagName: data.spaceTimeTagName ?? '',
     dataConvertType: data.dataConvertType, // 转换模式
     maxRawValue: data.maxRawValue, //原始最大值
     minRawValue: data.minRawValue, // 原始最小值
     maxValue: data.maxValue, // 工程最大值
     minValue: data.minValue, // 工程最小值
-    nonLinearName: '', // 非线性表
+    nonLinearName: data.nonLinearName ?? '', // 非线性表
     dataConvertCoefficient: data.dataConvertCoefficient, // 系数
     dataConvertDeviation: data.dataConvertDeviation, // 偏移
-    dataCleaningType: 0, // 清洗模式
-    valueRangeType: 0, // 值范围
-    dataCleaningUpperLimit: 0, // 清晰最大值
-    dataCleaningLowerLimit: 0, // 清洗最小值
-    changeRate: 0, // 毛刺边界(%)
-    deadbandRate: 0, //死区（%）
+    dataCleaningType: data.dataCleaningType ?? 0,
+    valueRangeType: data.valueRangeType ?? 0,
+    dataCleaningUpperLimit: data.dataCleaningUpperLimit ?? 0,
+    dataCleaningLowerLimit: data.dataCleaningLowerLimit ?? 0,
+    changeRate: data.changeRate ?? 0,
+    deadbandRate: data.deadbandRate ?? 0,
     tagType: 2,
     deviceId: data.deviceId, // 设备id
     channelDriver: data.channelDriver,
     deviceSeries: data.deviceSeries,
-    stepSize: 1, // 寄存器步长
-    nameStepSize: 1, // 名称步长
-    number: 1, // 个数
-    uaTrans: 0, //0 不转发 1 转发 OPCUA转发
-    daTrans: 0, // OPCDA转发
+    uaTrans: data.uaTrans ?? 0,
+    daTrans: data.daTrans ?? 0,
+    // end
     mqTrans: data.mqTrans, // MQTT转发
     mqInter: data.mqInter, //mqtt 间隔转发（秒）
   };

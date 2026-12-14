@@ -313,7 +313,22 @@ export function createProjectAccess(sdbRoot, store, usersForActor) {
     groups,
     changeGroup,
     sharing,
+    // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
     register,
+    adoptForPublication(actor, projectId, revision, lastStandaloneRelease) {
+      return withInstanceLock(directory(actor), () => {
+        const state = store.open(actor.tenant, projectId);
+        return withInstanceLock(state.directory, () => {
+          if (state.deleted || state.revision !== revision || !canEdit(state.project, actor))
+            throw new ClientError(409, '工程权限或草稿已变化，请刷新后发布。');
+          if (state.project.lifecycle === 'native') return;
+          uniqueName(actor, state.project.name, projectId);
+          register(actor, state.project);
+          atomicJson(join(state.directory, 'native-adoption.json'), {through: lastStandaloneRelease?.publishedAt ?? null});
+        });
+      });
+    },
+    // end
     groupName: (actor, id) => findGroup(read(actor), id || 'default')?.name || id || defaultGroup.name,
     create(actor, project, makeDraft) {
       return withInstanceLock(directory(actor), () => {

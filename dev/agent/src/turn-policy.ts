@@ -16,6 +16,14 @@ const direct: Partial<Record<Delivery, QueryTool>> = {
   'alarm-events': 'read_alarm_events',
 };
 export function primaryTool(kind: Delivery, entry: string) {
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (entry === 'smart-client') {
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    if (['saved-config','source-binding','variables','collection-point','calc-trigger'].includes(kind)) return 'trace_refs';
+    // end
+    if (['runtime','point-value'].includes(kind)) return 'read_runtime';
+  }
+  // end
   if (kind === 'variables') {
     if (['period', 'request', 'calculation'].includes(entry)) return 'inspect_calc_config';
     if (['page', 'client'].includes(entry)) return 'read_client_variables';

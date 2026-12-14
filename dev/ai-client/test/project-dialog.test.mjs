@@ -98,13 +98,21 @@ test('工程表按 KF 顺序展示，跨页排序，按行编辑并保留权限�
     {timeout: 25000},
   );
   const body = table.locator('.el-table__body tr');
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  await expect(body.first()).toContainText('project-11');
+  await expect(table.getByRole('columnheader', { name: /创建时间/ })).toHaveClass(/descending/);
+  await table.getByRole('columnheader', { name: /修改时间/ }).locator('.sort-caret.descending').click();
+  await expect(body.first()).toContainText('project-0');
   await expect(body.first()).toContainText('已发布');
+// end
   await expect(body.first()).toContainText('创建账号');
   await expect(body.first()).toContainText('修改账号');
   await expect(body.first().getByLabel('可访问', {exact: true})).toBeVisible();
   await expect(body.nth(1).locator('.el-link').filter({hasText: '编辑'})).toHaveClass(/is-disabled/);
   await expect(body.nth(1).locator('.el-link').filter({hasText: '删除'})).toHaveClass(/is-disabled/);
-  await table.getByText('修改人&修改时间', {exact: true}).click();
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  await table.getByRole('columnheader', { name: /修改时间/ }).locator('.sort-caret.ascending').click();
+// end
   await expect(body.first()).toContainText('project-11');
   await body.first().getByText('编辑', {exact: true}).click();
   await expect(page.getByRole('dialog').locator('input')).toHaveValue('工程 11');

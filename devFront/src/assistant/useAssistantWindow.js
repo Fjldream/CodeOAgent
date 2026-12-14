@@ -27,11 +27,13 @@ export function useAssistantWindow(props, owner, emit) {
     const { margin, minW, maxW, minH, maxH } = bounds.value;
     if (maximized.value) return { x: margin, y: margin, w: maxW, h: maxH };
     const saved = placement.value;
-    const w = clamp(saved?.w ?? clamp(Math.round(width * 0.66), 760, 1280), minW, maxW);
-    const h = clamp(saved?.h ?? clamp(Math.round(height * 0.66), 500, 760), minH, maxH);
-    const right = width - margin - w;
-    const bottom = height - margin - h;
-    return { x: clamp(saved?.x ?? right, margin, right), y: clamp(saved?.y ?? bottom, margin, bottom), w, h };
+    // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+    const w = clamp(saved?.w ?? clamp(Math.round(width * 0.735), 930, 1380), minW, maxW);
+    const h = clamp(saved?.h ?? clamp(Math.round(height * 0.69), 560, 860), minH, maxH);
+    const x = saved?.x ?? Math.round((width - w) * 0.58);
+    const y = saved?.y ?? Math.round((height - h) * 0.76);
+    return { x: clamp(x, margin, width - margin - w), y: clamp(y, margin, height - margin - h), w, h };
+    // end
   });
 // modified by jinlong.feng at 2026-11-27 KF助手三态会话窗口
 // modified by jinlong.feng at 2026-11-27 KF助手小窗尺寸记忆

@@ -1,4 +1,3 @@
-<!-- modified by jinlong.feng at 2026-12-03 智能客户端首页工程骨架 -->
 <template>
   <main class="home-page" aria-label="首页">
     <h1>首页</h1>
@@ -16,4 +15,3 @@ h1 {
   font-size: 1.5rem;
 }
 </style>
-<!-- end -->

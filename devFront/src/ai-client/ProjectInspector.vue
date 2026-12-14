@@ -26,7 +26,15 @@ const tab = ref("variables"),
 // modified by jinlong.feng at 2026-12-10 移除工程公共能力面板
   sourceOrigin = ref("");
 // end
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
 const closeButton = ref();
+const pressurePicker = ref();
+const issues = computed(() => ({
+  variables: variables.value?.issue,
+  sources: sources.value?.issue,
+  pressure: pressurePicker.value?.issue,
+}));
+// end
 const tabs = computed(() => [
   ["variables", "工程变量"],
   ["sources", "数据源"],
@@ -111,9 +119,13 @@ function escape(event) {
 }
 onMounted(() => {
   closeButton.value?.focus({ preventScroll: true });
-  window.addEventListener("keydown", escape);
+// modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
+  window.addEventListener("keydown", escape, true);
+// end
 });
-onBeforeUnmount(() => window.removeEventListener("keydown", escape));
+// modified by jinlong.feng at 2026-12-11 工程配置资源交互统一
+onBeforeUnmount(() => window.removeEventListener("keydown", escape, true));
+// end
 defineExpose({ close, canDismiss });
 </script>
 <template>
@@ -132,18 +144,26 @@ defineExpose({ close, canDismiss });
       </button>
     </header>
     <nav aria-label="配置分类">
+      <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
       <button
         v-for="[id, label] in tabs"
         :key="id"
+        :aria-label="label"
+        :aria-description="issues[id] || undefined"
         :aria-pressed="tab === id"
         :disabled="sources?.saving || variables?.saving"
         @click="switchTab(id)"
       >
         {{ label }}
+        <span v-if="issues[id]" class="tab-issue" :title="issues[id]"
+              aria-hidden="true">!</span>
       </button>
+      <!-- end -->
     </nav>
     <div v-show="tab === 'variables'" class="inspector-body">
+<!-- modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 -->
       <ProjectVariables
+        :active="tab === 'variables'"
         embedded
         ref="variables"
         :pending="pending"
@@ -155,6 +175,7 @@ defineExpose({ close, canDismiss });
         :maintain="maintain"
         @manage-sources="switchTab('sources', !!variables?.adding)"
       />
+<!-- end -->
     </div>
     <template v-if="tab === 'sources'">
       <div v-if="fromPicker" class="return-path">
@@ -185,13 +206,16 @@ defineExpose({ close, canDismiss });
     <div v-if="tab === 'models'" class="inspector-body"><slot name="models"/></div>
 <!-- end -->
     <div v-if="tab === 'pressure'" class="inspector-body">
+      <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
       <BindingPicker
+        ref="pressurePicker"
         kind="pressure"
         :bindings="bindings"
         :load="() => api('/binding-candidates', 'GET')"
         @confirm="emit('binding', $event)"
         @close="close"
       />
+      <!-- end -->
     </div>
   </aside>
 </template>
@@ -322,6 +346,43 @@ nav button[aria-pressed="true"] { color: #114fd4; background: #e0ebff; box-shado
   nav { margin-inline: 10px; }
   nav button { padding-inline: 9px; }
   .inspector-body { padding-inline: 10px; }
+}
+/* end */
+/* modified by jinlong.feng at 2026-12-11 工程配置资源交互统一 */
+.project-inspector > .inspector-surface :deep(.surface-content) {padding:0 18px 12px}
+.project-inspector > .inspector-surface :deep(.surface-footer:not(:has(button))) {display:none}
+@media (max-width:820px) {
+  .project-inspector > .inspector-surface :deep(.surface-content) {padding-inline:10px}
+}
+/* end */
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 */
+nav { flex: none; }
+nav button { display: inline-flex; align-items: center; gap: 5px; }
+.tab-issue {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  font: 600 11px/1 system-ui, sans-serif;
+  color: #a72d20;
+  background: #ffdfd9;
+}
+.inspector-body { overscroll-behavior: contain; }
+.return-path { flex: none; flex-wrap: wrap; gap: 4px 8px; }
+.project-inspector > .inspector-surface { flex: 1; height: auto; }
+.project-inspector :deep(.resource-list-toolbar) {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-block: 2px 8px;
+  background: white;
+  margin-bottom: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .project-inspector :is(.inspector-close, nav button) {
+    transition: background-color 120ms, color 120ms;
+  }
 }
 /* end */
 </style>

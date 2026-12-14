@@ -87,10 +87,14 @@ test('已认可限值后只给剩余操作，询问和否定不会触发简短�
 });
 
 test('报表和多目标沿用对应原生开发流程', () => {
-  const report = planInstructions({input:'database',goals:['report']},empty,undefined,'读数');
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const report = planInstructions({input:'database',goals:['report'],frontend:'client'},empty,undefined,'读数');
+  // end
   assert.match(report.join(' '),/关系库.*报表库.*发布/);
   assert.doesNotMatch(report.join(' '),/报警属性/);
-  const multi = planInstructions({input:'point',goals:['calculate','alarmWindow']},empty,'Reading','读数');
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const multi = planInstructions({input:'point',goals:['calculate','alarmWindow'],frontend:'client'},empty,'Reading','读数');
+  // end
   assert.match(multi.join(' '),/计算管理.*报警属性.*报警窗.*报警 App/);
 });
 test('模型的正文排版约定与实名、限值和脚本的实际渲染一致', () => {

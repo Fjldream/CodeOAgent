@@ -44,14 +44,18 @@ test('简单需求只改挂载首页，复杂需求在同一首页组装，显�
   const project=fresh(t);
   for(const mode of ['simple','dashboard','navigation']){
     const component='src/components/StatusCard.vue';
-    const tasks=mode==='dashboard'?[{...task(component,'create'),basis:'设备状态'},task(app,'patch')]:
+    // modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+const tasks=mode==='dashboard'?[{...task(component,'create'),extraction:'interaction',instruction:'展开设备详情并切换巡检记录'},task(app,'patch')]:
       [{...task(app,'patch'),...(mode==='navigation' && {changeMount:true})}];
+// end
     const result=await generateWorkspaceEdit(async req=>{
       if(req.stage==='plan'){
         assert.equal(req.projectLayout.home,home);
         assert(req.paths.includes('src/main.js'));
         assert.equal(req.source,'');
-        const pageStructure = mode === 'dashboard' ? {mode:'composed', owners:[home,component]} : {mode:'single',owners:[home]};
+// modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+        const pageStructure = mode === 'dashboard' ? {mode:'composed', owners:[component]} : {mode:'single',owners:[home]};
+// end
         return {intent:'edit',message:'更新',pageStructure,tasks};
       }
       if(req.stage==='create')return {source:'<template><div>巡检状态</div></template>'};
@@ -68,7 +72,9 @@ test('简单需求只改挂载首页，复杂需求在同一首页组装，显�
 test('规划分工矛盾先重排；只导入而未渲染的区块不能交稿', async t=>{
   const project = fresh(t), component = 'src/components/Inspection.vue';
   let attempts = 0;
-  const tasks = [{...task(component,'create'),basis:'设备巡检'},task(home,'patch')];
+// modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+  const tasks = [{...task(component,'create'),basis:'设备巡检',extraction:'interaction'},task(home,'patch')];
+// end
   const render = async req => {
     if (req.stage === 'plan') {
       attempts++;

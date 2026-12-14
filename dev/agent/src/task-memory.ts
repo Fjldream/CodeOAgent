@@ -307,12 +307,35 @@ import {fieldOptions,deliveryInstruction,readTurnDecision,planningExcerpt,type P
 // modified by jinlong.feng at 2026-11-26 接口问答按项取证
 import {guideModules,readGuideTopic,interfaceInstruction} from './skills.ts';
 // end
+// modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+import {smartClientGuideInstruction} from './smart-client-guide.ts';
+// end
 // modified by jinlong.feng at 2026-11-25 多项交付与接口补查
 import type {GuideTopic} from './skills.ts';
 import {globalFamilies, runtimeReference} from './calc-runtime.ts';
 import {calcSectionGuide,namedCalcSections} from './calc-config.ts';
 
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
 type RoutingModel = {url:string; model:string; key:string};
+import {setTimeout as waitForPlanner} from 'node:timers/promises';
+
+// Only replay a read-only, non-streaming planning call through the turn relay.
+// Each attempt acquires its own usage receipt and checks the same turn budget.
+async function planningResponse(url: string, init: RequestInit & { signal: AbortSignal; body: string }) {
+  const first = await fetch(url, init);
+  if (![502, 503, 504].includes(first.status) ||
+      !/^http:\/\/127\.0\.0\.1:\d+\/v1\/chat\/completions$/.test(url)) return first;
+  // Some Center versions translate provider-side 4xx errors to 502.
+  if (first.status === 502) {
+    const detail = await first.clone().text().catch(() => '');
+    if (/认证失败|拒绝访问|找不到接口|限流|额度|余额|HTTP\s*4\d\d/.test(detail)) return first;
+  }
+  await first.body?.cancel();
+  await waitForPlanner(350 + Math.floor(Math.random() * 300), undefined, {signal: init.signal});
+  init.signal.throwIfAborted();
+  return fetch(url, init);
+}
+// end
 // modified by jinlong.feng at 2026-11-26 方案分支续问复核
 // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
 import {readScriptDelivery,scriptDeliveryInstruction,type ScriptDelivery} from './script-delivery.ts';
@@ -325,7 +348,9 @@ type RequestedOutput = {workspace?:WorkspaceIntent;implementation?:boolean;quote
 // modified by jinlong.feng at 2026-11-26 逐项交付与脚本纠错
 export async function planningJson(settings:RoutingModel, signal:AbortSignal, instruction:string, input:unknown) {
 // end
-  const response = await fetch(settings.url, {method:'POST', redirect:'error', signal,
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+  const response = await planningResponse(settings.url, {method:'POST', redirect:'error', signal,
+// end
     headers:{Authorization:'Bearer '+settings.key,'Content-Type':'application/json'},
     body:JSON.stringify({model:settings.model,temperature:0,stream:false,
 // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
@@ -342,7 +367,10 @@ export async function planningJson(settings:RoutingModel, signal:AbortSignal, in
 
 const calculationMenus=['globalVars','dataAccess','periods','APIs','systemScripts','dataChanges','conditions','functions','npm','normal','python']
   .map(key=>key+'='+calcSectionGuide(key)![0]).join('、');
-const guideInstruction = '对操作指南、接口演示给出 guide:{module,sections?,symbol?}，module 必须用英文枚举 '+guideModules.join('/')+'。计算菜单有 '+calculationMenus+'。选择所需菜单，包含外部连接的配置位置和脚本宿主。每个触发方式对应一个独立宿主，只选用户要用的宿主。systemScripts 专用于应用启动、关闭等系统事件。按操作从 functions 选接口名填 symbol。只用当前提问和被指代的近期任务，话题改变时放下旧口径。';
+// modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+const guideInstruction = smartClientGuideInstruction + ' ' +
+  '对操作指南、接口演示给出 guide:{module,sections?,symbol?}，module 必须用英文枚举 '+guideModules.join('/')+'。计算菜单有 '+calculationMenus+'。选择所需菜单，包含外部连接的配置位置和脚本宿主。每个触发方式对应一个独立宿主，只选用户要用的宿主。systemScripts 专用于应用启动、关闭等系统事件。按操作从 functions 选接口名填 symbol。只用当前提问和被指代的近期任务，话题改变时放下旧口径。';
+// end
 
 export async function requestedOutputs(settings:RoutingModel, signal:AbortSignal, question:string,
   // modified by jinlong.feng at 2026-11-26 方案分支续问复核
@@ -361,14 +389,20 @@ export async function requestedOutputs(settings:RoutingModel, signal:AbortSignal
       if (host.unverifiedHost===true || (/计算模型.{0,10}(?:里|中|内)|模型表达式/u.test(question) && !/周期|请求式|自定义函数|系统脚本|条件脚本|数据变化/u.test(question))) return [{quote:question,result:'确认计算模型宿主',example:false,workspace:{action:'host-clarify'}}];
     }
     if (/报警|告警/u.test(question) && /历史|以前|当前报警/u.test(question)) {
-      const inquiry=await planningJson(settings,signal,'本轮是否只想学会从运行画面查历史报警或比较历史与当前报警？实际查询目标 App 事件时间、查工程配置、生成脚本或有多个不同交付的均返回 false。仅返回 {"usageOnly":true或false}。',{question});
+      // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+      const inquiry=await planningJson(settings,signal,'本轮是否只想学会从运行画面查历史报警或比较历史与当前报警？实际查询目标 App 事件时间、查工程配置、生成脚本或有多个不同交付的均返回 false。请教智能客户端 AI 开发如何为 Vue 页面接入报警时也返回 false。仅返回 {"usageOnly":true或false}。',{question});
+      // end
       if (inquiry.usageOnly===true) return [{quote:question,result:'查看历史报警的用法',example:false,workspace:{action:'alarm-history-guide'}}];
     }
     if (/首期|首轮|第一期|二期|本期/u.test(question) && !/草稿|草案|[?？]|已定了什么|有哪些/u.test(question)) {
       const purpose=await planningJson(settings,signal,'只判断整轮是否在宣布已经选定的阶段范围或验收口径，并且至多要求复述这些决定供核对。返回 {"scopeDecisionOnly":true或false,"decisionQuote":"用户本轮确实宣布的业务决定逐字原文；提问则留空"}。明确划定分期、阈值、周期后说捋一遍或让我检查，仍是在宣布决定。若想探讨备选而未选择、询问现状、要脚本或其他独立交付、要求新建或修订草稿，必须 false。',{question});
       if (purpose.scopeDecisionOnly===true && typeof purpose.decisionQuote==='string' && purpose.decisionQuote.trim() && question.includes(purpose.decisionQuote)) return [{quote:question,result:'登记并复述阶段决定',workspace:{action:'adopt'},example:false}];
     }
-    if (/寄存器|数采|采集点|采集设备|Modbus/iu.test(question)) {
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    // A request about a consumer of a point cannot be answered by device setup alone.
+    if (/寄存器|数采|采集点|采集设备|Modbus/iu.test(question) &&
+        !/工程变量|数据源|实时源|客户端|二维|控件|画面|页面|看板|计算脚本|报警|写回/u.test(question)) {
+// end
       const guide=await planningJson(settings,signal,'核对整轮是否仅请教数据采集工程中配置设备、点、寄存器、类型、量程或工程值的一般操作。返回 {"setupOnly":true或false}。请求真实工程数据或运行证据、计算写脚本、方案决策、其他领域或含其他独立交付均为 false。',{question,history:history.slice(-2)});
       if (guide.setupOnly===true) return [{quote:question,result:'数采配置用法',example:false,workspace:{action:'collection-guide'}}];
     }
@@ -377,6 +411,9 @@ export async function requestedOutputs(settings:RoutingModel, signal:AbortSignal
       if (decision.confirmShown===true) return [{quote:question,result:'确认方案草稿',example:false,workspace:workspaceIntent({action:'confirm'},question)}];
     }
     const scopeInstruction=workspaceInstruction+
+      // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+      '智能客户端 Vue 工作台的使用咨询用 ordinary，包括通过 AI 接数据或报警、点选改稿和从新建到发布的操作。client-contract 适用于原生二维客户端宿主。'+
+      // end
       '整句只要求把已定和待定事项一起记入背景时，整句一个 adopt。只讨论和正式列作待确认项是不同意图。确认现有草稿并重申某项仍待定，整句一个 confirm；若改变草稿内容则先 revise。不要把保存指令另分为出草稿。'+
       '先核对用户点名的运行宿主。独立 Node.js 文件用 node-example；KF Web 页面、二维客户端按钮事件/控件接口用 client-contract。两者都不会映射到计算宿主。只在用户指计算工程或 KF 六类触发方式时才选择其 script-example。依原话区分编程平台和参考资料。'+
       '先独立判定每个原话片段的交付性质，全部返回 {"outputs":[{"quote":"连续原话","action":"必须的枚举值"}]}。'+
@@ -605,6 +642,11 @@ export function coverRequestedOutputs(raw:any, outputs:RequestedOutput[], entry?
     const boundaryText=(value:unknown)=>typeof value==='string' ? value.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu,'') : '';
     if (multiple && boundaryText(part.quote)!==boundaryText(output.quote) && part.output!==index+1)
       throw Error('分项请用 output 从 1 标明对应 requestedOutputs，或复制相应的完整 quote。');
+    // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+    if (output.guide?.module === 'smart-client' && part.kind === 'plan-design' && !part.project) {
+      return {kind:'concept', quote:output.quote, turns:part.turns ?? [], usesSelection:false, guide:output.guide};
+    }
+    // end
     // modified by jinlong.feng at 2026-11-26 方案分支续问复核
     if (output.planTurn && !output.example && ['plan-design','plan-guide','concept','focused'].includes(part.kind)) {
       return {kind:'plan-design',planScope:'targeted',quote:output.quote,turns:[output.planTurn],
@@ -662,14 +704,18 @@ async function completeAdviceScope(decision:TurnDecision, question:string, histo
       decision.usesSelection === false && decision.guide) return;
   // The optional reference choice cannot invalidate the already validated turn.
   try {
-    const response = await fetch(settings.url,{method:'POST',redirect:'error',signal,
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    const response = await planningResponse(settings.url,{method:'POST',redirect:'error',signal,
+// end
       headers:{Authorization:'Bearer '+settings.key,'Content-Type':'application/json'},
       body:JSON.stringify({model:settings.model,temperature:0,stream:false,
 // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
         ...(isDeepSeek(settings) && {thinking:{type:'disabled'},response_format:{type:'json_object'}}),
 // end
         messages:[
-          {role:'system',content:'为本轮问题选择资料。若问题依赖当前打开或选中对象的实际内容，返回 {"usesSelection":true}。自由提问、假设、用法和比较返回 {"usesSelection":false,"guide":{"module":"…","sections":[],"symbol":"…"}}。可用模块 '+guideModules.join('/')+'。计算菜单 globalVars/dataAccess/periods/APIs/systemScripts/dataChanges/conditions/functions/npm/normal/python；每个相关菜单都列入 sections。函数名仅在问题涉及调用时给出，如 SQLQuery。没有合适资料时省略 guide。之前的任务和页面均只是背景。'},
+          // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+          {role:'system',content:smartClientGuideInstruction+' 为本轮问题选择资料。若问题依赖当前打开或选中对象的实际内容，返回 {"usesSelection":true}。自由提问、假设、用法和比较返回 {"usesSelection":false,"guide":{"module":"…","sections":[],"symbol":"…"}}。可用模块 '+guideModules.join('/')+'。计算菜单 globalVars/dataAccess/periods/APIs/systemScripts/dataChanges/conditions/functions/npm/normal/python；每个相关菜单都列入 sections。函数名仅在问题涉及调用时给出，如 SQLQuery。没有合适资料时省略 guide。之前的任务和页面均只是背景。'},
+          // end
           {role:'user',content:JSON.stringify({question,history,entry})}]})});
     if (!response.ok) return;
     const packet=await response.json();
@@ -731,7 +777,9 @@ export async function extractMemory(
   let incompleteFieldChoice:TurnDecision|undefined;
 // end
   for (let attempt = 0; attempt < 2; attempt++) {
-    const response = await fetch(settings.url, {
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    const response = await planningResponse(settings.url, {
+// end
       method: "POST",
       redirect: "error",
       signal,

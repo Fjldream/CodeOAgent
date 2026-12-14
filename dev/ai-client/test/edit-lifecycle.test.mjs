@@ -113,6 +113,31 @@ test('离开工作台不停止长任务，接回后主动停止仍取消同一�
 // end
 
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('补充收据只展示针对新增要求的计划，接回也沿用最新说明', async t => {
+  const {editCheckpoints} = await import('../src/edit-checkpoints.mjs');
+  const directory = await mkdtemp(join(tmpdir(),'kf-amend-announcement-'));
+  t.after(() => rm(directory,{recursive:true,force:true}));
+  const store = editCheckpoints(directory,['owner','project']);
+  const id = 'b'.repeat(32), prior = '将导航放到顶部。', next = '保留底部导航。';
+  const events = [];
+  const observe = (requirements, run) => store.observe(id,'base',(_, event)=>events.push(event),undefined,run,requirements);
+  await observe([],async (_publish,_signal,_saved,write) => {
+    await write({editAnnouncement:prior,plan:{message:prior,tasks:[]},completed:{}});
+    return {message:'生成候选'};
+  });
+  await observe(['底部导航保留'],async (publish,_signal,_saved,write) => {
+    assert.deepEqual(events,[]);
+    await write({editAnnouncement:prior,plan:{message:next,tasks:[]},completed:{},appliedSupplements:1});
+    publish('',{activity:'plan',message:next});
+    return {message:'已调整'};
+  });
+  const result = await observe(['底部导航保留'],() => assert.fail('接回已有结果不能重新生成'));
+  assert.equal(result.editAnnouncement,next);
+  assert.ok(events.some(event=>event.activity==='edit-announcement' && event.message===next));
+  assert.ok(events.every(event=>event.message!==prior));
+});
+// end
 test('规划只提前交付面向用户的完整说明，空正文区分输出上限、思考进度和未完成片段', {
   skip:process.platform === 'win32' && '此子进程夹具使用 POSIX 可执行脚本',
 }, async t => {

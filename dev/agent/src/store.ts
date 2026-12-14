@@ -190,6 +190,12 @@ export class Store {
 // end
     installMemory(this.db);
 // modified by jinlong.feng at 2026-11-26 KF方案与对话物理删除
+    // modified by jinlong.feng at 2026-12-13 开发助手稍后处理持久化
+    this.db.exec(`CREATE TABLE IF NOT EXISTS review_states(
+      run TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+      state TEXT NOT NULL CHECK(state IN ('deferred','resolved'))
+    )`);
+    // end
     installDeletion(this.db);
 // end
     if (!this.db.prepare('PRAGMA table_info(runs)').all().some(row => row.name === 'memory_applied'))

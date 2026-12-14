@@ -1,6 +1,11 @@
 <!-- modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据 -->
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修
+import { ArrowDown } from '@element-plus/icons-vue';
+// end
+// end
 // modified by jinlong.feng at 2026-11-22 KF计算脚本运行回读
 import CalcCapture from './CalcCapture.vue';
 // end
@@ -28,7 +33,16 @@ import { snapshotContext } from './editor-context.js';
 const props = defineProps({ context: Object, token: Function, chatId: String });
 // modified by jinlong.feng at 2026-11-20 KF助手现场证据补验
 const canReverse = computed(() => ['page', 'period', 'request'].includes(props.context.kind));
-const canTrace = computed(() => canReverse.value || props.context.kind === 'report');
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+const isSmartClient = computed(() => props.context.kind === 'smart-client');
+const canTrace = computed(() => canReverse.value || props.context.kind === 'report' || isSmartClient.value);
+// modified by jinlong.feng at 2026-12-12 开发助手上线准备
+const targetApp = ref(''), targetNode = ref('');
+const smartTerm = ref(''), smartPage = ref(1);
+const pagedSmartTool = computed(() => isSmartClient.value &&
+  ['forward','read_runtime','variables','unreferenced'].includes(action.value));
+// end
+// end
 watch(canReverse, (enabled) => {
   if (!enabled && action.value === 'reverse') action.value = 'lookup_reference';
 });
@@ -84,7 +98,9 @@ watch(
     if (action.value === 'inspect_alarm_rule') {
       clear();
       term.value = '';
-      if (props.context.kind !== 'alarm' && !(props.context.kind === 'page' && props.context.control))
+      // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+      if (!isSmartClient.value && props.context.kind !== 'alarm' && !(props.context.kind === 'page' && props.context.control))
+      // end
         action.value = 'lookup_reference';
     }
   },
@@ -135,6 +151,18 @@ watch(
 const solutionInput = ref('unknown');
 const solutionGoals = ref([]);
 const solutionDirectory = ref('');
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+const solutionFrontend = ref('');
+// modified by jinlong.feng at 2026-12-12 开发助手上线准备
+watch([solutionFrontend, targetApp, targetNode, smartPage, smartTerm], clear);
+watch([action, smartTerm, targetApp, targetNode, () => props.context.smartClient], () => {
+  smartPage.value = 1;
+  clear();
+});
+watch([() => props.context.projectId, () => props.chatId], () => { smartTerm.value = ''; });
+// end
+watch(() => props.context.projectId, () => { targetApp.value = ''; targetNode.value = ''; });
+// end
 const inputLabels = {
   unknown: '尚未确定',
   device: '待接入设备',
@@ -157,7 +185,10 @@ const goalLabels = {
 const directoryLabels = {
   collection: '数采工程',
   datasource: '数据源',
-  client: '客户端工程',
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  'smart-client': '智能客户端工程',
+  client: '原生客户端工程',
+  // end
   calculation: '计算工程',
   alarm: '报警工程',
 };
@@ -168,6 +199,9 @@ watch(
     solutionInput.value = 'unknown';
     solutionGoals.value = [];
     solutionDirectory.value = '';
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    solutionFrontend.value = '';
+    // end
   },
 );
 // end
@@ -195,6 +229,9 @@ watch(
     props.context.projectId,
     props.context.object,
     props.context.control,
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    props.context.selectionKey,
+    // end
     // modified by jinlong.feng at 2026-11-22 KF三维部件绑定回读
     // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
     props.context.calcMenu,
@@ -253,7 +290,13 @@ async function inspect() {
   busy.value = true;
   try {
     const context = await snapshotContext(entry);
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
     const payload = { context };
+    if (pagedSmartTool.value) {
+      payload.filter = {term:smartTerm.value.trim(), page:smartPage.value};
+      if (['variables','unreferenced'].includes(selected)) payload.scope = selected;
+    }
+    // end
     // modified by jinlong.feng at 2026-11-21 KF方案起步与开发流程指导
     // modified by jinlong.feng at 2026-11-22 KF设备与点配置指导
     // modified by jinlong.feng at 2026-11-22 KF二维控件绑定指导
@@ -393,6 +436,9 @@ async function inspect() {
     if (selected === 'plan_solution') {
       const token = props.token();
       const query = { input: solutionInput.value, goals: [...solutionGoals.value] };
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (solutionFrontend.value) query.frontend = solutionFrontend.value;
+      // end
       if (solutionDirectory.value) query.directory = solutionDirectory.value;
       const result = await assistantJson(token, 'tools/plan_solution', { context, query });
       if (ticket === generation && props.token() === token) lines.value = result.lines;
@@ -452,8 +498,16 @@ async function inspect() {
     // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
     if (selected === 'read_runtime') {
       const token = props.token();
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (context.kind === 'smart-client' && targetApp.value.trim()) {
+        payload.targetApp = targetApp.value.trim();
+        if (targetNode.value.trim()) payload.targetNode = targetNode.value.trim();
+      }
+      // end
       payload.editorObservation = currentEditorText(context);
-      payload.browserObservation = await captureRuntime(token, context);
+      // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+      payload.browserObservation = await captureRuntime(token, context, payload);
+      // end
       if (ticket !== generation || props.token() !== token) return;
     }
     // end
@@ -521,10 +575,18 @@ async function inspect() {
     // modified by jinlong.feng at 2026-11-20 KF助手现场证据补验
     const aliases = { water: 'lookup_reference', report_example: 'script_example' };
     if (selected === 'report_example') payload.purpose = 'report';
-    const tool = tracing ? 'trace_refs' : aliases[selected] || selected;
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    const tool = tracing || payload.scope ? 'trace_refs' : aliases[selected] || selected;
+    // end
     // end
     const result = await assistantJson(props.token(), 'tools/' + tool, payload);
     if (ticket !== generation) return;
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    if (context.kind === 'smart-client' && (tool === 'trace_refs' || tool === 'read_runtime')) {
+      lines.value = result.lines;
+      return;
+    }
+    // end
     switch (selected) {
       case 'lookup_reference':
       case 'water':
@@ -585,16 +647,47 @@ async function inspect() {
     if (ticket === generation) busy.value = false;
   }
 }
+// modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化
+import { nextTick } from 'vue';
+const toolsPopup = ref();
+async function openInspection(name) {
+  if (busy.value || !isSmartClient.value || !['forward','variables','read_runtime'].includes(name)) return;
+  const original = props.context;
+  action.value = name;
+  smartPage.value = 1;
+  smartTerm.value = '';
+  targetApp.value = '';
+  targetNode.value = '';
+  toolsPopup.value.open = true;
+  expanded.value = true;
+  await nextTick();
+  if (!toolsPopup.value?.open || props.context !== original || action.value !== name) return;
+  toolsPopup.value.querySelector('select')?.focus({ preventScroll:true });
+  await inspect();
+}
+defineExpose({openInspection,busy});
+// end
 </script>
 <template>
-  <details
-    class="context-tools"
+  <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手流程优化 -->
+  <details ref="toolsPopup" class="context-tools"
+    @keydown.esc.stop="toolsPopup.open=false; toolsPopup.querySelector('summary')?.focus()"
     @toggle="
       expanded = $event.target.open;
       if (!expanded) clear();
     "
   >
-    <summary>工程工具</summary>
+  <!-- end -->
+    <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 -->
+    <!-- modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 -->
+    <summary>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+        <path d="M21.2 6.5a6.3 6.3 0 0 1-7.7 8L6 21.3a2.4 2.4 0 0 1-3.3-3.4l7-7.4a6.3 6.3 0 0 1 8-7.8l-4.1 4.1.8 2.7 2.7.8z"/>
+      </svg>
+      工程工具<ArrowDown aria-hidden="true" />
+    </summary>
+    <!-- end -->
+    <!-- end -->
     <div v-if="expanded" class="tools-body">
       <div class="tools-row">
         <select v-model="action" aria-label="工程工具">
@@ -603,17 +696,27 @@ async function inspect() {
           <option value="plan_solution">方案起步</option>
           <!-- end -->
           <option value="water">供水站联调步骤</option>
-          <option v-if="context.kind !== 'general'" value="find_objects">查找对象</option>
+          <!-- modified by jinlong.feng at 2026-12-12 智能客户端全链路核对 -->
+          <option v-if="context.kind !== 'general' && !isSmartClient" value="find_objects">查找对象</option>
+          <!-- end -->
           <!-- modified by jinlong.feng at 2026-11-21 KF客户端采集点核对 -->
           <option v-if="clientPointsAvailable" value="clientPoints">查采集点与变量映射</option>
-          <option v-if="canTrace" value="forward">追踪上游</option>
+          <!-- modified by jinlong.feng at 2026-12-12 智能客户端全链路核对 -->
+          <!-- modified by jinlong.feng at 2026-12-12 开发助手上线准备 -->
+          <option v-if="canTrace" value="forward">{{ isSmartClient ? '追踪页面绑定' : '追踪上游' }}</option>
+          <option v-if="isSmartClient" value="variables">全工程变量与引用位置</option>
+          <option v-if="isSmartClient" value="unreferenced">静态未发现引用的变量</option>
+          <!-- end -->
+          <!-- end -->
           <!-- end -->
           <!-- modified by jinlong.feng at 2026-11-20 KF助手现场证据补验 -->
           <option v-if="canReverse" value="reverse">反查本方案</option>
           <!-- end -->
           <!-- modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对 -->
           <option v-if="context.kind !== 'general'" value="read_runtime">
-            {{ context.kind === 'page' ? '核对发布与运行画面' : '部署与进程' }}
+            <!-- modified by jinlong.feng at 2026-12-12 智能客户端全链路核对 -->
+            {{ isSmartClient ? '核对发布、实装版本与运行数据' : context.kind === 'page' ? '核对发布与运行画面' : '部署与进程' }}
+            <!-- end -->
           </option>
           <!-- end -->
           <!-- modified by jinlong.feng at 2026-11-21 KF采样与报警事件联查 -->
@@ -633,12 +736,14 @@ async function inspect() {
           <!-- end -->
           <option v-if="chatId" value="inspect_calc_results">计算脚本回读</option>
           <!-- end -->
+          <!-- modified by jinlong.feng at 2026-12-12 开发助手上线准备 -->
           <option
-            v-if="context.kind === 'alarm' || (context.kind === 'page' && context.control)"
+            v-if="isSmartClient || context.kind === 'alarm' || (context.kind === 'page' && context.control)"
             value="inspect_alarm_rule"
           >
             报警规则回读
           </option>
+          <!-- end -->
           <!-- end -->
           <option v-if="context.kind === 'page' && context.control" value="inspect_control_binding">
             二维控件绑定
@@ -675,6 +780,20 @@ async function inspect() {
           <option v-if="context.kind === 'request'" value="report_example">报表数据集脚本示例</option>
           <!-- end -->
         </select>
+        <!-- modified by jinlong.feng at 2026-12-12 智能客户端全链路核对 -->
+        <!-- modified by jinlong.feng at 2026-12-12 开发助手上线准备 -->
+        <template v-if="pagedSmartTool">
+          <input v-model="smartTerm" aria-label="查询变量或点" maxlength="160" @keydown.enter.prevent="inspect"
+            :placeholder="['variables','unreferenced'].includes(action) ? '完整变量名（可选）' : '变量名或点名（可选）'" />
+          <label>第 <input v-model.number="smartPage" aria-label="查询页码" type="number" min="1" max="100000"
+            style="width: 5em" @keydown.enter.prevent="inspect" /> 页</label>
+        </template>
+        <template v-if="isSmartClient && action === 'read_runtime'">
+        <!-- end -->
+          <input v-model="targetApp" aria-label="目标 App" placeholder="App 名称或标识（可选）" maxlength="180" @keydown.enter.prevent="inspect" />
+          <input v-if="targetApp.trim()" v-model="targetNode" aria-label="目标节点" placeholder="节点名（同名时填写）" maxlength="180" @keydown.enter.prevent="inspect" />
+        </template>
+        <!-- end -->
         <select
           v-if="action === 'monitor_point' && instances.length"
           v-model="instanceId"
@@ -856,6 +975,16 @@ async function inspect() {
       <!-- end -->
       <fieldset v-if="action === 'plan_solution'" class="solution-options">
         <legend>方案起步条件</legend>
+        <!-- modified by jinlong.feng at 2026-12-12 智能客户端全链路核对 -->
+        <label>
+          前端
+          <select v-model="solutionFrontend">
+            <option value="">沿用当前工程或新方案默认</option>
+            <option value="smart-client">智能客户端</option>
+            <option value="client">原生客户端</option>
+          </select>
+        </label>
+        <!-- end -->
         <label
           >输入来源
           <select v-model="solutionInput">
@@ -985,6 +1114,34 @@ ul {
 .tools-body { position: absolute; z-index: 2; bottom: calc(100% + 5px); left: 0; right: 0; max-height: min(48cqh, 360px); overflow: auto; overscroll-behavior: contain; padding: 12px; border: 1px solid #ccd8ef; border-radius: 9px; background: white; box-shadow: 0 5px 22px #20396522; }
 .tools-row { flex-wrap: wrap; }
 .tools-row select { max-width: 100%; }
+/* end */
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原 */
+.context-tools > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 31px;
+  padding-inline: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  border-radius: 7px;
+  background: #f2f4f8;
+  list-style: none;
+}
+.context-tools > summary::-webkit-details-marker { display: none; }
+.context-tools summary svg { width: 14px; height: 14px; }
+.context-tools summary svg:last-child { width: 11px; }
+.context-tools[open] summary svg:last-child { transform: rotate(180deg); }
+@container composer (max-width: 340px) {
+  .context-tools > summary { padding-inline: 5px; }
+  .context-tools summary svg:first-child { display: none; }
+}
+/* end */
+/* modified by jinlong.feng at 2026-12-12 智能客户端与开发助手视觉精修 */
+@container composer (min-width: 460px) {
+  .context-tools > summary { font-size: 14px; }
+  .context-tools > summary svg:first-child { width: 16px; height: 16px; }
+}
 /* end */
 </style>
 <!-- end -->

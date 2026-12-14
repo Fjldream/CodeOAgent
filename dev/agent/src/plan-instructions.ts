@@ -1,5 +1,7 @@
 // modified by jinlong.feng at 2026-11-25 方案操作一次交付
-import { solutionRoute, stages, type StartQuery } from './solution-start.ts';
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+import { solutionRoute, solutionStage, type StartQuery } from './solution-start.ts';
+// end
 
 export type GuideEvidence = {
   links: { alarm: string; source: string; alias: string; upstreamChecked: boolean }[];
@@ -44,9 +46,13 @@ export function planInstructions(query: StartQuery, evidence: GuideEvidence, poi
         : [['point','实时点'],['static','静态内容']];
       for (const [input,label] of branches) {
         const branch = solutionRoute({...query,input}).route;
-        if (branch.length) steps.push('采用'+label+'时，'+branch.map(key=>stages[key][2]).join(' '));
+        // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+        if (branch.length) steps.push('采用'+label+'时，'+branch.map(key=>solutionStage(key, query)[2]).join(' '));
+        // end
       }
-      if (steps.length) steps.push(stages.release[3]);
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (steps.length) steps.push(solutionStage('release', query)[3]);
+      // end
     }
     return steps;
   }
@@ -93,7 +99,9 @@ export function planInstructions(query: StartQuery, evidence: GuideEvidence, poi
         continue;
       }
     }
-    const [,label,action,check] = stages[stage];
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    const [,label,action,check] = solutionStage(stage, query);
+    // end
     steps.push('**'+label+'**　'+action+' '+check);
   }
   return steps;

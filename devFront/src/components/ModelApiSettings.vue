@@ -101,7 +101,20 @@ function addToList() {
     error.value = '启用前请测试所有模型，或先停用此连接。';
     return;
   }
+  // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
+  for (const model of c.models) {
+    const value = model.maxOutputTokens;
+    if (value == null || value === '') {
+      model.maxOutputTokens = null;
+    } else if (/^[1-9][0-9]*$/.test(String(value)) && Number.isSafeInteger(Number(value))) {
+      model.maxOutputTokens = Number(value);
+    } else {
+      error.value = '单次输出上限须为正整数，也可以留空。';
+      return;
+    }
+  }
   const i = data.value.connections.findIndex((v) => v.id === c.id);
+  // end
   if (i < 0) data.value.connections.push(c);
   else data.value.connections.splice(i, 1, c);
   if (!data.value.defaultId && allModels.value.length) data.value.defaultId = allModels.value[0].id;
@@ -244,6 +257,12 @@ defineExpose({ save, editing: computed(() => !!draft.value), busy });
             ><el-input v-model="m.modelId" placeholder="供应商提供的模型 ID" @input="invalidate(m)"
           /></el-form-item>
         </div>
+        <!-- modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限 -->
+        <el-form-item label="单次输出上限（tokens）">
+          <el-input :model-value="m.maxOutputTokens" inputmode="numeric" clearable
+            placeholder="留空沿用 OpenCode 默认值" @update:model-value="value => m.maxOutputTokens = /^\d+$/.test(value) ? Number(value) : value || null" />
+        </el-form-item>
+        <!-- end -->
         <div class="capabilities">
           <el-checkbox v-model="m.image" @change="invalidate(m)">图片输入</el-checkbox>
           <el-select

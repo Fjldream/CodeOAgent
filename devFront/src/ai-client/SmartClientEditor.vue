@@ -70,7 +70,14 @@ async function loaded(event) {
         catch (cause) { report(cause); throw cause; }
         await nextTick();
       },
+      // modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+      async pasteImages(images, folder, allocateNames = true) {
+        if (!current() || !props.visible || !props.allowImport || props.readOnly) throw Error('当前工程无法导入图片。');
+        await props.manager.importAssets(images,folder,false,allocateNames);
+        await nextTick();
+      },
       save,
+      // end
     });
     if (!current()) return;
     workbench.value = api;

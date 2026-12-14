@@ -60,6 +60,9 @@ const libraryModules = {
 import { instrumentElements } from './element-locations.js';
 // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
 import previewSelection from './preview-selection.js?raw';
+// modified by jinlong.feng at 2026-12-13 本轮改稿审阅与对话阅读优化
+import comparisonScroll from './comparison-scroll.js?raw';
+// end
 // end
 
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
@@ -185,7 +188,15 @@ function linkImports(code, filename, files, modules, original) {
   return code;
 }
 
-export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot, verifyMount = false) {
+// modified by jinlong.feng at 2026-12-11 智能客户端预览与版本工作台
+// modified by jinlong.feng at 2026-12-12 智能客户端多步交互验收
+// modified by jinlong.feng at 2026-12-13 本轮改稿审阅与对话阅读优化
+// modified by jinlong.feng at 2026-12-14 智能客户端岗位操作验收
+export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot, verifyMount = false, observePage, comparison, dutyReview = false) {
+// end
+// end
+// end
+// end
   const modules = { vue: runtime, 'kf/bindings.json': 'export default ' + JSON.stringify(bindings) }, styles = [], issues = [];
   // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
@@ -223,9 +234,24 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
       // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
       const componentSource = bindings.schema === 2 && file.endsWith('.vue') ? instrumentElements(file,source) : source;
       const unit = file.endsWith('.vue') ? compileComponent(file, componentSource, String(styles.length) + '-' + Object.keys(modules).length, available) : { code:source, styles:[] };
+      // modified by jinlong.feng at 2026-12-12 智能客户端多步交互验收
+      // Observe the real props on the receiving Vue instance only inside the disposable mock.
+      // The event stays inside the sandbox. Neither the host nor the model receives its payload.
+      if (verifyMount && !liveSnapshot && file===observePage && file.endsWith('.vue')) {
+        unit.code += `
+          component.mixins = [...(component.mixins || []), {
+            mounted() { this.$el.dispatchEvent(new CustomEvent('kf-review-params',
+              {detail:this.$props.filters ?? this.$attrs.filters})); },
+            updated() { this.$el.dispatchEvent(new CustomEvent('kf-review-params',
+              {detail:this.$props.filters ?? this.$attrs.filters})); }
+          }];`;
+      }
+      // end
       // end
       // modified by jinlong.feng at 2026-12-02 智能客户端默认组件库
-      if (!liveSnapshot && unit.sourceLines) lineMaps[file] = unit.sourceLines;
+      // modified by jinlong.feng at 2026-12-11 智能客户端改稿同轮自修复
+      if ((!liveSnapshot || verifyMount) && unit.sourceLines) lineMaps[file] = unit.sourceLines;
+      // end
       modules['kf/' + file] = linkImports(unit.code, file, available, modules, source);
       // end
       styles.push(...unit.styles);
@@ -249,9 +275,34 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
     // end
     events: [],
   };
+  // modified by jinlong.feng at 2026-12-13 本轮改稿审阅与对话阅读优化
+  // Share samples by alias across both views, even when this edit reordered the bindings.
+  if (comparison && !liveSnapshot) {
+    snapshot.point.sourceTime = comparison.time;
+    snapshot.releaseId = 'comparison';
+    for (const [alias, variable] of Object.entries(snapshot.variables)) {
+      if (!comparison.samples.has(alias)) comparison.samples.set(alias, 42 + comparison.samples.size);
+      variable.value = comparison.samples.get(alias);
+      variable.sourceTime = comparison.time;
+    }
+  }
+  // end
+  // modified by jinlong.feng at 2026-12-14 智能客户端岗位操作验收
+  // Only substitute commands in a disposable fixture. Regular previews keep the original SDK.
+  if (dutyReview) {
+    if (verifyMount!==true || liveSnapshot || comparison || snapshot.mode!=='fixture')
+      throw Error('岗位操作核对需要隔离模拟预览。');
+    modules['kf-preview/fixture-sdk'] = variableSdk;
+    modules['@kf/client'] = "export * from 'kf-preview/fixture-sdk';\n" +
+      "export const {getSetpointPermission,writePoint,getAlarmPermission,ackAlarmCondition,acknowledgePointAlarm}=window.__KF_DUTY_API__;";
+  }
+  // end
   const payload = JSON.stringify({ modules, styles, buildId, snapshot, lineMaps }).replaceAll('<', '\\u003c');
   const boot = `const { modules, styles, buildId, snapshot, lineMaps } = ${payload};
     window.__KF_STUDIO_PREVIEW__ = { snapshot };
+    // modified by jinlong.feng at 2026-12-14 智能客户端岗位操作验收
+    ${dutyReview ? 'window.__KF_DUTY_API__=window.__KF_INIT_DUTY__(snapshot);' : ''}
+    // end
     if (snapshot.mode === 'kf') window.addEventListener('message', event => {
       const next = event.data;
       if (event.source === parent && next?.channel === 'kf-live-snapshot' && next.buildId === buildId &&
@@ -310,7 +361,9 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
           const line = Number.parseInt(frame.slice(frame.indexOf(url)+url.length+1),10);
           const file = name.slice(3);
           const original = lineMaps[file]?.[line-1] || (file.endsWith('.js') ? line : 0);
-          if (original) return {file,line:original,message};
+          // modified by jinlong.feng at 2026-12-11 智能客户端改稿同轮自修复
+          return {file,line:original || undefined,message};
+          // end
         }
       }
       return {message};
@@ -330,6 +383,20 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
       const data = event.data;
       // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
       if (event.source !== parent || data?.channel !== 'kf-preview-inspect') return;
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      if (data.action === 'assistant-visible-files' && event.ports[0]) {
+        const files = new Set();
+        const root = document.getElementById('app');
+        for (const element of root.querySelectorAll('[data-kf-studio-root][data-kf-studio-file]')) {
+          if (element.getClientRects().length && getComputedStyle(element).visibility === 'visible')
+            files.add(element.dataset.kfStudioFile);
+          if (files.size >= 100) break;
+        }
+        event.ports[0].postMessage([...files]);
+        event.ports[0].close();
+        return;
+      }
+      // end
 // modified by jinlong.feng at 2026-12-11 三维部件变量与跟随标注
       if (data.action === 'apply-scene-bindings' && Array.isArray(data.rows)) {
         for (const el of document.querySelectorAll('[data-kf-studio-id]')) {
@@ -380,25 +447,28 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
         return;
       }
       // end
-      if (data.action === 'pick') { pickEnabled = data.enabled == null ? null : data.enabled === true; return; }
-      if (data.action !== 'locate' || typeof data.file !== 'string') return;
-      const selector = '[data-kf-studio-file],[data-kf-file],[data-kf-edit-id]';
-      const candidates = [...document.querySelectorAll(selector)];
-      const fileOf = el => el?.dataset.kfStudioFile || el?.dataset.kfFile || (el?.hasAttribute('data-kf-edit-id') ? 'src/App.vue' : undefined);
-      const roots = candidates.filter(el => fileOf(el) === data.file &&
-        fileOf(el.parentElement?.closest(selector)) !== data.file && el.getClientRects().length);
-      const target = roots[data.index ?? 0];
-      if (!target || (roots.length > 1 && data.index == null)) {
-        notify('locations',{file:data.file,labels:roots.map(el => (el.dataset.kfLabel || el.getAttribute('aria-label') || el.innerText || el.tagName).trim().slice(0,32))});
+      // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+      if (data.action === 'pick') {
+        pickEnabled = data.enabled == null ? null : data.enabled === true;
+        if (pickEnabled === null) showSelectionFrame({});
         return;
       }
-      target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-      target.animate([{outline:'3px solid #3478f6',outlineOffset:'-3px'},{outline:'3px solid transparent',outlineOffset:'-3px'}],{duration:1000});
+      if (data.action === 'selection-frame') {
+        showSelectionFrame(data);
+        return;
+      }
+      // end
+      // modified by jinlong.feng at 2026-12-12 智能客户端对话改稿与预览联动
+      if (data.action === 'locate') locatePreviewChange(data);
+      // end
     });
 
 // end
     // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
     ${previewSelection}
+    // modified by jinlong.feng at 2026-12-13 本轮改稿审阅与对话阅读优化
+    ${comparison && !liveSnapshot ? comparisonScroll : ''}
+    // end
     // end
     document.addEventListener('click', e => {
       // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
@@ -424,6 +494,14 @@ export function buildPreviewDocument(files, buildId, bindings = {}, liveSnapshot
       // end
       if (element) notify('select', { file: element.dataset.kfFile || 'src/App.vue', label: element.dataset.kfLabel || element.dataset.kfEditId });
     }, true);
+    // modified by jinlong.feng at 2026-12-11 智能客户端改稿同轮自修复
+    if (${verifyMount}) {
+      window.addEventListener('error', event => {
+        if (event.error) notify('error', runtimeIssue(event.error));
+      });
+      window.addEventListener('unhandledrejection', event => notify('error', runtimeIssue(event.reason)));
+    }
+    // end
     import('kf/src/main.js').then(() => notify('ready')).catch(error => notify('error', runtimeIssue(error)));`;
 // modified by jinlong.feng at 2026-12-04 智能客户端节点直连与全屏运行
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景

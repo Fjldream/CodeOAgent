@@ -1,4 +1,3 @@
-<!-- modified by jinlong.feng at 2026-12-01 KF AI客户端一期 -->
 <script setup>
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { readClientSnapshot } from './client-data.js';
@@ -46,9 +45,7 @@ function stop() {
   session = '';
 }
 
-// modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
 if (window.__KF_STUDIO_PREVIEW__) read();
-// end
 onBeforeUnmount(stop);
 </script>
 
@@ -112,4 +109,3 @@ label, input, button { display: inline-block; margin: 4px 8px 4px 0; font: inher
 table { width: 100%; border-collapse: collapse; margin-top: 12px; text-align: left; }
 th, td { padding: 7px; border-bottom: 1px solid #dde8ec; }
 </style>
-<!-- end -->

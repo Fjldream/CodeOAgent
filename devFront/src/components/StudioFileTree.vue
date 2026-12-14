@@ -5,7 +5,9 @@ import { computed, nextTick, ref } from 'vue';
 // end
 // modified by jinlong.feng at 2026-12-02 智能客户端文件未保存状态
 import { shallowRef, watch } from 'vue';
-import { directories, draftSnapshot, unsavedFiles } from '../ai-client/studio-draft-status.js';
+// modified by jinlong.feng at 2026-12-11 改稿同步最新草稿
+import { directories, draftSnapshot, mergeStudioDraft, unsavedFiles } from '../ai-client/studio-draft-status.js';
+// end
 // end
 import { ElMessage } from 'element-plus';
 
@@ -13,7 +15,9 @@ import { ElMessage } from 'element-plus';
 // modified by jinlong.feng at 2026-12-02 智能客户端手动开发
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
 import { isModel, readGlb, maxModelBytes, maxProjectModelBytes } from '../../../dev/ai-client/src/glb-model.mjs';
-import { assetType, assetPrefix, imageType, imagePrefix, maxImageBytes, maxProjectImageBytes, validSourcePath } from '../../../dev/ai-client/src/project-assets.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+import { assetType, assetPrefix, imageType, draftCapacityIssue, maxImageBytes, validSourcePath } from '../../../dev/ai-client/src/project-assets.mjs';
+// end
 // end
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
 const upload = ref();
@@ -29,7 +33,9 @@ async function importFiles(event) {
   try { await importAssets(chosen, directory.value || 'src/assets', modelsOnly.value); }
   catch (error) { ElMessage.error(error.message); }
 }
-async function importAssets(chosen, folder, onlyModels) {
+// modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+async function importAssets(chosen, folder, onlyModels, allocateImageNames = false) {
+// end
   if (!props.allowImport || importing || props.pending) throw Error('工程正在处理请求，请稍后重试。');
   importing = true;
   const projectId = props.projectId;
@@ -39,7 +45,18 @@ async function importAssets(chosen, folder, onlyModels) {
     for (const file of chosen) {
 // modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
 // modified by jinlong.feng at 2026-12-10 智能客户端三维模型管理
-      const path = folder + '/' + file.name.replace(/\.glb$/i,'.glb');
+      // modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+      let path = folder + '/' + file.name.replace(/\.glb$/i,'.glb');
+      if (allocateImageNames) {
+        const extension = imageType(file.name) ? file.name.split('.').at(-1).toLowerCase() :
+          { 'image/png':'png', 'image/jpeg':'jpg', 'image/webp':'webp', 'image/gif':'gif' }[file.type];
+        if (!extension) throw Error('请选择工程支持的图片。');
+        const stem = file.name.replace(/\.[^.]+$/u,'').normalize('NFC').replace(/[^\p{L}0-9_-]+/gu,'_').slice(0,64) || 'image';
+        const used = new Set([...Object.keys(props.files),...folders.value,...Object.keys(batch)].map(key=>key.normalize('NFC').toLowerCase()));
+        path = folder + '/' + stem + '.' + extension;
+        for (let suffix=2;used.has(path.toLowerCase());suffix++) path = folder + '/' + stem + '_' + suffix + '.' + extension;
+      }
+      // end
       if (onlyModels && !isModel(path)) throw Error('请选择 GLB 模型文件。');
 // end
 // end
@@ -77,9 +94,10 @@ async function importAssets(chosen, folder, onlyModels) {
     const modelBytes = Object.keys(all).filter(isModel).reduce((size, path) =>
       size + (all[path].length - assetPrefix(path).length) * 3 / 4 - (all[path].match(/=+$/)?.[0].length || 0), 0);
     if (modelBytes > maxProjectModelBytes) throw Error('工程 GLB 模型总量超过 16 MiB。');
-    if (Object.keys(all).length > 48 || Object.keys(all).filter(imageType).reduce((total,key) =>
-// end
-      total + Math.floor((all[key].length - imagePrefix(key).length) * 3 / 4) - (all[key].match(/=+$/)?.[0].length || 0),0) > maxProjectImageBytes) throw Error('工程上限为 48 个文件、6 MiB 图片。');
+    // modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+    const problem = draftCapacityIssue(all);
+    if (problem) throw Error(problem);
+    // end
     emit('import',batch);
     return Object.keys(batch);
   }
@@ -119,10 +137,23 @@ watch([isDirty,() => props.draftDirty], ([dirty,reported]) => {
 }, {flush:'post'});
 // end
 const structuralDraft = ref(false);
+// modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+const draftState = computed(()=>({base:savedDraft.value, current:snapshot(), revision:props.revision}));
+function restoreFolders(next) {
+  if (props.canOrganize) {
+    folders.value = next.split('\n').filter(Boolean);
+    structuralDraft.value = true;
+  }
+}
+// end
 async function saveDraft(originalSave) {
   // modified by jinlong.feng at 2026-12-02 智能客户端文件未保存状态
   if (props.pending) return;
+  // modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+  const problem = draftCapacityIssue(props.files);
+  if (problem) { ElMessage.warning(problem); return; }
   submittedDraft = snapshot();
+  // end
   // end
   if (!structuralDraft.value) return originalSave();
   await props.perform(async () => {
@@ -131,7 +162,9 @@ async function saveDraft(originalSave) {
     const saved = await props.api('/source-tree','PUT',data);
     if (!saved.revision || saved.projectId !== props.projectId) throw Error('草稿保存回执与工程不匹配。');
     structuralDraft.value = false;
-    emit('saved',saved.revision);
+    // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+    emit('saved',saved.revision,saved.bindings);
+    // end
     // end
   });
 }
@@ -143,6 +176,10 @@ async function mutate(action, path, name, content) {
     if (!props.canCreate || !validSourcePath(path) || assetType(path) || Object.keys(props.files).length >= 48 ||
 // end
         new TextEncoder().encode(content).length > 128000) throw Error('不能在此处创建该文件。');
+    // modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+    const problem = draftCapacityIssue({...props.files,[path]:content});
+    if (problem) throw Error(problem);
+    // end
     const normalized = path.normalize('NFC').toLowerCase();
     const entries = [...Object.keys(props.files), ...directories(props.files, folders.value)];
     if (entries.some(entry => entry.normalize('NFC').toLowerCase() === normalized)) throw Error('工程中已有同名路径。');
@@ -179,7 +216,29 @@ function acceptSavedVariables(variables) {
 function acceptSavedBindings(bindings) {
   submittedDraft = {...savedDraft.value, bindings: JSON.stringify(bindings)};
 }
-defineExpose({saveDraft, unsavedPaths, folders, mutate, pickAssets, importAssets, acceptSavedVariables, acceptSavedBindings});
+// modified by jinlong.feng at 2026-12-11 改稿同步最新草稿
+function synchronizeDraft(latest) {
+  const base = savedDraft.value;
+  const remote = draftSnapshot(latest.files, latest.bindings, latest.folders);
+  if (structuralDraft.value && remote.folders !== base.folders)
+    throw Error('本地和已保存草稿的目录结构都有修改，请先保留本地改动，再重新打开工程核对。');
+  const merged = mergeStudioDraft(base,props.files,props.bindings,latest);
+  if (!structuralDraft.value) folders.value = latest.folders || [];
+  submittedDraft = remote;
+  return merged;
+}
+// modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+// modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+function acceptSubmittedBindings(confirmed) {
+  if (!submittedDraft) return;
+  const current = submittedDraft.bindings === JSON.stringify(props.bindings);
+  submittedDraft = {...submittedDraft,bindings:JSON.stringify(confirmed)};
+  return current;
+}
+defineExpose({acceptSubmittedBindings, draftState, restoreFolders, synchronizeDraft,saveDraft, unsavedPaths, folders, mutate, pickAssets, importAssets, acceptSavedVariables, acceptSavedBindings});
+// end
+// end
+// end
 // end
 // end
 // end

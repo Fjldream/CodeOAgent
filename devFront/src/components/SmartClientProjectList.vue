@@ -6,7 +6,9 @@ import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { getFormatDate } from '@/utils/dayjsUtil.js';
 import { getUserListServer } from '@/api/allRequest/userManagerApi.js';
+// modified by jinlong.feng at 2026-12-11 智能客户端工程列表恢复统一版
 import CustomIcon from './CustomIcon/CustomIcon.vue';
+// end
 // end
 import { ElMessage } from 'element-plus';
 // modified by jinlong.feng at 2026-12-03 智能客户端发布部署交互统一
@@ -19,7 +21,9 @@ import { useClientProjectConfirmation } from '@/composables/useClientProjectConf
 // modified by jinlong.feng at 2026-12-04 客户端工程列表操作统一
 import ClientProjectActions from '@/components/ClientProjectActions.vue';
 import ClientProjectInfoDialog from '@/components/ClientProjectInfoDialog.vue';
+// modified by jinlong.feng at 2026-12-11 智能客户端工程列表恢复统一版
 import { canDeleteProject, projectListActions } from '@/components/project-list-policy.js';
+// end
 // end
 import CustomOverview from './CustomOverview/CustomOverview.vue';
 import CustomStyleTable from './CustomStyleTable/CustomStyleTable.vue';
@@ -78,7 +82,9 @@ async function changePublication(action) {
     // modified by jinlong.feng at 2026-12-04 智能客户端更新自动重新部署
     let updateMessage;
     // end
-    if (action === 'publish' && project.lifecycle === 'native') {
+    // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+    if (action === 'publish' && (project.publishToCenter || project.lifecycle === 'native')) {
+    // end
       await publishClientProject(login.accessToken, project.projectId, project.revision, lifecycle.signal);
     } else {
       const receipt = await props.request(aiClientProjectPath(project.projectId) + '/' + action, {
@@ -212,13 +218,14 @@ async function deleteProjects(rows) {
 }
 const features = ['AI 对话开发', 'Vue 源码编辑', '运行预览'];
 const preferenceKey = 'kf.smartClient.projectGuide.collapsed';
+// modified by jinlong.feng at 2026-12-11 智能客户端工程列表恢复统一版
 const collapsed = ref(false);
 try {
   collapsed.value = localStorage.getItem(preferenceKey) === 'true';
 } catch {
   // Storage can be unavailable in an embedded browser.
 }
-
+// end
 const steps = [
   { label: '创建工程', iconName: 'describe1', detail: '点击「新建工程」，输入名称，在当前工程组中创建空工程。' },
   { label: '描述页面需求', iconName: 'describe2', detail: '在「AI 开发」中描述页面要展示的内容。需要精确调整时，可切换到「代码编辑」修改 Vue 源码。' },
@@ -264,24 +271,39 @@ function accountName(id) {
   return accountNames.value.get(String(id)) ||
     (String(id) === String(login.loginInfo.userId) && login.userInfo.userName) || String(id);
 }
+// modified by jinlong.feng at 2026-12-11 智能客户端工程列表恢复统一版
 const personColumns = [
   { label: 'modifyInfo', time: 'modifiedTime', user: 'modifiedBy' },
   { label: 'createInfo', time: 'createTime', user: 'ownerId' },
 ];
-const sort = ref({});
+// modified by jinlong.feng at 2026-12-12 智能客户端按创建时间排序
+const defaultSort = { prop: 'createTime', order: 'descending' };
+const sort = ref(defaultSort);
+function timestamp(value) {
+  if (value == null || value === '') return null;
+  const numericTime = Number(value);
+  const time = Number.isFinite(numericTime) ? numericTime : Date.parse(value);
+  return Number.isFinite(time) ? time : null;
+}
 const sortedRows = computed(() => {
   const { prop, order } = sort.value;
-  if (!order || !personColumns.some(column => column.time === prop)) return props.rows;
   return [...props.rows].sort((left, right) => {
-    const a = left[prop], b = right[prop];
+    const a = timestamp(left[prop]);
+    const b = timestamp(right[prop]);
     if (a == null || b == null) return Number(a == null) - Number(b == null);
     return order === 'ascending' ? a - b : b - a;
   });
 });
 function changeSort(value) {
+  if (!value.order) {
+    table.value?.setSort(defaultSort.prop, defaultSort.order);
+    return;
+  }
   sort.value = value;
   table.value?.handleCurrentPage(1);
 }
+// end
+// end
 function editProject(row) {
   if (!row?.canEditInfo || disabled.value) return;
   editing.value = {...row, description: row.description || ''};
@@ -310,10 +332,13 @@ function openProject(row) {
     <!-- end -->
     <el-alert v-if="error" :title="error" type="warning" :closable="false" show-icon />
     <!-- modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一 -->
+    <!-- modified by jinlong.feng at 2026-12-12 智能客户端按创建时间排序 -->
     <CustomStyleTable ref="table" class="layout-card table-custom project-list-table" row-key="projectId"
-      :table-data="sortedRows" :loading="pending" :max-height="tableHeight" :empty-text="emptyText"
+      :table-data="sortedRows" :loading="pending" :max-height="tableHeight" :empty-text="emptyText" :default-sort="defaultSort"
       @sort-change="changeSort" @selectionChange="selected = $event" @tableRowDBClick="openProject">
+      <!-- end -->
       <el-table-column align="center" type="selection" width="55" />
+      <!-- modified by jinlong.feng at 2026-12-11 智能客户端工程列表恢复统一版 -->
       <el-table-column prop="name" :label="t('projectName')" min-width="170" show-overflow-tooltip>
         <template #default="{ row }">
           <el-link class="project-name-link" type="primary" @click.stop="openProject(row)">{{ row.name }}</el-link>
@@ -367,6 +392,7 @@ function openProject(row) {
           </div>
         </template>
       </el-table-column>
+      <!-- end -->
     </CustomStyleTable>
     <!-- end -->
     <!-- modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入 -->
@@ -394,9 +420,11 @@ function openProject(row) {
   vertical-align: middle;
   white-space: nowrap;
 }
+/* modified by jinlong.feng at 2026-12-11 智能客户端工程列表恢复统一版 */
 .project-person { display: flex; align-items: center; gap: 12px; }
 .project-person :deep(.project-avatar) { width: 2em; height: 2em; flex: none; }
 .project-person-text { display: grid; min-width: 0; }
 .project-person-text span { overflow: hidden; text-overflow: ellipsis; }
+/* end */
 /* end */
 </style>

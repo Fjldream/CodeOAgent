@@ -90,7 +90,11 @@ test('网关及时返回模型增量，停止或断开后结束原请求并接�
     const id = (action==='stop'?'1':'2').repeat(32);
     const abort = new AbortController();
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
-    const response = await post({editId:id,message:'start',activityEvents:action==='stop'},{stream:true,signal:abort.signal});
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    const workspace = action === 'stop' ? {taskId:'a'.repeat(32),retainCompleted:true} : undefined;
+    const response = await post({editId:id,message:'start',workspace,activityEvents:action==='stop'},{stream:true,signal:abort.signal});
+    assert.equal(response.headers.get('x-kf-edit-task'),workspace?.taskId ?? null);
+    // end
     // end
     assert.equal(response.headers.get('x-accel-buffering'),'no');
     const reader = response.body.getReader();
@@ -118,6 +122,35 @@ test('网关及时返回模型增量，停止或断开后结束原请求并接�
     }
     await waiting.get(id).promise;
     assert.deepEqual(await (await post({message:'follow'})).json(),{message:'下一轮'});
+  }
+});
+// end
+
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('长任务仅向协商过的客户端在流首确认登记编号', async t => {
+  const base = await gatewayFixture(t, async (req,res) => {
+    try {
+      const input = await body(req);
+      await serveEdit(req,res,input,['test'],json,async () => ({message:'完成'}));
+    } catch (error) {
+      json(res,{message:error.message},error.status || 500);
+    }
+  });
+  const taskId = 'b'.repeat(32);
+  const workspace = {taskId,retainCompleted:true};
+  for (const [input,status,accepted] of [
+    [{workspace,taskLinkEvents:true},200,true],
+    [{workspace},200,false],
+    [{taskLinkEvents:true},200,false],
+    [{workspace:{...workspace,taskId:'invalid'},taskLinkEvents:true},400,false],
+  ]) {
+    const response = await fetch(base+'/projects/test/chat',{method:'POST',
+      headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(input)});
+    assert.equal(response.status,status);
+    const events = (await response.text()).trim().split('\n').filter(Boolean).map(JSON.parse);
+    const receipt = {type:'task-link',taskId};
+    assert.deepEqual(events.filter(event => event.type === 'task-link'),accepted ? [receipt] : []);
+    if (accepted) assert.deepEqual(events[0],receipt);
   }
 });
 // end

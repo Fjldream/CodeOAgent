@@ -1,5 +1,8 @@
 // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
 // Read only displayable string fields. An unfinished document is never an edit receipt.
+// modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+import {taskPauseError} from './studio-task-meter.js';
+// end
 export function editPreview(raw, file) {
   const blocks = [];
   let message = '';
@@ -50,26 +53,43 @@ export async function requestStreamedEdit(url, token, data, signal, onDelta) {
     cancellation = fetch(url,{method:'POST',credentials:'same-origin',cache:'no-store',
       headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
       body:JSON.stringify({stopEdit:editId}),signal:AbortSignal.timeout(8000)})
-      .then(response => response.body?.cancel()).catch(() => {});
+// modified by jinlong.feng at 2026-12-11 智能客户端执行中补充
+      .then(async response => {
+        if (signal.reason?.name !== 'EditSuperseded') { await response.body?.cancel(); return true; }
+        return response.ok && (await response.json()).stopped === true;
+      }).catch(() => false);
+// end
   }
   signal?.addEventListener('abort',stop,{once:true});
   try {
     return await readEditStream(url,token,{...data,editId},signal,onDelta);
   } finally {
     signal?.removeEventListener('abort',stop);
-    await cancellation;
+// modified by jinlong.feng at 2026-12-11 智能客户端执行中补充
+    const stopped = await cancellation;
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    // The durable task serializes replacements even when the stop receipt is lost.
+    if (stopped === false && signal.reason?.name === 'EditSuperseded' && !data.workspace?.taskId)
+    // end
+      throw Object.assign(Error('未能确认旧请求已停止，本次补充尚未执行。'),{name:'CancellationUnconfirmed'});
+// end
     signal?.throwIfAborted();
   }
 }
 
 async function readEditStream(url, token, data, signal, onDelta) {
   // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+  const taskId = data.workspace?.taskId;
+  // end
   const response = await fetch(url, {method:'POST', credentials:'same-origin', cache:'no-store', signal,
     headers:{Authorization:'Bearer ' + token, 'Content-Type':'application/json', Accept:'application/x-ndjson'},
     // modified by jinlong.feng at 2026-12-03 智能客户端逐轮回复状态
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
-    body:JSON.stringify({...data, activityEvents:true, planEvents:true, planPreviewEvents:true})});
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    body:JSON.stringify({...data, activityEvents:true, planEvents:true, planPreviewEvents:true, ...(taskId && {taskLinkEvents:true})})});
+    // end
     // end
     // end
     // end
@@ -77,15 +97,22 @@ async function readEditStream(url, token, data, signal, onDelta) {
     const result = await response.json().catch(() => null);
     if (!response.ok || !result || (result.errorCode !== undefined && result.errorCode !== 0)) {
       // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-      throw Object.assign(Error(result?.message || result?.error || '改稿请求失败（HTTP ' + response.status + '）。'),
-        {disconnected:[502,503,504].includes(response.status)});
+      // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+      const error = Error(result?.message || result?.error || '改稿请求失败（HTTP ' + response.status + '）。');
+      error.disconnected = [502,503,504].includes(response.status);
+      throw taskPauseError(error,result,response.status);
+      // end
       // end
     }
     return result.errorCode === 0 ? result.data : result;
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
-  if (data.workspace?.taskId) onDelta?.({activity:'task-link',supported:response.headers.get('X-KF-Edit-Task') === data.workspace.taskId});
+  // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+  const headerTaskId = response.headers.get('X-KF-Edit-Task');
+  let awaitingTaskLink = Boolean(taskId && headerTaskId === null);
+  if (taskId && headerTaskId !== null) onDelta?.({activity:'task-link',supported:headerTaskId === taskId});
+  // end
   // end
 // modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
   let pending = '', raw = '', timer, result, previewFile = data.file;
@@ -100,6 +127,13 @@ async function readEditStream(url, token, data, signal, onDelta) {
   // end
   function receive(line) {
     const event = JSON.parse(line);
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    if (awaitingTaskLink) {
+      awaitingTaskLink = false;
+      onDelta?.({activity:'task-link',supported:event.type === 'task-link' && event.taskId === taskId});
+    }
+    if (taskId && event.type === 'task-link' && !result) return;
+    // end
     // modified by jinlong.feng at 2026-12-04 智能客户端长任务续跑
     if (event.type === 'activity' && event.state === 'files-completed') {
       if (Number.isInteger(event.count) && Number.isInteger(event.total) && event.count >= 0 && event.count <= event.total && event.total <= 48)
@@ -108,6 +142,13 @@ async function readEditStream(url, token, data, signal, onDelta) {
     }
     // end
     if (result) throw Error('改稿回执后收到额外数据。');
+    // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+    if (event.type==='activity' && event.state==='task-usage') {
+      if (event.usage?.id && event.usage.id===data.taskMeter?.id)
+        onDelta?.({activity:'task-usage',usage:event.usage});
+      return;
+    }
+    // end
     // modified by jinlong.feng at 2026-12-04 智能客户端改稿计划与状态反馈
     if (event.type === 'plan-preview') {
       if (typeof event.message === 'string' && event.message.length <= 4000)
@@ -128,6 +169,9 @@ async function readEditStream(url, token, data, signal, onDelta) {
     // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
     if (event.type === 'error') {
       const error = Error(event.message || '模型请求失败。');
+      // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+      taskPauseError(error,event,event.status);
+      // end
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿自动修正
       if (event.repairExhausted === true) error.name = 'RepairExhausted';
       if (event.status === 504) error.name = 'TimeoutError';
@@ -166,7 +210,12 @@ async function readEditStream(url, token, data, signal, onDelta) {
     }
     if (event.type === 'activity' && event.state === 'processing') {
 // end
-      onDelta?.({activity:'processing', ...(event.operation && {operation:event.operation})});
+// modified by jinlong.feng at 2026-12-11 智能客户端改稿过程步骤
+      onDelta?.({activity:'processing', ...(event.operation && {operation:event.operation}),
+        ...(event.operation === 'read' && ['directory','source','cached','search'].includes(event.readKind) && {
+          readKind:event.readKind, file:typeof event.file === 'string' ? event.file : undefined
+        })});
+// end
       return;
     }
     // end

@@ -3,7 +3,12 @@ import { parse } from 'acorn';
 // modified by jinlong.feng at 2026-11-22 KF二维控件绑定指导
 import type { Context } from './shared.ts';
 export function controlKind(row: Record<string, any>) {
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
   if (row.showUiExtendType === 'RichText' && row.uiModelType === 7) return 'text';
+  // The legacy Label uses KMUITextBox.setText. Do not classify editable or password fields as labels.
+  if (row.uiModelType === 6 && row.prototypeName === 'Label' &&
+      row.readOnly === true && row.type === '文本') return 'text';
+// end
   if (
     row.uiModelType === 35 &&
     (row.showUiExtendType === undefined || row.showUiExtendType === 'ElementUI_Button')

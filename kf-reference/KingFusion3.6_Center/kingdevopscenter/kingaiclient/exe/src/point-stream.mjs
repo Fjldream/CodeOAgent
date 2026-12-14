@@ -151,7 +151,9 @@ export async function servePointStream(res, read) {
   }
   function track(WebSocket,token,source,points,pressure = false) {
     if (stopped) return;
-    const key = JSON.stringify([source,points.map(p=>[p.alias,p.tag]),pressure]);
+    // modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+    const key = JSON.stringify([source,points.map(p=>[p.alias,p.tag]),pressure,token]);
+// end
     retained.add(key);
     if (!batches.has(key)) batches.set(key,pointBatch(WebSocket,token,source,points,pressure,notify));
     batches.get(key).connect();

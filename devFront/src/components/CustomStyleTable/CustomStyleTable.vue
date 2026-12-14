@@ -71,6 +71,9 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  // modified by jinlong.feng at 2026-12-12 智能客户端按创建时间排序
+  defaultSort: Object,
+  // end
 });
 
 const tableRef = useTemplateRef('tableRef');
@@ -283,11 +286,13 @@ defineExpose({
 <template>
   <div :style="cssVar" class="table-container">
     <!-- modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表 -->
+    <!-- modified by jinlong.feng at 2026-12-12 智能客户端按创建时间排序 -->
     <el-table
       ref="tableRef"
       v-loading="loading"
       :class="tableClass"
       :data="displayTableData"
+      :default-sort="defaultSort"
       :empty-text="emptyText"
       :span-method="handleSpanMethod"
       :element-loading-text="t('tableLoading')"
@@ -310,6 +315,7 @@ defineExpose({
       @selection-change="selectionChange"
       @select-all="selectAll"
     >
+      <!-- end -->
       <slot name="default"></slot>
     </el-table>
     <!-- end -->

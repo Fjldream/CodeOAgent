@@ -28,6 +28,9 @@ const projectTypes = {
   collection: 2,
   datasource: 3,
   alarm: 4,
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  'smart-client': 7,
+  // end
 } as const;
 // end
 import { HttpError, type Context, type Evidence } from './shared.ts';
@@ -38,6 +41,24 @@ import { supportedTool } from './query-tools.ts';
 
 // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
 import { screenTargets, matchBrowserSample, describeScreen } from './runtime-screen.ts';
+// end
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+import { smartClientRuntimeAccess } from './smart-client-runtime.ts';
+// end
+// modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
+const editQueryFailures: Partial<Record<number, string>> = {
+  400: '改稿查询参数无效。',
+  404: '未找到可访问的工程或参考图。',
+  409: '工程草稿已变化，请重新打开工程。',
+  422: '改稿查询未通过校验，请核对工程配置。',
+};
+
+function isEditQuery(path: string, query: Record<string, string>, post: boolean) {
+  const route = /^\/ai-client\/projects\/[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}(?:\/(reference-image|point-bindings))?$/.exec(path);
+  if (!route) return false;
+  if (post) return route[1] === 'point-bindings';
+  return route[1] === 'reference-image' || (!route[1] && query.view === 'source');
+}
 // end
 function pinnedAgent(fingerprint: string) {
   const pin = fingerprint.replaceAll(':', '').toLowerCase();
@@ -133,6 +154,11 @@ export class Center {
           });
           res.on('error', () => reject(new HttpError(502, 'KF 查询中断')));
           res.on('end', () => {
+            // modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
+            const editFailure = editQueryFailures[res.statusCode || 0];
+            if (editFailure && isEditQuery(path, query, Boolean(body)))
+              return reject(new HttpError(res.statusCode!, editFailure));
+            // end
             // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
             const modelRoute = path === '/ai-client/model-catalog' || path.startsWith('/ai-client/model-catalog/');
             if (modelRoute && res.statusCode === 404) return reject(new HttpError(404,'当前开发中心未安装模型配置接口。'));
@@ -192,6 +218,9 @@ export class Center {
   // modified by jinlong.feng at 2026-11-21 KF单节点运行画面核对
   async runtimeAccess(token: string, context: Context) {
     if (context.kind === 'general') return [];
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    if (context.kind === 'smart-client') return smartClientRuntimeAccess(this, token, context);
+    // end
     await this.require(token, context);
     return permittedInstances(
       await this.call(token, '/opscenter/api/v1/opsResourceData'),

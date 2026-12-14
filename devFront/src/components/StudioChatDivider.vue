@@ -20,7 +20,9 @@ let panes, observer, pointer, startX, startWidth, previous;
 
 function applyWidth() {
   // modified by jinlong.feng at 2026-12-03 智能客户端工作台视觉还原
-  defaultWidth.value = Math.min(520, Math.max(350, Math.round(panes.clientWidth * 0.27)));
+  // modified by jinlong.feng at 2026-12-12 智能客户端与开发助手工作台设计还原
+  defaultWidth.value = Math.min(520, Math.max(350, Math.round(panes.clientWidth * 0.31)));
+  // end
   // end
   maximum.value = Math.max(minimum, panes.clientWidth - handle.value.offsetWidth - 320);
   panes.style.setProperty('--studio-chat-width', width.value + 'px');

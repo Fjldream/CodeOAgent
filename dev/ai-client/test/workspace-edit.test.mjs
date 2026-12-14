@@ -43,12 +43,17 @@ test('计划修正仍须保护已有文件，三次未通过交付逐次原因�
   }),error => {
     assert.equal(error.repairExhausted,true);
     assert.match(error.message,/尚未生成文件/);
-    assert.deepEqual(error.attempts.map(item => item.number),[1,2,3]);
+    // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+    assert.deepEqual(error.attempts.map(item => item.number),[1,2,3,4]);
     assert.match(error.attempts[0].reason,/Unknown\.vue/);
     assert.match(error.attempts[2].reason,/保留清单.*Status\.vue/);
+    assert.equal(error.attempts[3].reason,error.attempts[1].reason);
+    // end
     return true;
   });
-  assert.equal(count,3);
+  // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+  assert.equal(count,4);
+  // end
   const controller = new AbortController();
   let attempts = 0;
   await assert.rejects(generateWorkspaceEdit(async () => {
@@ -264,7 +269,9 @@ test('空工程从同一规划入口交付单文件或挂载后的多文件，�
   const request = {file:entry, source:empty.files[entry], paths:[entry], message:'值班台',
     workspace:{outline:[{file:entry,labels:[],uses:[],points:[]}], overrides:{}}};
   for (const complex of [false,true]) {
-    const tasks = [...(complex ? [task(card,'create')] : []),task(entry,'patch')];
+// modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+    const tasks = [...(complex ? [{...task(card,'create'),extraction:'interaction',instruction:'封装巡检选择与详情切换'}] : []),task(entry,'patch')];
+// end
     const stages = [];
     const response = await generateWorkspaceEdit(async step => {
       stages.push(step.stage);
@@ -352,16 +359,35 @@ test('改稿连续失败后切换策略，到达上限保留输入并返回可�
   const {repairDocument,ModelDocumentError}=await import('../src/chat.mjs');
   const attempts=[],updates=[];
   const source={file:card,message:'调整排版',source:'保留客户内容'};
+  // modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
   await assert.rejects(repairDocument(async req=>{
     attempts.push(req);
-    throw new ModelDocumentError('错误 '+attempts.length);
+    throw new ModelDocumentError('JSON 语法无效（字符位置 '+attempts.length+'）。');
   },source,(_,event)=>updates.push(event)),e=>e.repairExhausted && /三次/.test(e.message));
-  assert.deepEqual(updates.map(e=>[e.attempt,e.compact,e.reason]),[[2,false,'错误 1'],[3,true,'错误 2']]);
-  assert.match(attempts[1].message,/错误 1/);
-  assert.match(attempts[2].message,/错误 1；错误 2/);
+  assert.deepEqual(updates.map(e=>[e.attempt,e.compact]),[[2,false],[3,true]]);
+  assert.match(attempts[1].message,/字符位置 1/);
+  assert.match(attempts[2].message,/字符位置 2/);
+  // end
   assert.equal(attempts[2].compactRepair,true);
   assert.equal(source.message,'调整排版');
   assert(attempts.every(r=>r.source===source.source));
+});
+// end
+
+// modified by jinlong.feng at 2026-12-12 智能客户端长任务增量续改
+test('同一文件每次解决旧问题后，可继续修正新问题并正常交付', async () => {
+  const {repairDocument,ModelDocumentError} = await import('../src/chat.mjs');
+  const issues = ['缺少文件说明', '起始文字重复', '结束文字未找到', '改稿范围重叠'];
+  const versions = [];
+  const result = await repairDocument(async request => {
+    request.onValidate();
+    if (versions.length <= issues.length) throw new ModelDocumentError(issues[versions.length-1]);
+    return {source:'最终候选稿'};
+  }, {stage:'patch',file:card,message:'修改状态卡'}, (_, event) => {
+    if (event.activity === 'validate') versions.push(event.version);
+  });
+  assert.deepEqual(versions,[1,2,3,4,5]);
+  assert.equal(result.source,'最终候选稿');
 });
 // end
 

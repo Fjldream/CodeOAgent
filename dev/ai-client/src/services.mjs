@@ -7,16 +7,16 @@ import {pipeline} from 'node:stream/promises';
 import {Readable} from 'node:stream';
 import {pointStreamType,servePointStream} from './point-stream.mjs';
 // end
-import {withStudioDialogue} from './studio-dialogue.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
 import {modelRouting} from './model-provider.mjs';
-// end
-import {editCheckpoints} from './edit-checkpoints.mjs';
-// end
-import { generatePointEdit } from './point-edit.mjs';
+import {runProjectEdit} from './edit-engine.mjs';
 // end
 // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
 // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
 import { projectConversation } from './project-conversation.mjs';
+// modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+import { projectMemory } from './project-memory.mjs';
+// end
 import { referenceImages } from './reference-image.mjs';
 // end
 // end
@@ -35,6 +35,9 @@ import {runtimeFiles} from './runtime-files.mjs';
 // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
 // modified by jinlong.feng at 2026-12-04 智能客户端更新与撤销发布
 import { withdrawProject } from './project-store.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+import { draftHistory } from './project-store.mjs';
+// end
 // end
 import { ClientError, projectReleases, latestPublishedId, publish, publishedRelease, readJson, resourceKey, revisionKey } from './project-store.mjs';
 // end
@@ -91,8 +94,23 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
     // end
     const permitted = project => !center || actor.admin || project.ownerId === actor.userId;
     // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
+    // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
     const access = center?.projectAccess;
+    const usesCenterPublication = project => project.lifecycle === 'native' || Boolean(
+      center?.nativePublication && access?.adoptForPublication
+    );
+    // end
     // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
+    // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+    const canOperateStandalone = project => !usesCenterPublication(project) || Boolean(node.read(tenant, project.projectId)?.deployment);
+    const latestForStandalone = (project, releaseId) => {
+      if (!usesCenterPublication(project)) return latestPublishedId(store, tenant, project.projectId, releaseId);
+      const latest = center.nativePublication.list(store, tenant, project.projectId)[0];
+      if (!latest || (releaseId !== undefined && releaseId !== latest.releaseId))
+        throw new ClientError(409, '请先在开发中心发布工程，再选择最新版本。');
+      return latest.releaseId;
+    };
+    // end
     const canDevelop = project => access ? access.canEdit(project, actor) : !center || project.ownerId === actor.userId;
     // end
     const canManageProject = project => access ? access.canManage(project,actor) : permitted(project);
@@ -116,11 +134,15 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
       if (route.length === 4 && method === 'GET') {
         // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-        const apps = store.list(tenant, {includeDeleted: true}).filter(project => project.lifecycle !== 'native' && permitted(project)).map(project => {
+        // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+        const apps = store.list(tenant, {includeDeleted: true}).filter(project => permitted(project) && canOperateStandalone(project)).map(project => {
+        // end
 // end
           const {projectId, name} = project;
           // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
-          const releases = projectReleases(store, tenant, projectId).slice(0, 1);
+          // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+          const releases = (usesCenterPublication(project) ? center.nativePublication.list(store, tenant, projectId) : projectReleases(store, tenant, projectId)).slice(0, 1);
+          // end
           // end
           const deployment = node.read(tenant, projectId)?.deployment ?? null;
           if (project.deleted && !deployment) return null;
@@ -136,7 +158,9 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
         if (!permitted(state.project) || (state.deleted && !node.read(tenant, projectId))) throw new ClientError(404, '找不到有权限的工程。');
         // end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-        if (state.project.lifecycle === 'native') throw new ClientError(409, '请在运维中心的 App 列表操作该实例。');
+        // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+        if (!canOperateStandalone(state.project)) throw new ClientError(409, '请在运维中心的 App 列表操作该实例。');
+        // end
         const {releaseId, expected, expectedCommand} = await body(req);
 // end
         if (expectedCommand !== null) resourceKey(expectedCommand);
@@ -146,7 +170,9 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
         if (!['deploy', 'start', 'stop'].includes(action)) throw new ClientError(404, '运维操作不存在。');
         const result = await duringProjectWork(tenant, projectId, () => center.operations.send({
           tenant, projectId, action, nodeId, operatorId:actor.userId, expected, expectedCommand,
-          ...(action === 'deploy' && {releaseId:latestPublishedId(store, tenant, projectId, releaseId)}),
+          // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+          ...(action === 'deploy' && {releaseId:latestForStandalone(state.project, releaseId)}),
+          // end
         }));
         // end
         // end
@@ -167,14 +193,19 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
         // modified by jinlong.feng at 2026-12-04 智能客户端工程列表列信息统一
         // modified by jinlong.feng at 2026-12-04 智能客户端更新自动重新部署
         // The editor can still list its projects when Operations Center is unavailable.
-        const installedApps = center?.redeployment && rows.some(project => project.lifecycle === 'native' && canDevelop(project))
-          ? await center.redeployment.installed(actor).catch(() => []) : [];
+        // modified by jinlong.feng at 2026-12-11 智能客户端工程列表状态与运行入口
+        const inventory = rows.some(project=>project.lifecycle==='native' && canDevelop(project))
+          ? await center?.redeployment?.deployedProjects?.(actor).catch(()=>null) : null;
+        // end
         // end
         return json(res, rows.map(project => {
           const native = project.lifecycle === 'native';
           const header = native && access ? access.projectHeader(actor, project) : null;
-          const releases = native ? center.nativePublication.list(store, tenant, project.projectId)
+          // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+          const publishToCenter = usesCenterPublication(project);
+          const releases = publishToCenter ? center.nativePublication.list(store, tenant, project.projectId)
             : projectReleases(store, tenant, project.projectId);
+          // end
           const latest = releases[0];
           // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
           const hasProjectPermission = canDevelop(project);
@@ -182,10 +213,22 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
           // Draft revisions, runtime authorizations and file paths stay private.
           const {projectId, name, description, groupId, ownerId} = project;
           const summary = hasProjectPermission ? project : {projectId, name, description, groupId, ownerId};
+          // modified by jinlong.feng at 2026-12-11 智能客户端工程列表状态与运行入口
+          // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+          const deployed = hasProjectPermission ? node.read(tenant,projectId)?.deployment : null;
+          const instances = [...(inventory?.get(projectId) || [])];
+          if (deployed) instances.push({
+            appId:projectId,appName:name,online:true,status:deployed.status,releaseId:deployed.releaseId,
+            ...(deployed.status==='running' && {runtimeUrl:appUrl(projectId)})
+          });
+          // end
+          // end
           // end
           return {
             // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
-            ...summary,
+            // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+            ...summary, publishToCenter,
+            // end
             // end
             createTime: project.createTime ?? header?.createTime,
             modifiedBy: project.modifiedTime == null ? header?.modifiedBy : project.modifiedBy,
@@ -194,9 +237,10 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
             status: !latest ? 'unPublished' : latest.revision === project.revision ? (latest.status ?? 'published') : 'unUpdated',
             // modified by jinlong.feng at 2026-12-04 智能客户端共享与访问权限统一
             // modified by jinlong.feng at 2026-12-04 智能客户端更新自动重新部署
-            ...(latest && hasProjectPermission && { pendingDeployment: native
-              ? installedApps.some(app => app.projectId === projectId && app.projectVersion !== latest.releaseId)
-              : !!node.read(tenant, projectId) && node.read(tenant, projectId).deployment.releaseId !== latest.releaseId }),
+            // modified by jinlong.feng at 2026-12-11 智能客户端工程列表状态与运行入口
+            ...(hasProjectPermission && {runtimeInstances:native && !inventory && !deployed ? null : instances}),
+            ...(latest && hasProjectPermission && {pendingDeployment:instances.some(app=>app.releaseId!==latest.releaseId)}),
+            // end
             // end
             ...(hasProjectPermission && {publishedReleaseId: latest?.releaseId ?? null}),
             // end
@@ -261,6 +305,32 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
     // end
 // end
     if (!(operational ? permitted(state.project) : canDevelop(state.project))) throw new ClientError(404,'找不到有权限的工程。');
+    // modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+    if (action === 'draft-history' && method === 'GET') {
+      return json(res,draftHistory(state,{revision:url.searchParams.get('revision'),before:url.searchParams.get('before')}));
+    }
+    // end
+    // modified by jinlong.feng at 2026-12-11 智能客户端预览与版本工作台
+    if (action === 'version-status' && method === 'GET') {
+      if (state.deleted) throw new ClientError(404,'工程已删除。');
+      // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+      const native = usesCenterPublication(state.project);
+      // end
+      const latest = native ? center?.nativePublication?.list(store,tenant,projectId)?.[0] : projectReleases(store,tenant,projectId)[0];
+      let nodes = [], nodeError = '';
+      if (native) {
+        try {
+          if (!center?.redeployment?.runningVersions) throw Error();
+          nodes = await center.redeployment.runningVersions(actor,projectId);
+        } catch { nodeError = '暂无法读取运维节点，请核对账号权限或稍后刷新。'; }
+      }
+      // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+      const installed = node.read(tenant,projectId)?.deployment;
+      if (installed) nodes.push({appId:projectId,appName:'运行实例',online:true,status:installed.status,releaseId:installed.releaseId});
+      // end
+      return json(res,{projectId,revision:state.revision,release:latest ?? null,nodes,nodeError});
+    }
+    // end
     if (action === 'sharing' && access) {
       if (state.deleted) throw new ClientError(404,'工程已删除。');
       if (method === 'GET') return json(res,await access.sharing(actor,state.project));
@@ -289,6 +359,26 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
     // end
     // end
     if (state.deleted && !runtimeRead) throw new ClientError(404, '工程已删除。');
+    // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+    const supportsPointBinding = state.project.template === 2 && !!center?.bindingCatalog?.findPoints;
+    const findPoints = async (revision,requests) => {
+      const check = () => {
+        const current = store.open(tenant,projectId);
+        verifyDevelopment(current.project);
+        if (current.deleted || current.revision !== revision)
+          throw new ClientError(409,'工程草稿已变化，请重新核对点位。');
+        return current;
+      };
+      const bindings = readJson(join(check().draftPath,'bindings.json'));
+      const matches = await center.bindingCatalog.findPoints(actor,requests,bindings.variables);
+      check();
+      return matches;
+    };
+    if (supportsPointBinding && action === 'point-bindings' && method === 'POST') {
+      const {revision,requests} = await body(req,128*1024);
+      return json(res,await findPoints(revision,requests));
+    }
+    // end
     // end
     // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
     // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
@@ -300,6 +390,18 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
       verifyDevelopment(state.project);
       return json(res, await personalImages().put(image.encoded));
     }
+    // modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+    if (action === 'memory' && (method === 'GET' || method === 'PUT')) {
+      const memory = projectMemory(state, center ? actor.userId : (actor?.userId || actor));
+      if (method === 'GET') return json(res, memory.read());
+      const changes = await body(req, 512 * 1024);
+      return json(res, memory.replace(changes, () => {
+        const current = store.open(tenant, projectId);
+        verifyDevelopment(current.project);
+        return current;
+      }));
+    }
+    // end
     if (action === 'conversation' && route.length === 3) {
 // end
       const conversation = projectConversation(state.directory, center ? actor.userId : (actor?.userId || actor));
@@ -490,9 +592,14 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
 // end
       const deployment = node.read(tenant, appId)?.deployment ?? null;
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
-      const releases = project.lifecycle === 'native' ? (center?.nativePublication?.list(store, tenant, projectId) ?? []) : projectReleases(store, tenant, projectId);
+      // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+      const publishToCenter = usesCenterPublication(project);
+      const releases = publishToCenter ? (center?.nativePublication?.list(store, tenant, projectId) ?? []) : projectReleases(store, tenant, projectId);
+      // end
       // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
-      return json(res, { ...project, deployment, releases: releases.slice(0, 1), canManageRuntime: project.lifecycle === 'native' && canManageProject(project),
+      // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+      return json(res, { ...project, publishToCenter, canManagePublication: publishToCenter && canManageProject(project), deployment, releases: releases.slice(0, 1), canManageRuntime: project.lifecycle === 'native' && canManageProject(project),
+      // end
       // end
 // end
         // modified by jinlong.feng at 2026-12-01 KF智能客户端开发态
@@ -500,7 +607,13 @@ export function createDevelopment({ store, node, tenant: localTenant, authorize,
         // modified by jinlong.feng at 2026-12-02 智能客户端工程文件结构管理
         // modified by jinlong.feng at 2026-12-02 工程个人对话与话题上下文
         // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-        capabilities: { conversationHistory:true, editBindings:true, chat:(models ? !!models.catalog(tenant).defaultId : Boolean(generateEdit)), workspaceEdit:(models ? !!models.catalog(tenant).defaultId : Boolean(generateEdit)) && project.template === 2, snapshot:true, sessionSnapshot:Boolean(center), sourceTree:project.template === 2, assets:project.template === 2 },
+        // modified by jinlong.feng at 2026-12-12 智能客户端改稿成果保护
+        // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+        // modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+        capabilities: { projectMemory:true, draftHistory:true, ...(supportsPointBinding && {pointBinding:true}), conversationHistory:true, editBindings:true, chat:(models ? !!models.catalog(tenant).defaultId : Boolean(generateEdit)), workspaceEdit:(models ? !!models.catalog(tenant).defaultId : Boolean(generateEdit)) && project.template === 2, snapshot:true, sessionSnapshot:Boolean(center), sourceTree:project.template === 2, assets:project.template === 2 },
+        // end
+        // end
+        // end
         // end
         // end
         // end
@@ -536,7 +649,9 @@ const { revision, name, files, bindings, folders } = await body(req, 32 * 1024 *
         // end
         const signature = list => JSON.stringify(list.map(p=>[p?.sourceId,p?.ref,p?.alias]));
         const retained = Array.isArray(previous) && (bindings?.variables === undefined ||
-          Array.isArray(bindings.variables) && signature(previous) === signature(bindings.variables));
+          // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+          Array.isArray(bindings.variables) && !bindings.variables.some(point=>point?.checkOnSave) && signature(previous) === signature(bindings.variables));
+          // end
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
         confirmed = (await center.bindingCatalog.resolve(actor,bindings,!retained,true,previousBindings)).bindings;
         if (retained) confirmed.variables = previous;
@@ -596,89 +711,44 @@ const { revision, name, files, bindings, folders } = await body(req, 32 * 1024 *
       if (snapshot.mode !== 'kf') throw new ClientError(409, '目标 App 当前使用模拟数据源。');
       return json(res, snapshot);
     }
+    // modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
     if (action === 'chat' && method === 'POST') {
-      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-      if (!generateEdit && !routing) throw new ClientError(503, '当前环境尚未启用 OpenCode 改稿。');
-      // end
-// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
-      const project = store.read(tenant, projectId, {sourceOnly:true});
-      // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-// end
-      const input = await body(req);
-      const {serveEdit} = await import('./edit-stream.mjs');
+      const {serveEdit,editRequestByteLimit} = await import('./edit-stream.mjs');
+      const input = await body(req,editRequestByteLimit);
       const scope = [tenant,actor?.userId || tenant,projectId];
-      if (input.stopEdit !== undefined) return await serveEdit(req,res,input,scope,json);
-      const { message, file, source, revision, history = [], selection = '' } = input;
-      // end
-      if (revision !== project.revision) throw new ClientError(409, '草稿版本已变化，请重新打开工程。');
-// modified by jinlong.feng at 2026-12-10 智能客户端通用三维场景
-      if (!/\.(vue|js|css)$/.test(file) || !(Object.hasOwn(project.files, file) || (input.workspace && project.template === 2 && input.paths?.includes(file))) || typeof source !== 'string' || Buffer.byteLength(source) > 128000 ||
-// end
-          typeof selection !== 'string' || selection.length > 80 ||
-          typeof message !== 'string' || !message.trim() || message.length > 8000 ||
-          !Array.isArray(history) || history.length > 6 || history.some(item => !['user','assistant'].includes(item?.role) || typeof item.text !== 'string' || item.text.length > 4000)) {
-        throw new ClientError(400, '当前消息或选中的源文件无效。');
-      }
-      // modified by jinlong.feng at 2026-12-02 智能客户端统一工程列表
-      if (store.open(tenant, projectId).deleted) throw new ClientError(404, '工程已删除。');
-      // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
-      // modified by jinlong.feng at 2026-12-02 智能客户端按工程变量生成实时读数
-      // modified by jinlong.feng at 2026-12-02 智能客户端改稿停止与无进展超时
-// modified by jinlong.feng at 2026-12-02 智能客户端按意图分文件改稿
-// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-      const reference = input.referenceId === undefined ? null : await personalImages().get(input.referenceId);
-      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-      const bound = routing?.generator(modelActor,input,req.socket.localPort);
-      if (bound) input.modelSelection = bound.selection;
-      const selectedGenerate = bound?.generate || generateEdit;
-      const generateWithReference = reference ? args => selectedGenerate({...args,referenceImage:reference.encoded}) : selectedGenerate;
-      try {
-      // end
-      if (input.workspace !== undefined) {
-// end
-        const {generateWorkspaceEdit} = await import('./workspace-edit.mjs');
-        return await serveEdit(req,res,input,scope,json,(onDelta,signal)=>duringProjectWork(tenant,projectId,async()=>{
-          // modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-          // modified by jinlong.feng at 2026-12-04 智能客户端失败续改与逐次诊断
-          const {editCheckpoints} = await import('./edit-checkpoints.mjs');
-          const account = center ? actor.userId : actor?.userId || actor;
-          const edit = await generateWorkspaceEdit(generateWithReference,input,project,onDelta,signal,editCheckpoints(state.directory,[tenant,account,projectId]));
-          // end
-// end
-          if (store.read(tenant,projectId).revision !== revision) throw new ClientError(409,'草稿版本已变化，请重新打开工程。');
-          // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-          return bound ? {...edit,model:bound.model,modelSelection:bound.selection} : edit;
-        }));
-          // end
-      }
-// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-      // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
       const account = center ? actor.userId : actor?.userId || actor;
-      const generate = (onDelta,signal) => duringProjectWork(tenant, projectId, () => withStudioDialogue(generateWithReference,
-        input,project,{...project.files,[file]:source},editCheckpoints(state.directory,[tenant,account,projectId]),onDelta,signal,
-        (goal,editSignal) => generatePointEdit(generateWithReference, {
-      // end
-// end
-// end
-        // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
-        planEvents:input.planEvents === true, decisions:input.decisions,
-        // end
-        // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
-        name:project.name,message:goal,file,source,history,selection,...(onDelta && {onDelta}),signal:editSignal,
-      }, project)));
-        // end
-      // end
-      // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-      return await serveEdit(req,res,input,scope,json,async (onDelta,signal) => {
-        const edit = await generate(onDelta,signal);
-        return bound ? {...edit,model:bound.model,modelSelection:bound.selection} : edit;
-      });
-      } finally { bound?.close(); }
-      // end
-      // end
-      // end
-      // end
+      return await serveEdit(req,res,input,scope,json,(onDelta,signal)=>
+        duringProjectWork(tenant,projectId,async()=>{
+          let bound;
+          try {
+            const edit = await runProjectEdit({
+              input,projectId,onDelta,signal,
+              // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+              getModelName:()=>bound?.model,
+              // end
+              getGenerator() {
+                if (!generateEdit && !routing) throw new ClientError(503,'当前环境尚未启用 OpenCode 改稿。');
+                bound = routing?.generator(modelActor,input,req.socket.localPort);
+                if (bound) input.modelSelection = bound.selection;
+                return bound?.generate || generateEdit;
+              },
+              directory:state.directory,scope:[tenant,account,projectId],
+              readProject() {
+                const current = store.open(tenant,projectId);
+                verifyDevelopment(current.project);
+                if (current.deleted) throw new ClientError(404,'工程已删除。');
+                return store.read(tenant,projectId,{sourceOnly:true});
+              },
+              loadReference:id=>personalImages().get(id),
+              findPoints:supportsPointBinding ? requests=>findPoints(input.revision,requests) : undefined,
+            });
+            return bound ? {...edit,model:bound.model,modelSelection:bound.selection} : edit;
+          } finally {
+            bound?.close();
+          }
+        }));
     }
+    // end
     // end
 // modified by jinlong.feng at 2026-12-02 智能客户端原生工程与运行接入
     if (action === 'runtime-access' && method === 'PUT') {
@@ -725,8 +795,15 @@ const { revision, name, files, bindings, folders } = await body(req, 32 * 1024 *
       if (action !== 'publish') {
         revisionKey(expectedReleaseId);
       }
-      if (state.project.lifecycle === 'native') {
+      // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+      if (usesCenterPublication(state.project)) {
+        if (state.project.lifecycle !== 'native') {
+          if (action !== 'publish') throw new ClientError(409, '请先将当前草稿发布到运维中心。');
+          if (activeProjects.has(tenant + '/' + projectId)) throw new ClientError(409, '当前工程有操作正在进行，请稍后发布。');
+          access.adoptForPublication(actor, projectId, revision, projectReleases(store, tenant, projectId)[0]);
+        }
         const publication = center?.nativePublication;
+      // end
         if (!publication) throw new ClientError(503, '当前 KF 安装尚未启用原生发布。');
         const reauthorize = () => {
           const current = store.open(tenant, projectId);
@@ -788,7 +865,9 @@ const { revision, name, files, bindings, folders } = await body(req, 32 * 1024 *
     // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
     if (method === 'POST' && action === 'deploy') {
     // end
-      if (state.project.lifecycle === 'native') throw new ClientError(409, '请在运维中心选择目标节点与运行 App。');
+      // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+      if (!canOperateStandalone(state.project)) throw new ClientError(409, '请在运维中心选择目标节点与运行 App。');
+      // end
 // end
       store.open(tenant, projectId);
       const { releaseId, expected } = await body(req);
@@ -801,7 +880,9 @@ const { revision, name, files, bindings, folders } = await body(req, 32 * 1024 *
         // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
         const deployment = await duringProjectWork(tenant, projectId, () => center.operations.send({
           tenant, projectId, nodeId, operatorId:actor.userId, action, expected,
-          releaseId:latestPublishedId(store, tenant, projectId, releaseId),
+          // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+          releaseId:latestForStandalone(state.project, releaseId),
+          // end
         }));
         // end
         // end
@@ -809,7 +890,9 @@ const { revision, name, files, bindings, folders } = await body(req, 32 * 1024 *
       }
       // end
       // modified by jinlong.feng at 2026-12-04 智能客户端始终部署最新发布内容
-      const id = latestPublishedId(store, tenant, projectId, releaseId);
+      // modified by jinlong.feng at 2026-12-11 智能客户端发布工程登记修复
+      const id = latestForStandalone(state.project, releaseId);
+      // end
       const deployment = node.deploy(tenant, projectId, appId, publishedRelease(store, tenant, projectId, id), expected);
       // end
       // modified by jinlong.feng at 2026-12-02 智能客户端现场接入

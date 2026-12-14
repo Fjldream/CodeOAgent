@@ -28,7 +28,9 @@ const skills = {
   alarm: [
     '报警',
     '报警工程 → 数据源管理，核对别名；数据词典 → 编辑 → 报警属性，核对阈值、优先级和延时。',
-    '向测试点提供触发及恢复条件，在事件源和客户端报警窗分别核对点名、值和时间。',
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    '网络模式走 MQTT 时，逐项核对数采点转发开关、发布主题、代理地址与端口、报警工程的订阅配置和事件源关联。接口能读到实时值仍需验证订阅。用授权测试点触发和恢复，在事件源和客户端报警窗核对点名、值和时间。',
+// end
   ],
   page: [
     '二维客户端',
@@ -166,6 +168,9 @@ const byKind: Record<string, keyof typeof skills> = {
 };
 // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
 import { calcMenuGuide } from './calc-config.ts';
+// modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+import { isSmartClientGuideSection, smartClientGuide } from './smart-client-guide.ts';
+// end
 export function readSkill(kind: string, topic?: string, calcMenu?: string) {
   const menu = kind === 'calculation' && !topic && calcMenuGuide(calcMenu);
   if (menu) return { version: 'KF3.6/2026-11-23', title: menu[0], steps: [menu[1]] };
@@ -179,6 +184,9 @@ export function readSkill(kind: string, topic?: string, calcMenu?: string) {
         ([name, action, verify], i) => i + 1 + '. ' + name + ' · ' + action + ' 验证：' + verify,
       ),
     };
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  if (kind === 'smart-client' && !topic) return smartClientGuide();
+  // end
   const selected = topic === 'runtime' ? 'runtime' : (byKind[kind] ?? 'solution');
   const [title, action, verify] = skills[selected];
   return { version: 'KF3.6/2026-11-20', title, steps: [action, verify] };
@@ -189,7 +197,9 @@ export function readSkill(kind: string, topic?: string, calcMenu?: string) {
 import { calcSectionGuide, namedCalcSections } from './calc-config.ts';
 import { runtimeReference } from './calc-runtime.ts';
 
-export const guideModules = ['collection','datasource','calculation','alarm','page','scene','report','runtime'] as const;
+// modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+export const guideModules = ['collection','datasource','calculation','alarm','page','scene','report','runtime','smart-client'] as const;
+// end
 // modified by jinlong.feng at 2026-11-26 接口问答按项取证
 import {canonicalSymbol,interfaceAnswer,type InterfaceQuestion} from './calc-runtime.ts';
 export type GuideTopic = { module: (typeof guideModules)[number]; section?: string; sections?:string[]; symbol?: string; inquiry?:InterfaceQuestion };
@@ -200,6 +210,14 @@ export function readGuideTopic(raw: unknown, question = ''): GuideTopic | undefi
   if (!raw || typeof raw !== 'object') return;
   const topic = raw as GuideTopic;
   if (!guideModules.includes(topic.module)) return;
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  if (topic.module === 'smart-client') {
+    const sections = [...new Set([
+      topic.section, ...(Array.isArray(topic.sections) ? topic.sections : []),
+    ].filter(isSmartClientGuideSection))];
+    return { module: topic.module, ...(sections.length > 0 && { sections }) };
+  }
+  // end
   const calculation = topic.module === 'calculation';
   // modified by jinlong.feng at 2026-11-26 接口问答按项取证
   const symbol=calculation && typeof topic.symbol==='string' && /^[A-Za-z_$][\w$]{0,99}$/.test(topic.symbol) ?
@@ -229,6 +247,9 @@ export function readGuideTopic(raw: unknown, question = ''): GuideTopic | undefi
 import type { ExampleOptions } from './calc-runtime.ts';
 // modified by jinlong.feng at 2026-11-25 多项交付与接口补查
 export function topicGuide(topic: GuideTopic, display: ExampleOptions = {}, exampleFirst=false) {
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  if (topic.module === 'smart-client') return smartClientGuide([topic.section, ...(topic.sections ?? [])]);
+  // end
   // modified by jinlong.feng at 2026-11-26 接口问答按项取证
   if (topic.module==='calculation' && topic.symbol && topic.inquiry)
     return {version:readSkill('calculation').version,...interfaceAnswer(topic.symbol,topic.inquiry,display)};

@@ -6,7 +6,10 @@ import {
   FileSystemProviderErrorCode as Code, registerCustomProvider,
 } from '@codingame/monaco-vscode-files-service-override';
 
+// modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+import {imageType} from '../src/project-assets.mjs';
 const encoder = new TextEncoder();
+// end
 const decoder = new TextDecoder();
 const scheme = 'kf-project';
 export const folder = URI.from({scheme, path: '/工程'});
@@ -81,7 +84,16 @@ export function mountFiles(host) {
       const path = pathOf(uri);
       if (!nodes.has(path)) {
         if (!options.create) fail('工程路径不存在', Code.FileNotFound);
+        // modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+        const type = imageType(path);
+        if (type) {
+          if (host.locked()) fail('工程正在处理请求',Code.NoPermissions);
+          await host.pasteImages([new File([content],nameOf(path),{type})],parentOf(path),false);
+          reconcile();
+          return;
+        }
         return mutate('create', path, undefined, decoder.decode(content));
+        // end
       }
       if (path === 'bindings.json' || host.isAsset(path) || nodes.get(path) !== FileType.File)
         fail('请使用 KF 工程操作修改此资源', Code.NoPermissions);

@@ -1,4 +1,3 @@
-<!-- modified by jinlong.feng at 2026-12-02 智能客户端本地表单保存 -->
 <script setup>
 import { ref, toRaw } from 'vue';
 import { useLocalForm } from './local-form.js';
@@ -64,4 +63,3 @@ input:not([type=checkbox]), select, textarea { padding: .45rem .6rem; width: 100
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: 1rem; }
 .actions button { padding: .4rem .9rem; cursor: pointer; }
 </style>
-<!-- end -->

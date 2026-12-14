@@ -40,32 +40,41 @@ function formIssues(source, file, hasFormComponent) {
   return issues;
 }
 
-function newSubmission(reply, original) {
-  if (!reply.file || typeof reply.source !== 'string') return;
+// modified by jinlong.feng at 2026-12-11 智能客户端改稿同轮自修复
+export function newFormIssue(edits, original) {
   const hasFormComponent = Object.hasOwn(original,'src/KfLocalForm.vue');
-  for (const [file, source] of Object.entries({ ...reply.updated, ...reply.files, [reply.file]:reply.source })) {
+  for (const [file, source] of Object.entries(edits)) {
     if (!file.endsWith('.vue') || typeof source !== 'string' || source === original[file]) continue;
     const known = new Map();
     for (const {signature} of original[file] ? formIssues(original[file],file,hasFormComponent) : []) {
       known.set(signature, (known.get(signature) || 0) + 1);
     }
     for (const {signature,line} of formIssues(source,file,hasFormComponent)) {
-      if (!known.get(signature)) return file + ' 第 ' + line + ' 行';
+      // modified by jinlong.feng at 2026-12-11 智能客户端按问题续修
+      if (!known.get(signature)) return {file,line,signature,message:'新表单没有使用工程支持的本地保存方式。' +
+        (hasFormComponent ? '把字段和按钮文字传给工程提供的 KfLocalForm 组件，由组件处理保存和取消。' :
+          '本地保存使用 type="button" 和 @click，取消恢复最近保存的独立副本。')};
+      // end
       known.set(signature, known.get(signature) - 1);
     }
   }
 }
 
-export async function requestVueEdit(request, payload, original) {
+function submissionMessage(reply, original) {
+  if (!reply.file || typeof reply.source !== 'string') return;
+  const issue = newFormIssue({...reply.updated,...reply.files,[reply.file]:reply.source}, original);
+  if (issue) return issue.file + ' 第 ' + issue.line + ' 行：' + issue.message;
+}
+
+export async function requestVueEdit(request, payload, original, deferWorkspace = false) {
   let reply = await request(payload);
-  const location = newSubmission(reply, original);
-  if (!location) return reply;
-  const feedback = location + ' 的新表单没有使用工程支持的本地保存方式。请重新完成本轮要求。' +
-    (Object.hasOwn(original,'src/KfLocalForm.vue') ? '把字段和按钮文字传给工程提供的 KfLocalForm 组件，由组件处理保存和取消。' :
-      '本地保存使用 type="button" 和 @click，取消恢复最近保存的独立副本。');
+  if (deferWorkspace && reply.workspaceResult) return reply;
+  const feedback = submissionMessage(reply, original);
+  if (!feedback) return reply;
   reply = await request({ ...payload, history:[...payload.history.slice(-5), { role:'assistant', text:feedback }] });
-  const remaining = newSubmission(reply, original);
-  if (!reply.file || remaining) throw Error((remaining || location) + ' 的表单未通过本地保存检查，工程草稿已保留。');
+  const remaining = submissionMessage(reply, original);
+  if (!reply.file || remaining) throw Error((remaining || feedback) + ' 表单未通过本地保存检查，工程草稿已保留。');
   return reply;
 }
+// end
 // end

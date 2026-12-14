@@ -77,7 +77,14 @@ export type Context = {
     | 'alarm'
     | 'datasource'
     | 'scene'
-    | 'report';
+    | 'report'
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    | 'smart-client';
+  smartClient?: { revision?: string; file?: string; start?: number; end?: number };
+  // end
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  guideModule?: 'smart-client';
+  // end
   // modified by jinlong.feng at 2026-11-23 KF方案理解与计算工程开发
 // modified by jinlong.feng at 2026-11-23 KF选中脚本通用解释
   scriptPhase?: 'in'|'exist'|'out';
@@ -113,8 +120,34 @@ export function identifier(value: unknown) {
   return value;
 }
 export function readContext(value: any): Context {
-  if (!value || value.kind === 'general') return { kind: 'general', projectId: '', object: '', dirty: false };
+  // modified by jinlong.feng at 2026-12-12 智能客户端开发操作指导
+  if (!value || value.kind === 'general') {
+    return {
+      kind: 'general', projectId: '', object: '', dirty: false,
+      ...(value?.guideModule === 'smart-client' && { guideModule: 'smart-client' }),
+    };
+  }
+  // end
   // modified by jinlong.feng at 2026-11-20 KF开发助手工程上下文与证据
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (value.kind === 'smart-client') {
+    const projectId = identifier(value.projectId);
+    const selection = value.smartClient;
+    if (selection !== undefined && (!selection || typeof selection !== 'object' || Array.isArray(selection)))
+      throw new HttpError(400, '智能客户端选区无效');
+    const revision = selection?.revision === undefined ? undefined : identifier(selection.revision);
+    const file = selection?.file === undefined ? undefined : textField(selection.file, 180, '智能客户端源码文件');
+    if (file && (!file.startsWith('src/') || /[\\:\x00-\x1f]/u.test(file) ||
+        file.split('/').some(segment => !segment || segment === '.' || segment === '..')))
+      throw new HttpError(400, '智能客户端源码文件无效');
+    const start = selection?.start, end = selection?.end;
+    if ((start !== undefined || end !== undefined) && (!file || !revision || !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) || start < 0 || end <= start || end > 1_000_000))
+      throw new HttpError(400, '智能客户端源码选区无效');
+    return { kind: 'smart-client', guideModule: 'smart-client', projectId, object: file ?? '',
+      dirty: value.dirty === true, ...(selection && {smartClient: {revision, file, start, end}}) };
+  }
+  // end
   if (
     ![
       'page',

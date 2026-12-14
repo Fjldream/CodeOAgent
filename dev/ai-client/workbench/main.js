@@ -22,7 +22,10 @@ import languages from '@codingame/monaco-vscode-languages-service-override';
 import textmate from '@codingame/monaco-vscode-textmate-service-override';
 import EditorWorker from '@codingame/monaco-vscode-api/workers/editor.worker?worker';
 import TextMateWorker from '@codingame/monaco-vscode-textmate-service-override/worker?worker';
+// modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
 import { registerImagePreview } from './image-editor.js';
+import { IExplorerService } from '@codingame/monaco-vscode-api/vscode/vs/workbench/contrib/files/browser/files.service';
+// end
 import { installLanguageTools } from './language-tools.js';
 import { folder, mountFiles, projectPath, resource } from './project-files.js';
 
@@ -56,7 +59,20 @@ window.startKFWorkbench = async function (host) {
     IEditorService, IModelService, IMarkerService, IViewsService, ICommandService, ITextFileService, ICodeEditorService,
     IFilesConfigurationService, IEditorGroupsService,
   ].map(id => getService(id)));
+  // modified by jinlong.feng at 2026-12-11 对话图片用途与目录粘贴
+  const explorerService = await getService(IExplorerService);
+  window.addEventListener('paste', event => {
+    if (!document.activeElement?.closest('.explorer-folders-view') || explorerService.getEditable()) return;
+    const images = Array.from(event.clipboardData?.files || []);
+    if (!images.length || !images.every(file => file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|svg|ico)$/i.test(file.name))) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const [selected] = explorerService.getContext(false);
+    const directory = selected?.isDirectory ? selected : selected?.parent;
+    void host.pasteImages(images,projectPath(directory?.resource) || 'src/assets').catch(host.error);
+  },true);
   registerImagePreview(host);
+  // end
   installLanguageTools(await getService(ILanguageFeaturesService), host);
   document.addEventListener('contextmenu', event => event.preventDefault());
   // Keep committed IME/dictation text intact across Monaco's auto-indent and auto-closing.

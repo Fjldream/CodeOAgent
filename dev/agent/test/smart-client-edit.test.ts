@@ -4,6 +4,23 @@ import test from 'node:test';
 import { editSmartClient } from '../src/smart-client-edit.ts';
 import { applyFragmentChanges } from '../../ai-client/src/chat.mjs';
 import type { Center } from '../src/center.ts';
+// modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+test('共享助手可为未定制工程首次创建登录外观，交付前核对工程版本', async () => {
+  const file='src/login/appearance.json', revision='1'.repeat(32);
+  const request = {file,source:'{}',message:'登录表单居中',revision,selection:'',history:[]};
+  const project = {name:'厂区',projectId:'station',template:2,revision,files:{'src/App.vue':'<template>厂区</template>'}};
+  let checks=0;
+  const center={call:async () => { checks++; return project; }} as unknown as Center;
+  const reply = await editSmartClient(center,'session','owner','station',request,'mock',async input => {
+    assert.equal(input.stage,'login-appearance');
+    return {message:'登录表单已居中。',appearance:{layout:'center'}};
+  });
+  assert.equal(reply.file,file);
+  assert.deepEqual(JSON.parse(reply.source!),{layout:'center'});
+  assert.equal(checks,2);
+  assert.equal(reply.revision,revision);
+});
+// end
 // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
 test('共享助手单文件先问影响结果的选择，收到答复后先说明计划再流出改动', async () => {
   const file = 'src/App.vue', source = '<h1>能源</h1>';
@@ -13,12 +30,21 @@ test('共享助手单文件先问影响结果的选择，收到答复后先说�
   const question = '要显示哪个时段？';
   const plan = '我会把当前标题改为「本月用电」。';
   const stages:string[] = [];
-  const notify = (_:string, event?:{activity?:string;file?:string}) => stages.push(event?.activity || event?.file || '');
+  // modified by jinlong.feng at 2026-12-13 旧工程长测与验收归档
+  const usageCalls:number[] = [];
+  const notify = (_:string, event?:{activity?:string;file?:string;usage?:{calls:number}}) => {
+    if (event?.activity === 'task-usage') usageCalls.push(event.usage!.calls);
+    else stages.push(event?.activity || event?.file || '');
+  };
+  // end
   const first = await editSmartClient(center,'user','owner','energy',request,'model',async input => {
     assert.equal(input.stage,'brief');
     return {intent:'clarify',message:question,choices:['本月','今日']};
   },notify);
   assert.equal(first.clarification.options[0].label,'本月');
+  // modified by jinlong.feng at 2026-12-13 旧工程长测与验收归档
+  assert.equal(usageCalls.at(-1),1);
+  // end
   assert.deepEqual(stages,[]);
   const decisions = [{kind:'choice',key:question,picked:true,answer:'本月'}];
   const final = await editSmartClient(center,'user','owner','energy',{...request,decisions},'model',async input => {
@@ -46,7 +72,11 @@ test('单文件改颜色遇到执行确认会自动重排，再显示计划并�
       return {intent:'edit',message:'我会把能源标题改为蓝色。'};
     }
     return {file,source:source.replace('red','blue'),message:'标题已改为蓝色。'};
-  },(_:string,event?:{activity?:string}) => { if (event?.activity) activities.push(event.activity); });
+  // modified by jinlong.feng at 2026-12-13 旧工程长测与验收归档
+  },(_:string,event?:{activity?:string}) => {
+    if (event?.activity && event.activity !== 'task-usage') activities.push(event.activity);
+  });
+  // end
   assert.deepEqual(stages,['brief','brief','write']);
   assert.deepEqual(activities,['repair','plan']);
   assert.equal(result.source,source.replace('red','blue'));
@@ -91,6 +121,11 @@ test('空工程可以讨论、生成新组件或点选未保存组件，模型�
   const component = '<template><h2>读数</h2></template>';
   const generated = await invoke(async ()=>({message:'生成',file,source:request.source,files:{[child]:component}}));
   assert.deepEqual(generated.files,{[child]:component});
+// modified by jinlong.feng at 2026-12-11 智能客户端按页面组织生成文件
+  const page = 'src/views/energy/EnergyPage.vue';
+  const pageEdit = await invoke(async () => ({message:'新增能源页',file,source:request.source,files:{[page]:component}}));
+  assert.deepEqual(pageEdit.files,{[page]:component});
+// end
   await assert.rejects(invoke(async ()=>({message:'覆盖',file,source:request.source,files:{[child]:component}}),{...request,paths:[file,child]}),{status:422});
   const scoped = await invoke(async input=>{
     assert.equal(input.projectMode,false); assert.equal(input.source,'<h2>读数</h2>'); return {message:'改稿',file:child,source:'<h2>数值</h2>'};

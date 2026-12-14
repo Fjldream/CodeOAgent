@@ -8,6 +8,9 @@ import {alarmSourceReader,selectedCondition,currentAlarmForAck,alarmAccess} from
 // end
 // end
 import { createVariableDirectory } from './project-variables.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+import {lookupPoints} from '../src/point-binding.mjs';
+// end
 // end
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
 import { ClientError } from '../src/project-store.mjs';
@@ -62,6 +65,32 @@ export function createBindingCatalog(settings, WebSocket, call) {
   // modified by jinlong.feng at 2026-12-02 智能客户端工程变量
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
   const variables = createVariableDirectory(settings,call);
+  // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+  async function findPoints(actor,requests,existing) {
+    // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+    if (requests && !Array.isArray(requests) && typeof requests.query==='string' && requests.query.length<=120 &&
+        typeof requests.source==='string' && requests.source.length<=300 && typeof requests.history==='boolean') {
+      const {query,source,history} = requests;
+      const allowed = (await variables.sources(actor)).filter(row=>history ? row.history : row.realtime);
+      if (!query.trim()) {
+        const sources = allowed.filter(row=>!source || row.name===source || row.projectName===source);
+        return {sources:sources.slice(0,32).map(({name,projectName,realtime,history})=>
+          ({name,projectName,realtime,history})),more:sources.length>32};
+      }
+      const [result] = await lookupPoints([{name:query,source,history}],allowed,
+        row=>variables.points(actor,row),existing,true);
+      return result;
+    }
+    // end
+    if (!Array.isArray(requests) || !requests.length || requests.length>64 ||
+        requests.some(row=>!row || typeof row.name!=='string' || !row.name.trim() ||
+          [row.name,row.source,row.type,row.unit,row.sourceId,row.ref].some(value=>
+            value!=null && (typeof value!=='string' || value.length>300)) ||
+          (row.history!=null && typeof row.history!=='boolean')))
+      throw new ClientError(400,'点位查询条件无效。');
+    return lookupPoints(requests,await variables.sources(actor),source=>variables.points(actor,source),existing);
+  }
+  // end
   const readLive = alarmSourceReader(WebSocket);
 // modified by jinlong.feng at 2026-12-02 智能客户端多数据源管理
   function sourceBinding(instance) {
@@ -439,7 +468,9 @@ async function read(actor, refs, track) {
 // modified by jinlong.feng at 2026-12-02 智能客户端工程数据源管理
   // modified by jinlong.feng at 2026-12-11 岗位设定值操作授权
   // modified by jinlong.feng at 2026-12-11 岗位报警确认授权
-  return {authorizeAlarmSource,authorizeSetpoint,deployedSources,candidates,resolve,read,projectDataSources,alarmArchiveSources:variables.alarmArchiveSources,alarmHistory:variables.alarmHistory,
+  // modified by jinlong.feng at 2026-12-12 智能客户端KF数据绑定
+  return {findPoints,authorizeAlarmSource,authorizeSetpoint,deployedSources,candidates,resolve,read,projectDataSources,alarmArchiveSources:variables.alarmArchiveSources,alarmHistory:variables.alarmHistory,
+  // end
   // end
   // end
   // end

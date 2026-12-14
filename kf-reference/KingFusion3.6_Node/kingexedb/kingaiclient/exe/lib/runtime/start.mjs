@@ -21,10 +21,21 @@ export async function start(exe,projectDirectory) {
   const native = join(root,'kingexedb','kingclient','exe');
   const require = createRequire(join(native,'index.js'));
   const options = require('./config/config_server.json');
-  const identity = await initializeIdentity(instance,root);
   const base = new URL(instance.config.kingGateWay.host);
   if (!['https:','http:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) throw Error('KF 网关地址无效。');
   const readGateway = gatewayReader(exe,base);
+// modified by jinlong.feng at 2026-12-11 节点更新与运行会话恢复
+  const refreshUrl = new URL(base);
+  refreshUrl.pathname = base.pathname.replace(/\/$/,'') + '/user/tokenRefresh';
+  const identity = await initializeIdentity(instance,root,async (accessToken,refreshToken) => {
+    const response = await readGateway(refreshUrl,accessToken,{refresh_token:refreshToken});
+    if (response.status >= 500) throw new ClientError(503,'KF 认证服务暂不可用。');
+    const reply = await response.json();
+    if (!response.ok || reply.errorCode !== 0 || !reply.data?.access_token)
+      throw new ClientError(401,'运行登录已失效，请重新登录。');
+    return reply.data;
+  });
+// end
   const discover = async (token,name)=>{
     // The clientName in the native serviceDiscovery request is the project name.
     const url = new URL(base);
@@ -57,7 +68,9 @@ export async function start(exe,projectDirectory) {
   const data = runtimeData({...instance,discover,permitOperation,WebSocket:require('ws')});
 // end
   // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
-  const host = createInstanceHost(instance,identity,data,join(native,'public/images/newlogin_run.png'));
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+  const host = createInstanceHost(instance,identity,data);
+// end
   // end
   const listener = options.http_type === 'https' ? createSecureServer({
     key:readFileSync(resolve(native,options.ssl_key)),cert:readFileSync(resolve(native,options.ssl_cert)),

@@ -14,6 +14,35 @@ import { priorScope, connectEnvironment, selectTarget } from '../src/solution-sc
 import { deliveredBodies } from '../src/handoff-scripts.ts';
 
 import { station } from './fixtures/handoff-station.ts';
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+test('智能客户端可接手续查同一方案，确认后跨入口保留，撤权后隐藏', async t => {
+  const stationFixture = station(true);
+  t.after(() => stationFixture.store.db.close());
+  const allowed = stationFixture.reader.allowed;
+  const call = stationFixture.reader.call;
+  stationFixture.reader.allowed = async (token, context) => context.kind === 'smart-client'
+    ? context.projectId === 'dashboard' && !stationFixture.denied.has(context.projectId) : allowed(token, context);
+  stationFixture.reader.call = async (token, route, ...args) => {
+    if (route === '/ai-client/projects') return [{projectId:'dashboard', name:'工作台', hasProjectPermission:true}];
+    if (route === '/ai-client/projects/dashboard') return {projectId:'dashboard', bindings:{dataSources:[
+      {projectId:'rt',appId:'water-app',source:'WaterRTApp',point:{ref:'pressure-source'}}], variables:[
+      {projectId:'rt',appId:'water-app',sourceId:'pressure-source',tag:'P_OUT',alias:'出口读数',ref:'pressure'}]}};
+    return call(token, route, ...args);
+  };
+  const discover = await stationFixture.run('smart-client','discover',{},'dashboard');
+  assert.equal(discover.choices!.find(choice => choice.kind === 'smart-client')!.selected,'dashboard');
+  assert.equal(discover.choices!.find(choice => choice.kind === 'datasource')!.selected,'rt');
+  const confirmed = await stationFixture.run('smart-client','confirm',{
+    version:0, members:{...stationFixture.ids,'smart-client':['dashboard']},
+  },'dashboard');
+  assert.equal(confirmed.members!.find(member => member.kind==='smart-client')?.projectId,'dashboard');
+  assert.equal((await stationFixture.run('alarm','status')).members!.find(member => member.kind==='smart-client')?.name,'工作台');
+  stationFixture.denied.add('dashboard');
+  const restricted = await stationFixture.run('alarm','status');
+  assert.ok(restricted.locked!.includes('smart-client'));
+  assert.doesNotMatch(JSON.stringify(restricted),/dashboard|工作台|出口读数/);
+});
+// end
 // modified by jinlong.feng at 2026-11-24 KF方案多工程清单
 test('报警保存两条独立引用时，两组数据源及其数采工程都可预填', async (t) => {
   const f = station(true);

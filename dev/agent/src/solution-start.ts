@@ -13,12 +13,27 @@ const directories = {
   calculation: { label: '计算管理', type: '0', path: '/calculation/project' },
   alarm: { label: '报警管理', type: '4', path: '/alarm/project' },
   client: { label: '客户端管理', type: '1', path: '/client/projectList' },
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  'smart-client': { label: '智能客户端', type: '7', path: '/ai-client/projects' },
+  // end
 } as const;
 type ProjectKind = keyof typeof directories;
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+export const frontends = ['smart-client', 'client'] as const;
+type Frontend = (typeof frontends)[number];
+export function planFrontend(entry: Context, query: StartQuery): Frontend {
+  if (query.frontend) return query.frontend;
+  if (query.directory === 'client' || query.directory === 'smart-client') return query.directory;
+  return ['client', 'page', 'scene', 'report'].includes(entry.kind) ? 'client' : 'smart-client';
+}
+// end
 export type StartQuery = {
   input: (typeof inputs)[number];
   goals: (typeof goals)[number][];
   directory?: ProjectKind;
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  frontend?: Frontend;
+  // end
 };
 export const startSchema = {
   type: 'object',
@@ -43,6 +58,12 @@ export const startSchema = {
       enum: Object.keys(directories),
       description: '仅当要寻找可复用工程时，选择本次核对的一类。候选不证明已绑定或适用。',
     },
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    frontend: {
+      type: 'string', enum: frontends,
+      description: '用户明确指定智能客户端 Vue 则填 smart-client，明确继续原生客户端、原生二维、旧报表库或旧 HT 场景则填 client。新工程默认智能客户端；短句续问沿用明确选择。',
+    },
+    // end
   },
 };
 export function readStartQuery(raw: unknown): StartQuery {
@@ -54,17 +75,24 @@ export function readStartQuery(raw: unknown): StartQuery {
     Object.keys(raw).some((k) => !Object.hasOwn(startSchema.properties, k))
   )
     throw invalid();
-  const { input = 'unknown', goals: selected = [], directory } = raw as StartQuery;
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const { input = 'unknown', goals: selected = [], directory, frontend } = raw as StartQuery;
+  // end
   if (
     !inputs.includes(input) ||
     !Array.isArray(selected) ||
     selected.length > goals.length ||
     new Set(selected).size !== selected.length ||
     selected.some((g) => !goals.includes(g)) ||
-    (directory !== undefined && (typeof directory !== 'string' || !Object.hasOwn(directories, directory)))
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    (directory !== undefined && (typeof directory !== 'string' || !Object.hasOwn(directories, directory))) ||
+    (frontend !== undefined && !frontends.includes(frontend))
+    // end
   )
     throw invalid();
-  return { input, goals: [...selected], ...(directory && { directory }) };
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  return { input, goals: [...selected], ...(directory && { directory }), ...(frontend && { frontend }) };
+  // end
 }
 // Each item corresponds to a development menu and an observable completion criterion.
 // modified by jinlong.feng at 2026-11-24 个人方案目标与跨工程续做
@@ -123,7 +151,9 @@ export const stages = {
     '报警管理',
     '在「报警管理」的有权工程组打开目标工程，或点「新建工程」填写名称。在工程内的「数据源管理」关联实时源，在「数据词典 → 快速添加」选择点，再在「编辑 → 报警属性」配置业务阈值与恢复条件。',
     // modified by jinlong.feng at 2026-11-26 方案分支续问复核
-    '重开词条核对启用、限值、死区和延时。' + limitAlarmCriteria,
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+    '重开词条核对启用、限值、死区和延时。网络模式使用 MQTT 时，核对数采点转发、代理地址与端口、主题及报警工程订阅，在关联的事件源验证发生和恢复。' + limitAlarmCriteria,
+// end
     // end
   ],
   eventSource: [
@@ -194,6 +224,47 @@ export const stages = {
   ],
 } as const;
 type Stage = keyof typeof stages;
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+const smartStages: Partial<Record<Stage, readonly [ProjectKind | null, string, string, string]>> = {
+  client: ['smart-client', '智能客户端',
+    '在「智能客户端」的有权工程组中打开工程，或点「新建工程」。用「AI 开发」描述页面目标，或切到「代码编辑」编辑 Vue。',
+    '核对当前工程及首页，确认模拟预览可打开。'],
+  mapping: ['smart-client', '智能客户端工程变量',
+    '打开「工程配置 → 数据源」，加入目标数据源实例，再到「工程变量 → 快速添加」选点。Vue 按工程变量别名读取。',
+    '重新读取已保存草稿，核对来源工程、App、原始点名及别名。'],
+  screen: ['smart-client', '智能客户端监控画面',
+    '在「AI 开发」指定要展示的工程变量及页面交互。需局部改动时构建最新预览，在「选取组件」里点选目标区域。',
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    '保存草稿后切到「草稿联调」（真实 KF 数据），核对代表样本的值、单位、质量及源时间。'],
+    // end
+  staticScreen: ['smart-client', '智能客户端静态画面',
+    '在「AI 开发」描述页面或上传设计参考图，也可在「代码编辑」中手写 Vue。',
+    '用模拟数据构建预览并核对要展示的内容和交互，再保存草稿。'],
+  window: ['smart-client', '智能客户端报警展示',
+    '在「工程配置 → 数据源」加入支持实时报警或历史报警的有权实例。在「AI 开发」说明报警来源、展示字段及历史范围。',
+    // modified by jinlong.feng at 2026-12-12 开发助手上线准备
+    '在「草稿联调」（真实 KF 数据）按同一来源核对点名、事件时间及发生和恢复；正式 App 再用运行账号复核。'],
+    // end
+  report: ['smart-client', '智能客户端报表',
+    '登记有权的数据源，在 Vue 中按确认的字段与时间范围生成表格或报表。需要文件时用智能客户端的表格导出能力。',
+    '用固定条件对照来源数据、行数、字段和导出样本。'],
+  staticReport: ['smart-client', '智能客户端静态报表',
+    '在 Vue 中制作表格或静态报表，明确字段、格式和样例数据。',
+    '核对预览和样例文件的列、值与格式。'],
+  scene: ['smart-client', '智能客户端三维场景',
+    '在「AI 开发」描述场景布局，按需通过工程配置导入 GLB，在预览中点选部件并配置显示与变量引用。',
+    '核对正确模型实例和部件，再从当前草稿及目标 App 分别核对数据和交互。'],
+  release: [null, '发布与联调',
+    '按依赖发布或更新涉及的工程。智能客户端先保存草稿，核对真实预览，再发布并在运维中心部署到目标节点的 App。',
+    '对照已保存草稿、发布版本和目标 App 实际加载的版本，再用运行账号核对约定的读数、事件或报表。'],
+};
+
+export function solutionStage(stage: Stage, query: StartQuery) {
+  const hasFrontend = query.goals.some(goal => ['screen', 'alarmWindow', 'report', 'scene'].includes(goal));
+  if (hasFrontend && query.frontend !== 'client' && smartStages[stage]) return smartStages[stage];
+  return stages[stage];
+}
+// end
 export function solutionRoute(query: StartQuery) {
   const { input, goals } = query;
   const route = new Set<Stage>(),
@@ -258,19 +329,35 @@ function systemRoadmap(query: StartQuery, route: Stage[]) {
     monitor:'monitor', screen:'screen', calculate:'calculate', alarm:'alarm', alarmWindow:'window', report:'report', scene:'scene',
   };
   const applicableGoals = query.goals.filter(goal => goal !== 'monitor' || ['device','point','unknown'].includes(query.input));
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const includesFrontend = applicableGoals.some(goal => ['screen','report','alarmWindow','scene'].includes(goal));
+  const frontendDirection = query.frontend === 'client' ? '原生客户端工程' : '智能客户端 Vue 工作台';
+  // end
   const implementation = Array.from(new Set(applicableGoals.map(goal => stagesForGoal[goal])))
-    .map(stage => '按需使用' + stages[stage][1] + '。' + stages[stage][3]);
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    .map(stage => {
+      const [, name, , check] = solutionStage(stage, query);
+      return '按需使用' + name + '。' + check;
+    });
+    // end
   const guidance = [
     '**确定交付范围**　选一个代表性业务对象，列出使用者要看的结果或要处理的事件，约定单位、统计周期、异常处理和核对样本。',
     '**接入数据**\n' + inputLines.map(line => '- ' + line).join('\n'),
-    '**配置业务与展示**　先打通一条从输入到业务结果的链路，再扩展到其余对象。按实际需求选择计算规则、监控画面、报警或报表。',
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    '**配置业务与展示**　先打通一条从输入到业务结果的链路，再扩展到其余对象。按实际需求选择计算规则、监控画面、报警或报表。需要开发界面时，可从「' + frontendDirection + '」着手。',
+    // end
     ...implementation,
     '**发布与验收**　发布或更新涉及的工程，在运维中心核对目标实例。按相同时间和对象，用源记录或人工复算得到预期值，与运行画面、事件或报表逐项核对；记录差异并用异常样本复验。',
   ];
   const details = route.concat(applicableGoals.map(goal => stagesForGoal[goal]));
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (includesFrontend) details.push('client','release');
+  // end
   if (query.input === 'database' || query.input === 'history') details.push(query.input);
   const stageReferences = Array.from(new Set(details)).map(key => {
-    const [, name, action, check] = stages[key];
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    const [, name, action, check] = solutionStage(key, query);
+    // end
     return { name, action, check };
   });
   return { guidance, stageReferences };
@@ -285,6 +372,29 @@ export async function visibleProjects(reader: Reader, token: string, kind: Proje
 // end
   const directory = directories[kind];
   const candidates: { context: Context; name: string }[] = [];
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (kind === 'smart-client') {
+    const projects = await reader.call(token, directory.path);
+    if (!Array.isArray(projects)) throw new HttpError(502, '智能客户端工程列表格式待核实。');
+    const seen = new Set<string>();
+    for (const row of projects.filter(row => row?.hasProjectPermission === true &&
+      (!exact || exact.has(row.projectId) || exact.has(row.name))).slice(0, 32)) {
+      if (typeof row.projectId !== 'string' || !row.projectId || typeof row.name !== 'string' || !row.name)
+        throw new HttpError(502, '智能客户端工程目录字段待核实。');
+      if (seen.has(row.projectId)) continue;
+      seen.add(row.projectId);
+      const context: Context = {
+        kind, projectId: row.projectId, object: '', dirty: false,
+        ...(typeof row.groupId === 'string' && row.groupId && {group: row.groupId}),
+      };
+      if (!await reader.allowed(token, context)) continue;
+      candidates.push({context, name: row.name});
+      onVisible?.(context, row);
+      if (candidates.length === 8) break;
+    }
+    return candidates;
+  }
+  // end
   const groups = await reader.call(token, '/projectGroup', { projectType: directory.type });
   if (!Array.isArray(groups)) throw new HttpError(502, '工程组目录格式待核实。');
   const seen = new Set<string>();
@@ -352,6 +462,9 @@ export async function startSolution(
   // end
 ) {
   await reader.require(token, entry);
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  query = {...query, frontend: planFrontend(entry, query)};
+  // end
   const { route, missing } = solutionRoute(query);
   // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
   // modified by jinlong.feng at 2026-11-26 方案分支续问复核
@@ -359,7 +472,9 @@ export async function startSolution(
   // end
   const guidance = roadmap?.guidance ?? route.map((key, index) => {
   // end
-    const [, name, action, check] = stages[key];
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    const [, name, action, check] = solutionStage(key, query);
+    // end
     return index + 1 + '. ' + name + '。' + action + ' 验证：' + check;
   });
   const entryRole =
@@ -372,9 +487,12 @@ export async function startSolution(
     entryRole === 'general'
       ? ''
       : '当前入口属于「' + directories[entryRole].label + '」。可沿用当前工程，先核对它在方案中的用途。';
-  const roles = [
-    ...new Set(route.flatMap((key) => (stages[key][0] ? [directories[stages[key][0]!].label] : []))),
-  ];
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  const roles = [...new Set(route.flatMap(key => {
+    const [kind] = solutionStage(key, query);
+    return kind ? [directories[kind].label] : [];
+  }))];
+  // end
   const lines = [
     // modified by jinlong.feng at 2026-11-26 整套系统方案规划与验收
     // modified by jinlong.feng at 2026-11-26 方案分支续问复核
@@ -403,9 +521,10 @@ export async function startSolution(
     }
     if (readable) candidateCount = candidates.length;
     const at = new Date().toISOString();
-    lines.push(
-      directory.label + ' · 当前账号可见分组中的候选（' + at + '；最多查看 8 组、核查 32 项、显示 8 项）。',
-    );
+    // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+    const scopeText = kind === 'smart-client' ? '最多核查 32 项、显示 8 项' : '最多查看 8 组、核查 32 项、显示 8 项';
+    lines.push(directory.label + ' · 当前账号可见分组中的候选（' + at + '；' + scopeText + '）。');
+    // end
     lines.push(...candidates.map(({ name, context }) => name + ' · ' + context.projectId));
     lines.push(
       !readable
@@ -422,6 +541,9 @@ export async function startSolution(
       layer: 'KF 3.6 操作指引',
       input: query.input,
       goals: query.goals,
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      frontend: query.frontend,
+      // end
       // modified by jinlong.feng at 2026-11-26 方案分支续问复核
       ...(!scope && {entryRole}),
       // end

@@ -4,9 +4,24 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ClientError } from './project-store.mjs';
 import { body, json } from './http.mjs';
-import { configuredChat } from './chat.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
+import {configuredEditModel} from './chat.mjs';
+// modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+import {modelPause} from './model-progress.mjs';
+// end
+// end
+
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+// Respect the assistant's explicit fast path for internal planning and verification.
+// A manually selected reasoning level takes precedence over that default.
+export function assistantBinding(binding, completion) {
+  if (completion?.thinking?.type !== 'disabled' || binding.selection?.effort ||
+    new URL(binding.baseURL).hostname !== 'api.deepseek.com') return binding;
+  return { ...binding, effort: '' };
+}
 
 async function completion(binding, data, signal) {
+// end
   let response;
   try {
     response = await fetch(binding.baseURL + '/chat/completions', {
@@ -19,7 +34,12 @@ async function completion(binding, data, signal) {
       },
       body: JSON.stringify({
         ...data,
+        // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
         model: binding.modelId,
+        ...(binding.maxOutputTokens && {
+          max_tokens: Math.min(binding.maxOutputTokens, data.max_tokens ?? binding.maxOutputTokens),
+        }),
+        // end
         ...(binding.effort && { reasoning_effort: binding.effort }),
         ...(binding.effort &&
           new URL(binding.baseURL).hostname === 'api.deepseek.com' && { thinking: { type: 'enabled' } }),
@@ -39,12 +59,16 @@ async function completion(binding, data, signal) {
     }
     // end
     await response.body?.cancel();
+    // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+    if (response.status===429) throw modelPause({type:'error',error:{statusCode:429,headers:{
+      'retry-after':response.headers.get('retry-after'),'retry-after-ms':response.headers.get('retry-after-ms'),
+    }}});
     const message = {
       401: '模型认证失败，请核对 API Key。',
       403: '模型服务拒绝访问，请核对模型权限。',
       404: '找不到接口或模型，请核对地址和模型 ID。',
-      429: '模型服务限流或额度不足。',
     }[response.status];
+    // end
     throw new ClientError(502, message || '模型服务返回 HTTP ' + response.status + '，请核对协议与参数。');
   }
   return response;
@@ -162,7 +186,11 @@ export function modelRouting(catalog, env = process.env) {
       modelId: binding.modelId,
       name: binding.name,
       deepseek: new URL(binding.baseURL).hostname === 'api.deepseek.com',
+      // modified by jinlong.feng at 2026-12-11 智能客户端模型单次输出上限
       selection: binding.selection,
+      maxOutputTokens: binding.maxOutputTokens,
+      effort: binding.effort,
+      // end
     };
   }
   function release(ticket, actor) {
@@ -186,27 +214,37 @@ export function modelRouting(catalog, env = process.env) {
     const stop = () => controller.abort();
     res.once('close', stop);
     try {
-      const response = await completion(entry.binding, data, controller.signal);
+// modified by jinlong.feng at 2026-12-12 开发助手五项实机验收
+      const binding = externalBody ? assistantBinding(entry.binding, data) : entry.binding;
+      const response = await completion(binding, data, controller.signal);
+// end
       res.writeHead(200, {
         'Content-Type': data.stream ? 'text/event-stream' : 'application/json',
         'Cache-Control': 'no-store',
         'X-Accel-Buffering': 'no',
       });
       await pipeline(Readable.fromWeb(response.body), res, { signal: controller.signal });
+    // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+    } catch (error) {
+      if (error.status!==429 || res.headersSent) throw error;
+      // The assistant proxy may omit response headers. Keep the sanitized wait hint in the JSON too.
+      const seconds = error.retryAfterSeconds;
+      res.writeHead(429,{'Content-Type':'application/json','Retry-After':String(seconds),'Cache-Control':'no-store'});
+      res.end(JSON.stringify({error:{type:'rate_limit_exceeded',message:'HTTP 429 Retry-After '+seconds}}));
+    // end
     } finally {
       res.off('close', stop);
     }
   }
   function generator(actor, input, port) {
     const grant = issue(actor, { selection: input.modelSelection, image: !!input.referenceId });
-    const generate = configuredChat({
-      ...env,
-      KF_AI_ENABLE_CHAT: 'true',
-      KF_MODEL_BASE_URL: 'http://127.0.0.1:' + port + '/internal/model',
-      KF_MODEL_ID: grant.modelId,
-      KF_MODEL_API_KEY: grant.ticket,
-      KF_MODEL_INTERLEAVED: grant.deepseek && grant.selection.effort ? 'true' : 'false',
+    // modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
+    const generate = configuredEditModel(env,{
+      baseURL:'http://127.0.0.1:'+port+'/internal/model',
+      model:grant.modelId,key:grant.ticket,deepseek:grant.deepseek,
+      effort:grant.effort,maxOutputTokens:grant.maxOutputTokens,
     });
+    // end
     return {
       generate,
       model: grant.modelId,

@@ -10,49 +10,85 @@ import { requestStreamedEdit } from './streamed-edit.js';
 import { elementRange as selectedRange } from './element-locations.js';
 // end
 
-// modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-// modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
-// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-// modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
-// modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
-// modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-export async function editWithAssistant({ token, projectId, file, source, selection, revision, message, history, signal, paths, onDelta, workspace, referenceId, decisions, conversation, modelSelection, readOverrides }) {
-// end
-// end
-// end
-// end
-// end
-// end
-  const range = selectedRange(file,source,selection);
-  // modified by jinlong.feng at 2026-12-02 智能客户端流式改稿
-  const result = await requestStreamedEdit('/api/assistant/smart-client/'+encodeURIComponent(projectId)+'/edit',token,
-    // modified by jinlong.feng at 2026-12-02 智能客户端空工程开发
-// modified by jinlong.feng at 2026-12-03 智能客户端整页参考图
-    // modified by jinlong.feng at 2026-12-04 智能客户端改稿对话反馈
-    // modified by jinlong.feng at 2026-12-04 智能客户端连续对话与工程工具
-    // modified by jinlong.feng at 2026-12-04 多模型 API 配置与会话切换
-    { file,source,selection,range,revision,message,history,paths,workspace,referenceId,decisions, conversation, modelSelection, readOverrides },signal,onDelta);
-    // end
-    // end
-    // end
-// end
-    // end
-  // end
-  if (result.projectId !== projectId || result.revision !== revision || !result.model || !result.requestId) {
-    throw Error('模型改稿回执与当前工程或版本不一致。');
+// modified by jinlong.feng at 2026-12-12 智能客户端模型入口与部署版本统一
+function checkEditReceipt(result, {projectId, revision, viaAssistant, modelSelection, workspace}) {
+  // Older project services did not include receipt metadata. Never ignore a supplied mismatch.
+  if (!result || typeof result !== 'object' || Array.isArray(result) ||
+      ((viaAssistant || Object.hasOwn(result, 'projectId')) && result.projectId !== projectId) ||
+      ((viaAssistant || Object.hasOwn(result, 'revision')) && result.revision !== revision) ||
+      ['requestId', 'model'].some(key => (viaAssistant || Object.hasOwn(result, key)) &&
+        (typeof result[key] !== 'string' || !result[key].trim())) ||
+      (Object.hasOwn(result, 'taskId') && (!workspace?.taskId || result.taskId !== workspace.taskId))) {
+    throw Error('模型改稿回执与当前工程、版本或任务不一致。');
   }
-  // modified by jinlong.feng at 2026-12-03 参考图区域接入工程数据
-  if (result.selectedDataEdit) {
-    const {checkSelectedDataReceipt} = await import('./selected-edit-receipt.js');
-    checkSelectedDataReceipt({file,source,selection,workspace},result);
-  } else if (range && typeof result.source === 'string') {
-  // end
-    const next = selectedRange(file,result.source,selection);
-    if (source.slice(0,range.start) !== result.source.slice(0,next.start) ||
-        source.slice(range.end) !== result.source.slice(next.end)) {
-      throw Error('模型修改超出了选中的元素，已保留当前草稿。');
+  if (Object.hasOwn(result, 'modelSelection')) {
+    const selection = result.modelSelection;
+    if (typeof selection?.id !== 'string' || !selection.id.trim() ||
+        typeof selection.version !== 'string' || !selection.version.trim() ||
+        (selection.effort !== undefined && typeof selection.effort !== 'string') ||
+        (modelSelection && (modelSelection.id !== selection.id ||
+          (modelSelection.version && modelSelection.version !== selection.version) ||
+          (modelSelection.effort || '') !== (selection.effort || '')))) {
+      throw Error('模型改稿回执与本轮选择的模型不一致。');
     }
   }
+}
+
+async function checkEditScope(input, result) {
+  const {file, source, selection, range} = input;
+  if (result.selectedDataEdit) {
+    const {checkSelectedDataReceipt} = await import('./selected-edit-receipt.js');
+    checkSelectedDataReceipt(input, result);
+    return;
+  }
+  if (!range) return;
+  if ((result.file !== undefined && (result.file !== file || typeof result.source !== 'string')) ||
+      Object.keys(result.files || {}).length ||
+      Object.entries(result.updated || {}).some(([path, text]) => path !== file || text !== result.source)) {
+    throw Error('模型修改超出了选中的文件，已保留当前草稿。');
+  }
+  if (typeof result.source !== 'string') return;
+  const next = selectedRange(file, result.source, selection);
+  if (source.slice(0, range.start) !== result.source.slice(0, next.start) ||
+      source.slice(range.end) !== result.source.slice(next.end)) {
+    throw Error('模型修改超出了选中的元素，已保留当前草稿。');
+  }
+}
+
+export async function requestWorkbenchEdit({
+  viaAssistant, token, projectId, signal, onDelta,
+  file, source, selection, revision, message, history, paths, workspace,
+  referenceId, decisions, conversation, modelSelection, readOverrides,
+  // modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+  projectMemory,
+  // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+  taskMeter,
+  // end
+  // end
+}) {
+  const id = encodeURIComponent(projectId);
+  const endpoint = viaAssistant ? '/api/assistant/smart-client/' + id + '/edit' : '/api/ai-client/projects/' + id + '/chat';
+  const input = {
+    file, source, selection, range:selectedRange(file, source, selection), revision, message, history,
+    paths, workspace, referenceId, decisions, conversation, modelSelection, readOverrides,
+    // modified by jinlong.feng at 2026-12-13 智能客户端工程长期记忆
+    ...(projectMemory && {projectMemory}),
+    // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+    ...(taskMeter && {taskMeter}),
+    // end
+    // end
+  };
+  const result = await requestStreamedEdit(endpoint, token, input, signal, onDelta);
+  // modified by jinlong.feng at 2026-12-13 智能客户端任务费用与故障恢复
+  if (result.usage && taskMeter && result.usage.id!==taskMeter.id) throw Error('任务用量回执与当前任务不匹配。');
+  // end
+  checkEditReceipt(result, {projectId, revision, viaAssistant, modelSelection, workspace});
+  await checkEditScope(input, result);
   return result;
 }
+
+export function editWithAssistant(options) {
+  return requestWorkbenchEdit({...options, viaAssistant:true});
+}
+// end
 // end

@@ -97,7 +97,15 @@ function reportScriptLoadError(scriptType, scriptName, err) {
     return addon;
 }
 
+// modified by jinlong.feng at 2026-12-12 计算执行回执与原生工程改造
+// Some embedded hosts have no CommonJS loader. Missing diagnostics must never block their scripts.
+let executeWithReceipt = function (_fn, invoke) { return invoke(); };
+try {
+    const observer = typeof require === "function" && require("./executionReceipt.js");
+    if (typeof observer === "function") executeWithReceipt = observer;
+} catch (_) { /* Keep the original execution path. */ }
 function safeRunScript(scriptType, scriptName, scriptFunc, args) {
+// end
     // 未加载成功（语法错误等）的脚本，调用点直接跳过，避免反复抛 TypeError
     if (typeof scriptFunc !== "function") {
         writeScriptLog(
@@ -109,11 +117,11 @@ function safeRunScript(scriptType, scriptName, scriptFunc, args) {
     }
     var runResult;
     try {
-        if (Array.isArray(args)) {
-            runResult = scriptFunc.apply(null, args);
-        } else {
-            runResult = scriptFunc();
-        }
+// modified by jinlong.feng at 2026-12-12 计算执行回执与原生工程改造
+        runResult = executeWithReceipt(scriptFunc, function () {
+            return Array.isArray(args) ? scriptFunc.apply(null, args) : scriptFunc();
+        });
+// end
     } catch (syncErr) {
         // 兜底：脚本未被 async 包装时，同步异常在此捕获
         writeScriptLog(

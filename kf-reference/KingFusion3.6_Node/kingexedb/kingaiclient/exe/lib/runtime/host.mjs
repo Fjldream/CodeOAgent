@@ -16,6 +16,11 @@ import {terminalMailbox} from '../src/terminal-inbox.mjs';
 import {runtimeFiles} from '../src/runtime-files.mjs';
 // end
 import {ClientError, readJson, resourceKey, revisionKey, verifiedRelease} from '../src/project-store.mjs';
+// modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+// modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+import {renderLoginPage} from '../src/login-page.mjs';
+// end
+// end
 
 const shell = fileURLToPath(new URL('./',import.meta.url));
 const shared = fileURLToPath(new URL('../center/',import.meta.url));
@@ -42,24 +47,47 @@ export function loadInstance(path) {
   if (sourceDirectory.schema !== 1 || !Array.isArray(sourceDirectory.variables) ||
       policy.currentAuth !== 1 || !Array.isArray(policy.roleResourceList)) throw Error('不支持的运行来源或访问权限格式。');
   return {directory,appRoot,appId,projectId,tenant,config,project,policy,sources:sourceDirectory,
+    // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+    loginAppearance:release.files.some(([name])=>name==='login-appearance.json') ? readJson(join(releasePath,'login-appearance.json')) : undefined,
+    // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+    loginPage:release.files.some(([name])=>name==='login-page.json') ? readJson(join(releasePath,'login-page.json')) : undefined,
+    // end
+    // end
     releaseId:revisionKey(release.releaseId),bindings:readJson(join(releasePath,'bindings.json')),
     html:readFileSync(join(releasePath,'site','index.html'),'utf8')};
 }
 
 // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
-function loginDocument(artwork) {
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+// modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+// modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+function loginDocument(appearance,page) {
+// end
+// end
+// end
   const template = readFileSync(join(shell,'index.html'),'utf8');
-  if (!artwork) return template;
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
   try {
-    const image = readFileSync(artwork);
-    return template.replace('--native-wave: none;', () => '--native-wave: url("data:image/png;base64,' + image.toString('base64') + '");');
+    const artwork = readFileSync(join(shell, 'login-fold.jpg')).toString('base64');
+    // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+    // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+    return renderLoginPage(template,appearance,'data:image/jpeg;base64,' + artwork,page);
+    // end
+    // end
+// end
   } catch (error) {
-    if (error.code === 'ENOENT') return template;
+    // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+    // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+    if (error.code === 'ENOENT') return renderLoginPage(template,appearance,'',page);
+    // end
+    // end
     throw error;
   }
 }
 
-export function createInstanceHost(instance, identity, data, nativeLoginArtwork) {
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+export function createInstanceHost(instance, identity, data) {
+// end
   let loginPage;
 // end
   const {appId,projectId,releaseId} = instance;
@@ -78,7 +106,13 @@ export function createInstanceHost(instance, identity, data, nativeLoginArtwork)
         res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-src 'self' blob:; connect-src 'self' blob: data:; frame-ancestors 'self'; base-uri 'none'");
 // end
         // modified by jinlong.feng at 2026-12-02 智能客户端默认运行登录页
-        loginPage ??= loginDocument(nativeLoginArtwork);
+// modified by jinlong.feng at 2026-12-12 智能客户端通用运行登录页
+        // modified by jinlong.feng at 2026-12-12 智能客户端工程运行登录页定制
+        // modified by jinlong.feng at 2026-12-12 智能客户端独立Vue登录页
+        loginPage ??= loginDocument(instance.loginAppearance,instance.loginPage);
+        // end
+        // end
+// end
         res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
         return res.end(loginPage);
         // end

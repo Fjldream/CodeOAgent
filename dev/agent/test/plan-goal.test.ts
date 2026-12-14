@@ -10,6 +10,27 @@ import { project } from '../src/handoff-catalog.ts';
 const general = {kind:'general',projectId:'',object:'',dirty:false} as const;
 const title = '我要做供水站出口压力超限报警';
 const start = {action:'start',title,goals:['alarm'],subject:'出口压力'};
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+test('既有无前端字段的方案继续原生流程，新目标默认智能客户端且显式换端只重核相关步骤', async t => {
+  const f = station(false);
+  t.after(() => f.store.db.close());
+  const question = '我要用已有采集点做监控画面';
+  const created = applyGoal(readGoalTurn({action:'start',title:question,input:'point',goals:['screen'],fresh:true},question,false)!,undefined,general,[]);
+  assert.equal(created.query.frontend,'smart-client');
+  const smart = project('smart-client','ui');
+  f.reader.allowed = async () => true;
+  const legacy = {...created,query:{input:'point' as const,goals:['screen' as const]},lastStage:'release' as const,
+    reported:{point:'有点',realtime:'实时源已核对',client:'原生画面新建',screen:'旧控件已做好',release:'旧版已发布'}};
+  const continued = applyGoal(readGoalTurn({action:'continue'},'继续',true)!,legacy,smart,[]);
+  assert.equal(continued.query.frontend,'client');
+  assert.equal(continued.reported.screen,'旧控件已做好');
+  const intent = readGoalTurn({action:'continue',frontend:{kind:'smart-client',quote:'改用智能客户端'}},'这一步改用智能客户端',true)!;
+  const changed = applyGoal(intent,legacy,general,[]);
+  assert.equal(changed.query.frontend,'smart-client');
+  assert.deepEqual(changed.reported,{point:'有点',realtime:'实时源已核对'});
+  assert.match((await goalView(f.reader,'ordinary',changed,general)).next,/智能客户端.*AI 开发/);
+});
+// end
 
 test('空方案直接起步，跨入口或新对话保持目标，不替用户认领工程', async () => {
   const s = station(false);

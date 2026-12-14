@@ -8,11 +8,17 @@ import type { Track } from "./query-activity.ts";
 import { visibleProjects } from "./solution-start.ts";
 import type { Store } from "./store.ts";
 import { HttpError, type Context, type Evidence } from "./shared.ts";
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+import { projectSources } from '../../ai-client/src/project-sources.mjs';
+// end
 
 const roles = {
   collection: "数采",
   datasource: "数据源",
   client: "客户端",
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  'smart-client': '智能客户端',
+  // end
   calculation: "计算",
   alarm: "报警",
 };
@@ -25,6 +31,9 @@ type Link = {
   target: string;
   guid?: string;
   type?: string;
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  sourceApp?: string;
+  // end
   maps: string[];
   // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
   mappedPoints?: {tag:string; name:string; id:string}[];
@@ -72,6 +81,24 @@ export async function connections(
   const { kind, projectId } = consumer.context;
   const read = (route: string, params = {}) =>
     reader.call(token, route, { projectId, ...params });
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (kind === 'smart-client') {
+    const draft = await reader.call(token, '/ai-client/projects/' + encodeURIComponent(projectId), {view:'source'});
+    if (draft?.projectId !== projectId || !draft.bindings || typeof draft.bindings !== 'object')
+      throw new HttpError(502, '智能客户端草稿回执待核实。');
+    const bindings = draft.bindings;
+    const variables = Array.isArray(bindings.variables) ? bindings.variables : [];
+    return projectSources({...bindings, variables: variables.filter(point => point && typeof point === 'object')}).flatMap((source: Row) => {
+      if (typeof source?.projectId !== 'string' || !source.projectId || typeof source.appId !== 'string' || !source.appId ||
+          typeof source.source !== 'string' || !source.source) return [];
+      const mappedPoints = variables.filter(point => point && point.projectId === source.projectId && point.appId === source.appId &&
+        source.point?.ref && point.sourceId === source.point.ref && typeof point.tag === 'string' && typeof point.alias === 'string')
+        .map(point => ({tag:point.tag, name:point.alias, id:String(point.ref ?? '')}));
+      return [{consumer, alias:source.source, target:source.source, guid:source.projectId, sourceApp:source.appId,
+        mappedPoints, maps:mappedPoints.map(point => point.tag + ' → ' + point.name)}];
+    });
+  }
+  // end
   if (kind === "client") {
     const [list, payload] = await Promise.all([
       read("/client/getDataSourceList"),
@@ -147,6 +174,9 @@ export async function connections(
 }
 // modified by jinlong.feng at 2026-11-24 KF半成品方案接手
 export function matchesDefinition(link: Link, definition: Row, directory: Row[]) {
+  // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+  if (link.consumer.context.kind === 'smart-client') return !!link.guid && link.guid === definition.guid;
+  // end
   if (!link.alias || (link.consumer.context.kind === 'calculation' && !link.type) || (link.consumer.context.kind === 'alarm' && !link.guid)) return false;
   return link.target === definition.name && (!link.type || link.type === definition.type) &&
     (link.guid ? link.guid === definition.guid : directory.filter(row => row.name === definition.name).length === 1);
@@ -282,7 +312,10 @@ export async function solutionOverview(
         return nodes.size;
       }
       // end
-      const kinds = Object.keys(roles) as Kind[];
+      // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+      const smartScope = seed.kind === 'smart-client' || history.some(row => JSON.parse(String(row.context))?.kind === 'smart-client');
+      const kinds = (Object.keys(roles) as Kind[]).filter(kind => kind !== 'smart-client' || smartScope);
+      // end
       const lists = await Promise.all(
         kinds.map((k) => optional(() => visibleProjects(reader, token, k), [])),
       );
@@ -314,7 +347,9 @@ export async function solutionOverview(
       const edges: Edge[] = [];
       const links: Link[] = [];
       const consumers = [...nodes.values()].filter((p) =>
-        ["client", "calculation", "alarm"].includes(p.context.kind),
+        // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+        ["client", "smart-client", "calculation", "alarm"].includes(p.context.kind),
+        // end
       );
       for (let i = 0; i < consumers.length; i += 5) {
         const batch = await Promise.all(
@@ -358,6 +393,9 @@ export async function solutionOverview(
             detail:
               "工程别名 " +
               link.alias +
+              // modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+              (link.sourceApp ? '，来源 App ' + link.sourceApp : '') +
+              // end
               (maps.length
                 ? "，点到变量 " +
                   maps.slice(0, 5).join("、") +

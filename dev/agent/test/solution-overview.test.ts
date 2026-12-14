@@ -3,9 +3,32 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { Store } from "../src/store.ts";
-import { solutionOverview } from "../src/solution-overview.ts";
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+import { connections, matchesDefinition, solutionOverview } from "../src/solution-overview.ts";
+// end
 import { trackActivity } from "../src/query-activity.ts";
 import { HttpError, type Context } from "../src/shared.ts";
+// modified by jinlong.feng at 2026-12-12 智能客户端全链路核对
+test('智能客户端按已保存来源工程和 App 归属追踪，重名来源不会拼接另一实例的变量', async () => {
+  const context: Context = {kind:'smart-client',projectId:'dashboard',object:'',dirty:false};
+  const call = async (_token:string, route:string, params:unknown) => {
+    assert.equal(route,'/ai-client/projects/dashboard');
+    assert.deepEqual(params,{view:'source'});
+    return {projectId:'dashboard',bindings:{dataSources:[
+      {projectId:'src-a', appId:'app-a', source:'同名来源', point:{ref:'ref-a'}},
+      {projectId:'src-b', appId:'app-b', source:'同名来源', point:{ref:'ref-b'}},
+    ], variables:[
+      {projectId:'src-a',appId:'app-a',sourceId:'ref-a',tag:'PRESS',alias:'入口'},
+      {projectId:'src-b',appId:'app-b',sourceId:'ref-b',tag:'PRESS',alias:'出口'},
+      {projectId:'src-b',appId:'app-a',sourceId:'ref-a',tag:'PRESS',alias:'错误实例'},
+    ]}};
+  };
+  const links = await connections({call},'regular',{context,name:'工作台'});
+  assert.deepEqual(links.map(link => [link.sourceApp,link.maps]), [['app-a',['PRESS → 入口']],['app-b',['PRESS → 出口']]]);
+  assert.ok(matchesDefinition(links[0],{guid:'src-a',name:'平台源原名'},[]));
+  assert.ok(!matchesDefinition(links[0],{guid:'src-b',name:'同名来源'},[]));
+});
+// end
 function setup() {
   const store = new Store(":memory:"),
     owner = "regular",
