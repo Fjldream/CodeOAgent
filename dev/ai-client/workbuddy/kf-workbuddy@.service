@@ -1,0 +1,30 @@
+# modified by jinlong.feng at 2026-12-14 WorkBuddy开发态模型接入
+[Unit]
+Description=KF WorkBuddy SDK worker %i
+Requires=kf-workbuddy@%i.socket
+After=kf-workbuddy@%i.socket
+PartOf=kf-workbuddy@%i.socket
+
+[Service]
+DynamicUser=yes
+User=kf-wb-%i
+StateDirectory=kf-workbuddy-%i
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/kf-workbuddy-%i
+Environment=PATH=/opt/kf-development-assistant/runtime/bin:/usr/bin:/bin
+WorkingDirectory=/opt/kf-workbuddy/current
+ExecStart=/opt/kf-development-assistant/runtime/bin/node worker.mjs
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+KillMode=control-group
+TimeoutStopSec=10
+TasksMax=192
+MemoryMax=1G
+LimitCORE=0
+StandardOutput=null
+# end
