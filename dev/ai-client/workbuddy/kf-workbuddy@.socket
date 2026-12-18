@@ -1,0 +1,19 @@
+# modified by jinlong.feng at 2026-12-14 WorkBuddy开发态模型接入
+[Unit]
+Description=KF WorkBuddy private socket %i
+BindsTo=kf-smart-client.service
+PartOf=kf-smart-client.service
+DefaultDependencies=no
+After=sysinit.target kf-smart-client.service
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Socket]
+ListenStream=/run/kf-workbuddy-%i.sock
+SocketUser=kf-smart-client
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=kf-smart-client.service
+# end
